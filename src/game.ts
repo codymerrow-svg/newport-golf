@@ -1,0 +1,101 @@
+// Game rules for one player, as pure functions over the engine (no React, no DOM).
+// Shot bookkeeping mirrors v9's finishShot: penalties, pick-up at 10, gimmes, FIR/GIR, strokes gained, XP.
+import {
+  Geo, Club, BallState, HoleRec, ShotResult, Wind, Pt, Lie, SGTotals, Golfer, SwingMods,
+  getGeos, teePos, defaultAim, pickClub, playsLikeInfo, simulate, puttSetup, puttAimPoint, attrMods,
+  PUTT_DM, DIFF_DM, PUTT_CAP, PUTT_GIMME, scoreName, fmtDist, newBall, shotSG, sgExpected, dist,
+  holeXp, addXp, msXp, dailyPin, LIE_LABEL,
+} from "./engine/engine";
+
+export type Diff = "Beginner" | "Amateur" | "Pro" | "Tour";
+export const DIFFS: Diff[] = ["Beginner", "Amateur", "Pro", "Tour"];
+
+export interface Setup { clubIdx: number; power: number; aim: Pt; puttFt: number; manualClub: boolean; }
+export interface HoleCtx { g: Geo; holeIdx: number; tee: Pt; cup: Pt; par: number; }
+
+export function holeCtx(holeIdx: number, teeIdx: number, pinIdx?: number): HoleCtx {
+  const g = getGeos()[holeIdx];
+  const pi = pinIdx ?? dailyPin(g.hole);
+  return { g, holeIdx, tee: teePos(g, g.hole.yd[teeIdx]), cup: [g.hole.pins[pi][1], g.hole.pins[pi][2]], par: g.hole.par };
+}
+export function lieForShot(b: BallState): Lie { return b.strokes === 0 && b.lie === "tee" ? "tee" : b.lie; }
+export function isPutter(clubs: Club[], idx: number): boolean { return clubs[idx]?.id === "P"; }
+
+/** Club, power and aim for the next shot (v9: defaultAim + pickClub on plays-like yardage; putts get a read). */
+export function autoSetup(h: HoleCtx, b: BallState, clubs: Club[], wind: Wind, diff: Diff): Setup {
+  const lie = lieForShot(b);
+  const aim = defaultAim(h.g, b.pos, lie, clubs, h.cup);
+  const pk = pickClub(clubs, playsLikeInfo(h.g, b.pos, aim, wind).pl, lie);
+  if (clubs[pk.idx].id === "P") { const ps = puttSetup(h.g, b.pos, h.cup, diff); return { clubIdx: pk.idx, power: 100, aim: ps.aim, puttFt: Math.round(ps.ft), manualClub: false }; }
+  return { clubIdx: pk.idx, power: pk.power, aim, puttFt: 15, manualClub: false };
+}
+
+/** Re-aim. Keeps a club the player chose by hand (v9 overrode it on every drag). */
+export function reAim(h: HoleCtx, b: BallState, clubs: Club[], wind: Wind, s: Setup, aim: Pt): Setup {
+  if (s.manualClub) return { ...s, aim };
+  const pk = pickClub(clubs, playsLikeInfo(h.g, b.pos, aim, wind).pl, lieForShot(b));
+  const puttFt = clubs[pk.idx].id === "P" ? Math.min(120, Math.round(dist(b.pos, aim) * 3)) : s.puttFt;
+  return { ...s, aim, clubIdx: pk.idx, power: pk.power, puttFt };
+}
+
+/** Where a putt is actually struck toward: the aim direction, at the chosen pace in feet. */
+export function puttTarget(b: BallState, s: Setup, cup: Pt): Pt { return puttAimPoint(b.pos, s.aim, s.puttFt, cup); }
+
+export interface ShotInput { h: HoleCtx; ball: BallState; clubs: Club[]; s: Setup; shape: string; boost: boolean; wind: Wind; diff: Diff; gimme: boolean; golfer: Golfer; }
+export interface ShotOutcome { r: ShotResult; ball: BallState; holed: boolean; gimmed: boolean; note: string; chip: string; holeRec: HoleRec | null; golfer: Golfer; xp: number; }
+
+export function takeShot(x: ShotInput): ShotOutcome {
+  const { h, ball: b, clubs, s, wind, diff } = x;
+  const club = clubs[s.clubIdx]; const putt = club.id === "P"; const lie = lieForShot(b);
+  const am = attrMods(x.golfer.a, club, dist(b.pos, s.aim), lie);
+  const boostOn = x.boost && !putt;
+  const mods: SwingMods = {
+    pm: am.pm * (boostOn ? 1.1 : 1), ang: 0,
+    dm: am.dm * (putt ? (PUTT_DM[diff] ?? 1) : (DIFF_DM[diff] ?? 1)) * (boostOn ? 1.6 : 1),
+    cap: putt ? PUTT_CAP[diff] : undefined,
+  };
+  const aimEff = putt ? puttTarget(b, s, h.cup) : s.aim;
+  const r = simulate(h.g, b.pos, lie, club, putt ? 100 : s.power, aimEff, wind, h.cup, putt ? "Straight" : x.shape, mods);
+  return finishShot(x, r);
+}
+
+export function finishShot(x: ShotInput, r: ShotResult): ShotOutcome {
+  const { h, ball: b, diff } = x; const par = h.par;
+  let strokes = b.strokes + 1 + r.penalty; let putts = b.putts + (r.putt && b.lie === "green" ? 1 : 0); const strokes0 = strokes;
+  let holed = r.holed; let note = r.note; let gimmed = false;
+  if (holed) note = (strokes === 1 ? "HOLE IN ONE! " : "") + scoreName(strokes - par) + "! Holed in " + strokes + ".";
+  else if (strokes >= 10) { holed = true; note = "Picked up at 10 strokes."; }
+  if (!holed && x.gimme && diff !== "Tour" && r.penalty === 0 && r.lie === "green" && dist(r.final, h.cup) < PUTT_GIMME) {
+    gimmed = true; holed = true; strokes += 1; putts += 1; note = "Gimme! Inside 3 ft: " + scoreName(strokes - par) + ", " + strokes + ".";
+  }
+  let golfer = x.golfer; let xp = 0;
+  if (holed) {
+    xp = holeXp(strokes, par, diff); golfer = addXp(golfer, xp); const dd = strokes - par;
+    if ((r.holed || gimmed) && dd === -1) golfer = addXp(golfer, msXp("birdie"), "birdie");
+    if ((r.holed || gimmed) && dd <= -2) golfer = addXp(golfer, msXp("eagle"), "eagle");
+    if ((r.holed || gimmed) && dd <= 0 && diff === "Tour") golfer = addXp(golfer, msXp("tourpar"), "tourpar");
+  }
+  const fir = b.strokes === 0 && par >= 4 ? (r.lie === "fairway" && r.penalty === 0) : b.fir;
+  const gir = b.gir || ((r.lie === "green" || r.holed) && strokes0 <= par - 2);
+  const mv = shotSG(b.strokes === 0 ? "tee" : b.lie, dist(r.from, h.cup), r.lie, dist(r.final, h.cup), r.holed, r.penalty, par, b.strokes + 1);
+  const sg: SGTotals = { ...b.sg };
+  if (mv.cat === "OTT") sg.ott += mv.val; else if (mv.cat === "APP") sg.app += mv.val; else if (mv.cat === "ARG") sg.arg += mv.val; else sg.putt += mv.val;
+  if (gimmed) sg.putt += sgExpected("green", dist(r.final, h.cup)) - 1;
+  sg.total = sg.ott + sg.app + sg.arg + sg.putt;
+  const club = x.clubs[x.s.clubIdx];
+  const chip = r.putt ? `${fmtDist(r.total, true)} putt` : `${club.short} ${Math.round(r.carry)} carry · ${Math.round(r.total)} total`;
+  const ball: BallState = {
+    pos: r.final, lie: r.lie, strokes, putts, holed, fir, gir, sg,
+    log: [{ text: `Shot ${b.strokes + 1}: ${chip}. ${r.note || LIE_LABEL[r.lie]}` }].concat(b.log).slice(0, 8),
+    trails: b.trails.concat([[r.from, r.land, r.end]]),
+  };
+  const holeRec: HoleRec | null = holed ? { score: strokes, putts, fir, gir, sg } : null;
+  if (holed) note += " +" + xp + " XP.";
+  return { r, ball, holed, gimmed, note: note || LIE_LABEL[r.lie], chip, holeRec, golfer, xp };
+}
+
+export function freshBall(h: HoleCtx): BallState { return newBall(h.tee); }
+export function scoreToPar(holes: HoleRec[]): number {
+  const geos = getGeos(); let t = 0; holes.forEach((x, i) => { if (x.score !== null) t += x.score - geos[i].hole.par; }); return t;
+}
+export function fmtToPar(n: number): string { return n === 0 ? "E" : n > 0 ? "+" + n : String(n); }

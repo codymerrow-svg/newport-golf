@@ -1,0 +1,580 @@
+// Newport Golf Club simulator engine, extracted from v9 (canvas_src_v9.tsx, sha256 de38bb1e...).
+// Pure game logic: geometry, lies, physics, putting, caddie, strokes gained, swing outcomes, XP.
+// No React, no DOM, no storage. Call initEngine(course) once before anything else.
+// Changes from v9 are mechanical only (see extract_engine.py): course passed in, Math.random -> rng(), exports.
+
+export let COURSE: CourseRaw;
+/** Random source for all shot physics. Default Math.random; pass a seeded one (mulberry(seed)) to replay shots exactly. */
+export let rng: () => number = Math.random;
+export function setRng(r: () => number): void { rng = r; }
+export function initEngine(course: CourseRaw, random?: () => number): void {
+  COURSE = course;
+  ELEV = decodeElev();
+  GEOS = COURSE.H.map(buildGeo);
+  if (random) rng = random;
+}
+export function getGeos(): Geo[] { return GEOS; }
+
+
+export type Pt = [number, number];
+export interface HoleRaw { n: number; par: number; si: number; yd: number[]; line: Pt[]; o: Pt; a: number; g: number; pin: Pt; f: number[]; len: number; fr: number[]; tm: string; tw: number; th: number; gc: Pt; gk: number[]; pins: [string, number, number][]; graw: number; }
+export interface ElevRaw { x0: number; y0: number; c: number; nx: number; ny: number; base: number; m: string; }
+export interface CourseRaw { F: [string, Pt[][]][]; R: Pt[][]; H: HoleRaw[]; B: Pt[]; E: ElevRaw; FC: number[][]; OBS: { t: string; tempF: number; mph: number; dir: number; station: string }; FCAT: string; }
+export const PPY = 3;
+export const TEES = ["Blue", "White", "Gold"];
+export const TEE_COLORS = ["#2f6fe0", "#f4f4f4", "#e8b83a"];
+export const RATING: [number, number][] = [[71.9, 127], [70.0, 125], [64.3, 111]];
+export const ATTRIB = "Imagery: Esri, Maxar, Earthstar Geographics, and the GIS User Community · Powered by Esri · Map data © OpenStreetMap contributors (ODbL) · Elevation: USGS 3DEP lidar · Weather: National Weather Service";
+export const ATTRIB_SHORT = "© Esri, Maxar, Earthstar · © OpenStreetMap · USGS · NWS";
+export const PILL_SHADOW = "0 2px 8px rgba(0,0,0,0.35)";
+export const PLAYER_COLORS = ["#ffffff", "#ffd23f", "#4fc3f7", "#ff7a7a"];
+export type Lie = "tee" | "fairway" | "rough" | "sand" | "water" | "green" | "fringe" | "trees" | "ob";
+export const LIE_LABEL: Record<Lie, string> = { tee: "Tee box", fairway: "Fairway", rough: "Rough", sand: "Bunker", water: "Water", green: "Green", fringe: "Fringe", trees: "Trees", ob: "Out of bounds" };
+export const B62 = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+
+export interface Club { id: string; short: string; name: string; carry: number; roll: number; disp: number; apex: number; lr: number; sb: number; sp: number; }
+export const BASE_CLUBS: [string, string, string, number, number, number, number][] = [
+  ["D", "Dr", "Driver", 230, 0.11, 0.068, 32], ["3W", "3w", "3 Wood", 210, 0.09, 0.064, 30], ["5W", "5w", "5 Wood", 195, 0.08, 0.06, 30],
+  ["4H", "4h", "4 Hybrid", 180, 0.065, 0.058, 29], ["5i", "5i", "5 Iron", 170, 0.055, 0.056, 28], ["6i", "6i", "6 Iron", 160, 0.05, 0.054, 28],
+  ["7i", "7i", "7 Iron", 150, 0.045, 0.052, 28], ["8i", "8i", "8 Iron", 140, 0.04, 0.05, 29], ["9i", "9i", "9 Iron", 130, 0.035, 0.048, 29],
+  ["PW", "PW", "Pitching W", 115, 0.03, 0.046, 29], ["GW", "GW", "Gap W", 100, 0.025, 0.046, 27], ["SW", "SW", "Sand W", 85, 0.02, 0.05, 25],
+  ["LW", "LW", "Lob W", 65, 0.012, 0.055, 24], ["P", "Putt", "Putter", 0, 0, 0, 0],
+];
+export const DEFAULT_CLUBS: Club[] = BASE_CLUBS.map((c: [string, string, string, number, number, number, number]) => ({ id: c[0], short: c[1], name: c[2], carry: c[3], roll: c[4], disp: c[5], apex: c[6], lr: 0, sb: 0, sp: 1 }));
+export const WEDGES = ["PW", "GW", "SW", "LW"];
+
+// ---------- elevation (USGS 3DEP 1 m lidar, resampled to an 8-yd grid, feet) ----------
+export let ELEV: Float32Array = new Float32Array(0);
+export function decodeElev(): Float32Array {
+  const E = COURSE.E; const out = new Float32Array(E.nx * E.ny); let i = 0, k = 0;
+  for (let r = 0; r < E.ny; r++) { let prev = 0; for (let c = 0; c < E.nx; c++) { const ch = E.m[i++]; let v: number; if (ch === "_") { v = B62.indexOf(E.m[i]) * 3844 + B62.indexOf(E.m[i + 1]) * 62 + B62.indexOf(E.m[i + 2]); i += 3; } else v = prev + B62.indexOf(ch) - 31; prev = v; out[k++] = (E.base + v) / 2; } }
+  return out;
+}
+export function elevWorld(wx: number, wy: number): number {
+  const E = COURSE.E; const fx = (wx - E.x0) / E.c, fy = (wy - E.y0) / E.c;
+  const c0 = Math.max(0, Math.min(E.nx - 2, Math.floor(fx))), r0 = Math.max(0, Math.min(E.ny - 2, Math.floor(fy)));
+  const tx = Math.max(0, Math.min(1, fx - c0)), ty = Math.max(0, Math.min(1, fy - r0));
+  const a = ELEV[r0 * E.nx + c0], b = ELEV[r0 * E.nx + c0 + 1], c = ELEV[(r0 + 1) * E.nx + c0], d = ELEV[(r0 + 1) * E.nx + c0 + 1];
+  return a * (1 - tx) * (1 - ty) + b * tx * (1 - ty) + c * (1 - tx) * ty + d * tx * ty;
+}
+
+export interface Poly { k: string; rings: Pt[][]; bb: number[]; }
+export interface Geo { hole: HoleRaw; polys: Poly[]; rivers: Pt[][]; bound: Pt[]; line: Pt[]; center: Pt; green: Poly; xmin: number; xmax: number; ymax: number; trees: Uint8Array | null; ca: number; sa: number; }
+export function bbox(rings: Pt[][]): number[] { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const r of rings) for (const p of r) { if (p[0] < a) a = p[0]; if (p[1] < b) b = p[1]; if (p[0] > c) c = p[0]; if (p[1] > d) d = p[1]; } return [a, b, c, d]; }
+export function decodeTrees(h: HoleRaw): Uint8Array {
+  const w = h.tw, ht = h.th, m = h.tm; const out = new Uint8Array(w * ht); let i = 0;
+  for (let r = 0; r < ht; r++) { let x = 0, cur = 0; while (x < w && i < m.length) { const n = B62.indexOf(m[i++]); if (cur) out.fill(1, r * w + x, r * w + Math.min(w, x + n)); x += n; cur ^= 1; } }
+  return out;
+}
+export function buildGeo(h: HoleRaw): Geo {
+  const ca = Math.cos(h.a), sa = Math.sin(h.a);
+  const tr = (p: Pt): Pt => { const dx = p[0] - h.o[0], dy = p[1] - h.o[1]; return [dx * ca - dy * sa, dx * sa + dy * ca]; };
+  const polys: Poly[] = COURSE.F.map((f: [string, Pt[][]]) => { const rings = f[1].map((r: Pt[]) => r.map(tr)); return { k: f[0], rings, bb: bbox(rings) }; });
+  const line = h.line.map(tr);
+  let xmin = 1e9, xmax = -1e9, ymax = -1e9;
+  for (const p of line) { xmin = Math.min(xmin, p[0]); xmax = Math.max(xmax, p[0]); ymax = Math.max(ymax, p[1]); }
+  const green = polys[h.g]; ymax = Math.max(ymax, green.bb[3]);
+  return { hole: h, polys, rivers: COURSE.R.map((r: Pt[]) => r.map(tr)), bound: COURSE.B.map(tr), line, center: tr(h.pin), green, xmin, xmax, ymax, trees: null, ca, sa };
+}
+export let GEOS: Geo[] = [];
+export function elevHole(g: Geo, p: Pt): number { const h = g.hole; return elevWorld(h.o[0] + p[0] * g.ca + p[1] * g.sa, h.o[1] - p[0] * g.sa + p[1] * g.ca); }
+export function slopeAt(g: Geo, p: Pt): Pt { const e = 4; return [(elevHole(g, [p[0] + e, p[1]]) - elevHole(g, [p[0] - e, p[1]])) / (2 * e * 3), (elevHole(g, [p[0], p[1] + e]) - elevHole(g, [p[0], p[1] - e])) / (2 * e * 3)]; }
+// green surface: cubic fit to smoothed lidar, scaled to a playable average slope
+export function greenZ(g: Geo, p: Pt): number {
+  const k = g.hole.gk, c = g.hole.gc; const u = Math.max(-2.5, Math.min(2.5, (p[0] - c[0]) / 15)), v = Math.max(-2.5, Math.min(2.5, (p[1] - c[1]) / 15));
+  return k[0] + k[1] * u + k[2] * v + k[3] * u * u + k[4] * u * v + k[5] * v * v + k[6] * u * u * u + k[7] * u * u * v + k[8] * u * v * v + k[9] * v * v * v;
+}
+export function greenGrad(g: Geo, p: Pt): Pt {
+  const k = g.hole.gk, c = g.hole.gc; const u = (p[0] - c[0]) / 15, v = (p[1] - c[1]) / 15;
+  if (Math.abs(u) > 2.5 || Math.abs(v) > 2.5) return [0, 0];
+  const du = k[1] + 2 * k[3] * u + k[4] * v + 3 * k[6] * u * u + 2 * k[7] * u * v + k[8] * v * v;
+  const dv = k[2] + k[4] * u + 2 * k[5] * v + k[7] * u * u + 2 * k[8] * u * v + 3 * k[9] * v * v;
+  return [du / 45, dv / 45];
+}
+
+export function pipRing(p: Pt, r: Pt[]): boolean { let c = false; const n = r.length; for (let i = 0, j = n - 1; i < n; j = i++) { const a = r[i], b = r[j]; if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; }
+export function inPoly(p: Pt, poly: Poly): boolean { const b = poly.bb; if (p[0] < b[0] || p[0] > b[2] || p[1] < b[1] || p[1] > b[3]) return false; let c = false; for (const r of poly.rings) if (pipRing(p, r)) c = !c; return c; }
+export function distSeg(p: Pt, a: Pt, b: Pt): number { const dx = b[0] - a[0], dy = b[1] - a[1]; const L = dx * dx + dy * dy; let t = L > 0 ? ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L : 0; t = Math.max(0, Math.min(1, t)); return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy); }
+export function distRing(p: Pt, r: Pt[], closed: boolean): number { let m = 1e9; const n = r.length; for (let i = 0; i < n - 1; i++) m = Math.min(m, distSeg(p, r[i], r[i + 1])); if (closed && n > 2) m = Math.min(m, distSeg(p, r[n - 1], r[0])); return m; }
+export const dist = (a: Pt, b: Pt): number => Math.hypot(a[0] - b[0], a[1] - b[1]);
+export const add = (a: Pt, b: Pt, k: number): Pt => [a[0] + b[0] * k, a[1] + b[1] * k];
+export function norm(a: Pt, b: Pt): Pt { const d = dist(a, b) || 1; return [(b[0] - a[0]) / d, (b[1] - a[1]) / d]; }
+export function gauss(): number { let u = 0, v = 0; while (u === 0) u = rng(); while (v === 0) v = rng(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
+export function mulberry(seed: number): () => number { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+
+export function treeAt(g: Geo, p: Pt): boolean {
+  if (!g.trees) g.trees = decodeTrees(g.hole);
+  const fr = g.hole.fr; const cx = Math.floor((p[0] - fr[0]) / 2), cy = Math.floor((fr[1] - p[1]) / 2);
+  if (cx < 0 || cy < 0 || cx >= g.hole.tw || cy >= g.hole.th) return false;
+  return g.trees[cy * g.hole.tw + cx] === 1;
+}
+export function lieAt(g: Geo, p: Pt): Lie {
+  if (!pipRing(p, g.bound)) return distRing(p, g.bound, true) > 30 ? "ob" : "trees";
+  if (inPoly(p, g.green)) return "green";
+  for (const q of g.polys) if (q.k === "b" && inPoly(p, q)) return "sand";
+  for (const q of g.polys) if (q.k === "w" && inPoly(p, q)) return "water";
+  for (const r of g.rivers) if (distRing(p, r, false) < 5) return "water";
+  if (distRing(p, g.green.rings[0], true) < 2.5) return "fringe";
+  for (const q of g.polys) if (q.k === "g" && inPoly(p, q)) return "fringe";
+  for (const q of g.polys) if (q.k === "t" && inPoly(p, q)) return "tee";
+  for (const q of g.polys) if ((q.k === "f" || q.k === "d") && inPoly(p, q)) return "fairway";
+  if (treeAt(g, p)) return "trees";
+  return "rough";
+}
+export function teePos(g: Geo, yards: number): Pt { const L = g.line; let rem = yards; for (let i = L.length - 1; i > 0; i--) { const s = dist(L[i], L[i - 1]); if (rem <= s) return add(L[i], norm(L[i], L[i - 1]), rem); rem -= s; } return add(L[0], norm(L[1], L[0]), rem); }
+export function carryMult(lie: Lie, c: Club): number {
+  if (lie === "tee") return 1;
+  if (lie === "fairway" || lie === "fringe" || lie === "green") return c.id === "D" ? 0.92 : 1;
+  if (lie === "rough") return WEDGES.indexOf(c.id) >= 0 ? 0.9 : 0.86;
+  if (lie === "sand") return WEDGES.indexOf(c.id) >= 0 ? 0.85 : 0.68;
+  if (lie === "trees") return 0.55;
+  return 1;
+}
+export function dispMult(lie: Lie, c: Club): number { const base: Record<Lie, number> = { tee: 0.9, fairway: 1, fringe: 1, green: 1, rough: 1.45, sand: 1.9, trees: 2.4, water: 1, ob: 1 }; let m = base[lie]; if (lie === "sand" && WEDGES.indexOf(c.id) >= 0) m = 1.45; if (c.id === "D" && lie !== "tee") m *= 1.25; return m * c.sp; }
+export function rollMult(lie: Lie): number { const m: Record<Lie, number> = { tee: 1, fairway: 1, fringe: 0.8, green: 0.55, rough: 0.3, sand: 0, water: 0, trees: 0.15, ob: 0 }; return m[lie]; }
+
+export interface Wind { mph: number; v: Pt; tempF: number; }
+// Aerodynamic wind & air-density model informed by libgolf / Simple-Golf-Simulator (Newport ~850 ft ASL)
+export function windK(tail: number, apex = 28): number {
+  const ak = 0.78 + 0.22 * (apex / 30);
+  const k = tail >= 0 ? (0.0036 * tail + 0.00004 * tail * tail) : (0.0068 * tail - 0.00009 * tail * tail);
+  return Math.max(0.55, 1 + k * ak);
+}
+export function tempK(t: number): number { return 1 + 0.0011 * (t - 70) + 0.015; }
+export interface PlaysLikeDetail { raw: number; pl: number; dzFt: number; elevYd: number; windYd: number; tempYd: number; tailMph: number; crossMph: number; }
+export function playsLikeBreakdown(g: Geo, from: Pt, to: Pt, w: Wind, apex = 28): PlaysLikeDetail {
+  const raw = dist(from, to);
+  const d = norm(from, to); const right: Pt = [d[1], -d[0]];
+  const tailMph = w.v[0] * d[0] + w.v[1] * d[1];
+  const crossMph = w.v[0] * right[0] + w.v[1] * right[1];
+  const dzFt = elevHole(g, to) - elevHole(g, from);
+  const elevYd = dzFt / 3;
+  const wk = windK(tailMph, apex);
+  const tk = tempK(w.tempF);
+  const pl = (raw + elevYd) / wk / tk;
+  const windYd = raw * (1 / wk - 1);
+  const tempYd = raw * (1 / tk - 1);
+  return { raw, pl, dzFt, elevYd, windYd, tempYd, tailMph, crossMph };
+}
+export function playsLikeInfo(g: Geo, from: Pt, to: Pt, w: Wind): { pl: number; dzFt: number } {
+  const b = playsLikeBreakdown(g, from, to, w);
+  return { pl: b.pl, dzFt: b.dzFt };
+}
+export interface DispEllipse { center: Pt; rx: number; ry: number; angle: number; hazardPct: number; }
+export function dispersionInfo(g: Geo, from: Pt, aim: Pt, lie: Lie, c: Club, power: number, w: Wind, shape: string, diff: string, boostOn: boolean, accAttr = 70): DispEllipse {
+  const d = norm(from, aim); const right: Pt = [d[1], -d[0]];
+  const sh = shapeFx(shape, c);
+  const pm = boostOn ? 1.1 : 1;
+  const base = c.carry * (power / 100) * pm;
+  const dm = dispMult(lie, c) * sh.disp * (DIFF_DM[diff] ?? 1) * (boostOn ? 1.6 : 1) * attrK(accAttr);
+  const tail = w.v[0] * d[0] + w.v[1] * d[1]; const cross = w.v[0] * right[0] + w.v[1] * right[1];
+  const apex = Math.max(6, c.apex * (0.55 + 0.45 * power / 100) * sh.apex);
+  const ec = Math.max(3, (base * carryMult(lie, c) * sh.carry + c.sb * power / 100) * windK(tail * sh.wind, apex) * tempK(w.tempF));
+  const drift = cross * 0.0044 * (0.75 + 0.25 * c.apex / 30) * ec * sh.wind + c.lr * power / 100;
+  const center = add(add(from, d, ec), right, drift);
+  const rx = Math.max(2.5, c.disp * base * dm * 1.45 + Math.abs(cross) * 0.0014 * ec);
+  const ry = Math.max(2.5, ec * 0.045 * Math.sqrt(Math.max(0.2, dm)) * 1.45 + 2);
+  let haz = 0; const samples = 12;
+  for (let i = 0; i < samples; i++) {
+    const th = (i / samples) * Math.PI * 2;
+    const p = add(add(center, right, Math.cos(th) * rx * 0.85), d, Math.sin(th) * ry * 0.85);
+    const l = lieAt(g, p);
+    if (l === "water" || l === "ob" || l === "sand" || l === "trees") haz++;
+  }
+  return { center, rx, ry, angle: Math.atan2(-right[1], right[0]), hazardPct: Math.round((haz / samples) * 100) };
+}
+
+export interface ShotResult { from: Pt; land: Pt; end: Pt; final: Pt; lie: Lie; penalty: number; holed: boolean; note: string; carry: number; total: number; putt: boolean; apex: number; path: Pt[] | null; bulge: number; }
+export function waterDrop(g: Geo, entry: Pt, from: Pt): Pt { const d = norm(entry, from); let p = entry; const max = dist(entry, from); for (let k = 0; k < max; k += 1) { p = add(entry, d, k); if (lieAt(g, p) !== "water") { const q = add(p, d, 2); const l = lieAt(g, q); return l === "water" || l === "ob" ? p : q; } } return from; }
+export function cupCheck(from: Pt, stop: Pt, cup: Pt, tol: number, maxOver: number): boolean { const L = dist(from, stop); if (L < 0.01) return dist(stop, cup) < tol; const u = norm(from, stop); const along = (cup[0] - from[0]) * u[0] + (cup[1] - from[1]) * u[1]; const lat = Math.abs((cup[0] - from[0]) * u[1] - (cup[1] - from[1]) * u[0]); const over = L - along; if (along < 0 || over < -0.05) return false; return lat < (over > maxOver ? tol * 0.35 : tol); }
+
+// ---------- putting physics on the sloped green ----------
+export const FRICTION = 0.6; // yd/s^2, about stimp 10
+export const GRAV = 10.73;   // yd/s^2 per unit grade
+export function rollPutt(g: Geo, from: Pt, aim: Pt, cup: Pt, vMul: number, angErr: number, cap?: [number, number]): { path: Pt[]; end: Pt; holed: boolean } {
+  const capR = cap ? cap[0] : 1; const capV = cap ? cap[1] : 5.5;
+  const D = Math.max(0.05, dist(from, aim)); const u0 = norm(from, aim);
+  const ca = Math.cos(angErr), sa = Math.sin(angErr); const u: Pt = [u0[0] * ca - u0[1] * sa, u0[0] * sa + u0[1] * ca];
+  const onG0 = inPoly(from, g.green); const k0 = onG0 ? FRICTION : FRICTION * 2.5;
+  let v0 = Math.sqrt(2 * k0 * D) * vMul; let p: Pt = [from[0], from[1]]; let vx = u[0] * v0, vy = u[1] * v0;
+  const path: Pt[] = [[p[0], p[1]]]; const dt = 0.01;
+  for (let i = 0; i < 1500; i++) {
+    const s = Math.hypot(vx, vy); const onG = inPoly(p, g.green); const k = onG ? FRICTION : FRICTION * 2.5;
+    const gr = onG ? greenGrad(g, p) : [0, 0] as Pt; const gx = -GRAV * gr[0], gy = -GRAV * gr[1];
+    if (s < 0.03) { if (Math.hypot(gx, gy) < k * 1.15) break; vx += gx * dt; vy += gy * dt; }
+    else { vx += (gx - k * vx / s) * dt; vy += (gy - k * vy / s) * dt; if (vx * vx + vy * vy > s * s && Math.hypot(gx, gy) < k) { const f = s / Math.hypot(vx, vy); vx *= f; vy *= f; } }
+    const p0: Pt = [p[0], p[1]];
+    p = [p[0] + vx * dt, p[1] + vy * dt];
+    if (i % 4 === 0) path.push([p[0], p[1]]);
+    const sx = p[0] - p0[0], sy = p[1] - p0[1]; const sl2 = sx * sx + sy * sy; const tt = sl2 > 1e-12 ? Math.max(0, Math.min(1, ((cup[0] - p0[0]) * sx + (cup[1] - p0[1]) * sy) / sl2)) : 0;
+    const dc = Math.hypot(p0[0] + sx * tt - cup[0], p0[1] + sy * tt - cup[1]); const sp = Math.hypot(vx, vy);
+    if (dc < capR && sp < capV) { path.push([cup[0], cup[1]]); return { path, end: cup, holed: true }; }
+    if (i % 10 === 0 && lieAt(g, p) === "water") break;
+  }
+  path.push([p[0], p[1]]);
+  if (dist(p, cup) < capR) { path.push([cup[0], cup[1]]); return { path, end: cup, holed: true }; } // came to rest inside the make radius
+  return { path, end: p, holed: false };
+}
+export function readPutt(g: Geo, from: Pt, cup: Pt, cap?: [number, number]): Pt {
+  // reads both the break and the speed: sweep the line, then the pace, then tighten both a few times
+  const d = norm(from, cup); const right: Pt = [d[1], -d[0]]; const L = dist(from, cup); const past = Math.min(0.35, L * 0.35);
+  const at = (o: number, m: number): Pt => add(add(from, d, (L + past) * m), right, o);
+  const holes = (o: number, m: number): boolean => rollPutt(g, from, at(o, m), cup, 1, 0, cap).holed;
+  const score = (o: number, m: number): number => { const r = rollPutt(g, from, at(o, m), cup, 1, 0); return r.holed ? -1 + Math.abs(o) * 0.001 + Math.abs(m - 1) * 0.001 : dist(r.end, cup); };
+  let bo = 0, bm = 1, be = 1e9;
+  const span = Math.min(4, 0.6 + L * 0.5);
+  for (let o = -span; o <= span + 0.001; o += span / 25) { const e = score(o, 1); if (e < be) { be = e; bo = o; } }
+  for (let m = 0.6; m <= 1.8001; m += 0.04) { const e = score(bo, m); if (e < be) { be = e; bm = m; } }
+  let so = span / 25, sm = 0.04;
+  for (let it = 0; it < 4; it++) {
+    for (let k = -4; k <= 4; k++) { const o = bo + k * so / 4; const e = score(o, bm); if (e < be) { be = e; bo = o; } }
+    for (let k = -4; k <= 4; k++) { const m = bm + k * sm / 4; const e = score(bo, m); if (e < be) { be = e; bm = m; } }
+    so /= 3; sm /= 3;
+  }
+  // pick the most forgiving line and pace: the drop-in spot with the most winners around it, leaning firm
+  if (holes(bo, bm)) {
+    const NI = 17, NJ = 13; const H: boolean[][] = [];
+    for (let i = 0; i < NI; i++) { H.push([]); for (let j = 0; j < NJ; j++) H[i].push(holes(bo + (i - 8) * 0.04, bm + (j - 6) * 0.04)); }
+    let best = -1, bi = 8, bj = 6;
+    for (let i = 0; i < NI; i++) for (let j = 0; j < NJ; j++) {
+      if (!H[i][j]) continue; let c = 0;
+      for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) { const x = i + a, y = j + b; if (x >= 0 && y >= 0 && x < NI && y < NJ && H[x][y]) c++; }
+      const sc = c + j * 0.01; if (sc > best) { best = sc; bi = i; bj = j; }
+    }
+    bo = bo + (bi - 8) * 0.04; bm = bm + (bj - 6) * 0.04;
+  }
+  return at(bo, bm);
+}
+
+export function simulate(g: Geo, from: Pt, lie: Lie, club: Club, power: number, aim: Pt, wind: Wind, cup: Pt, shape: string, sw?: SwingMods): ShotResult {
+  const d0 = norm(from, aim); const ra = sw && club.id !== "P" ? sw.ang : 0; const d: Pt = [d0[0] * Math.cos(ra) - d0[1] * Math.sin(ra), d0[0] * Math.sin(ra) + d0[1] * Math.cos(ra)]; const right: Pt = [d[1], -d[0]];
+  const swDm = sw ? sw.dm : 1;
+  if (club.id === "P") {
+    const want = dist(from, aim); const off = lie !== "green" ? 1.6 : 1;
+    const vMul = (1 + gauss() * PUTT_SPEED_SD * off * swDm) * (sw ? sw.pm : 1); const ang = gauss() * ((PUTT_ANG_SD * Math.PI / 180) + 0.012 / Math.max(want, 0.3)) * off * swDm + (sw ? sw.ang : 0);
+    const r = rollPutt(g, from, aim, cup, vMul, ang, sw ? sw.cap : undefined);
+    let final = r.end; let fl: Lie = r.holed ? "green" : lieAt(g, final); let penalty = 0; let note = r.holed ? "In the hole!" : "";
+    if (fl === "water") { penalty = 1; final = waterDrop(g, r.end, from); note = "Rolled into the water. 1-stroke penalty, drop taken."; fl = lieAt(g, final); }
+    else if (fl === "ob") { penalty = 1; final = from; fl = lie; note = "Out of bounds. Stroke and distance."; }
+    return { from, land: from, end: r.end, final, lie: fl, penalty, holed: r.holed, note, carry: 0, total: dist(from, r.end), putt: true, apex: 0, path: r.path, bulge: 0 };
+  }
+  const sh = shapeFx(shape, club);
+  const base = club.carry * power / 100 * (sw ? sw.pm : 1); let dm = dispMult(lie, club) * sh.disp * swDm; if (lie === "trees" && shape === "Punch") dm *= 0.6;
+  let carry = base * carryMult(lie, club) * sh.carry * (1 + gauss() * 0.045 * Math.sqrt(dm)) + club.sb * power / 100;
+  if (lie === "trees") carry = Math.min(carry, (shape === "Punch" ? 100 : 65) + rng() * 35);
+  let lat = gauss() * club.disp * base * dm + club.lr * power / 100;
+  const un = uneven(g, from, d, lie); carry *= 1 - un.along * 0.5; lat -= un.cross * carry * 0.6;
+  const apex = Math.max(6, club.apex * (0.55 + 0.45 * power / 100) * sh.apex);
+  const tail = wind.v[0] * d[0] + wind.v[1] * d[1]; const cross = wind.v[0] * right[0] + wind.v[1] * right[1];
+  carry *= windK(tail * sh.wind, apex) * tempK(wind.tempF);
+  lat += cross * 0.0044 * (0.75 + 0.25 * club.apex / 30) * carry * sh.wind;
+  carry = Math.max(3, carry);
+  let land = add(add(from, d, carry), right, lat);
+  const dz = (elevHole(g, land) - elevHole(g, from)) / 3; land = add(add(from, d, Math.max(3, carry - dz)), right, lat);
+  if (sw && sw.land) land = sw.land;
+  const landLie = lieAt(g, land);
+  const mk = (end: Pt, final: Pt, fl: Lie, penalty: number, holed: boolean, note: string): ShotResult => ({ from, land, end, final, lie: fl, penalty, holed, note, carry, total: dist(from, end), putt: false, apex, path: null, bulge: sh.bulge * carry });
+  if (landLie === "ob") return mk(land, from, lie, 1, false, "Out of bounds. Stroke and distance: replay from the same spot.");
+  if (landLie === "water") { const dr = waterDrop(g, land, from); return mk(land, dr, lieAt(g, dr), 1, false, "Splash! In the water. 1-stroke penalty, drop taken."); }
+  const rdir = norm(from, land);
+  const descentK = landLie === "green" || landLie === "fringe" ? Math.max(0.38, Math.min(1.4, 1.32 - (apex / Math.max(20, carry)) * 2.3)) : 1;
+  const rollLen = carry * club.roll * sh.roll * descentK * (sw && sw.roll !== undefined ? sw.roll : 1) * rollMult(landLie) * (0.72 + 0.56 * rng()) + (landLie === "green" || landLie === "fringe" ? Math.max(0, 1.2 - apex / 26) : 0);
+  let end = land; let endLie: Lie = landLie;
+  for (let k = 0.5; k <= rollLen; k += 0.5) { const p = add(land, rdir, k); const l = lieAt(g, p); end = p; endLie = l; if (l === "water" || l === "sand" || l === "ob" || l === "trees") break; }
+  if ((landLie === "green" || landLie === "fringe" || endLie === "green") && cupCheck(land, end, cup, 0.08, 2.5)) return mk(cup, cup, "green", 0, true, "It's in! Holed from off the green.");
+  if (endLie === "water") { const dr = waterDrop(g, end, from); return mk(end, dr, lieAt(g, dr), 1, false, "Rolled into the water. 1-stroke penalty, drop taken."); }
+  if (endLie === "ob") return mk(end, from, lie, 1, false, "Rolled out of bounds. Stroke and distance.");
+  const notes: Partial<Record<Lie, string>> = { sand: "In the bunker.", trees: "In the trees. Punch-out territory.", rough: "In the rough.", green: "On the green.", fairway: "Fairway.", fringe: "Just off the green." };
+  return mk(end, end, endLie, 0, false, notes[endLie] || "");
+}
+export function expCarry(c: Club, lie: Lie): number { return (c.carry + c.sb) * carryMult(lie, c) * (lie === "trees" ? 0.8 : 1); }
+export function pickClub(clubs: Club[], d: number, lie: Lie): { idx: number; power: number } {
+  const P = clubs.length - 1;
+  if (lie === "green" || (lie === "fringe" && d < 22)) return { idx: P, power: 100 };
+  const order = clubs.map((c: Club, i: number) => i).filter((i: number) => clubs[i].id !== "P" && (lie === "tee" || clubs[i].id !== "D")).sort((a: number, b: number) => clubs[a].carry - clubs[b].carry);
+  for (const i of order) { const e = expCarry(clubs[i], lie); if (e >= d) return { idx: i, power: Math.max(25, Math.min(100, Math.round(d / e * 100))) }; }
+  return { idx: order[order.length - 1], power: 100 };
+}
+export function defaultAim(g: Geo, pos: Pt, lie: Lie, clubs: Club[], cup: Pt): Pt {
+  const dp = dist(pos, cup);
+  if (lie === "green" || (lie === "fringe" && dp < 22)) return add(cup, norm(pos, cup), Math.min(0.35, dp * 0.35));
+  let maxE = 0; for (const c of clubs) if (c.id !== "P" && (lie === "tee" || c.id !== "D")) maxE = Math.max(maxE, expCarry(c, lie));
+  if (dp <= maxE * 1.02) return cup;
+  const L = g.line; let best: Pt | null = null;
+  for (let i = 0; i < L.length - 1; i++) { const s = dist(L[i], L[i + 1]); for (let k = 0; k <= s; k += 2) { const p = add(L[i], norm(L[i], L[i + 1]), k); if (p[1] > pos[1] && dist(p, pos) <= maxE * 0.98) best = p; } }
+  return best || add(pos, norm(pos, cup), maxE * 0.98);
+}
+export function greenFrontBack(g: Geo, from: Pt): [number, number] | null {
+  const u = norm(from, g.center); const ds: number[] = [];
+  for (const r of g.green.rings) for (let i = 0; i < r.length; i++) { const a = r[i], b = r[(i + 1) % r.length]; const ex = b[0] - a[0], ey = b[1] - a[1]; const den = u[0] * ey - u[1] * ex; if (Math.abs(den) < 1e-9) continue; const t = ((a[0] - from[0]) * ey - (a[1] - from[1]) * ex) / den; const s = ((a[0] - from[0]) * u[1] - (a[1] - from[1]) * u[0]) / den; if (t > 0 && s >= 0 && s <= 1) ds.push(t); }
+  if (ds.length < 2) return null; return [Math.min(...ds), Math.max(...ds)];
+}
+
+export interface View { cx: number; cy: number; s: number; }
+export function computeView(g: Geo, mode: "hole" | "green", pos: Pt, tee: Pt, cup: Pt, W: number, H: number): View {
+  if (mode === "green") { const c: Pt = [(pos[0] + cup[0]) / 2, (pos[1] + cup[1]) / 2]; const span = Math.max(dist(pos, cup) * 1.5 + 14, 36); const sg = Math.min(W, H - 240) / span; return { cx: c[0], cy: c[1] + 36 / sg, s: sg }; }
+  const pastTee = pos[1] > tee[1] + 25;
+  const y0 = (pastTee ? pos[1] : Math.min(tee[1], pos[1])) - 20;
+  const y1 = Math.max(g.ymax, cup[1] + 18) + 22;
+  const fr = g.hole.fr;
+  const x0 = Math.min(g.xmin, pos[0], pastTee ? pos[0] : tee[0]) - 18;
+  const x1 = Math.max(g.xmax, pos[0], pastTee ? pos[0] : tee[0]) + 18;
+  const minSatScale = fr && fr[2] > 0 ? (W / fr[2]) * 0.94 : 0;
+  const fitY = (H - 210) / Math.max(60, y1 - y0);
+  const fitX = W / Math.max(50, x1 - x0);
+  const s = Math.min(fitX, Math.max(fitY, Math.min(fitX, minSatScale)));
+  let cx = (x0 + x1) / 2;
+  if (fr && fr[2] > 0 && W / s <= fr[2]) {
+    const halfW = W / (2 * s);
+    cx = Math.max(fr[0] + halfW, Math.min(fr[0] + fr[2] - halfW, cx));
+  }
+  const cy = (y0 + y1) / 2 + 34 / s;
+  return { cx, cy, s };
+}
+
+// ---------- weather: NWS hourly forecast for Newport NH, captured when the page was built ----------
+
+export interface LogEntry { text: string; }
+export type SGCat = "OTT" | "APP" | "ARG" | "PUTT";
+export interface SGTotals { ott: number; app: number; arg: number; putt: number; total: number; }
+export const ZERO_SG: SGTotals = { ott: 0, app: 0, arg: 0, putt: 0, total: 0 };
+// PGA Tour baseline interpolation (from python_strokes_gained tables; values are estimates)
+export const SG_TBL: Record<string, [number, number][]> = {
+  green: [[1, 1.001], [3, 1.053], [5, 1.256], [8, 1.515], [10, 1.626], [15, 1.797], [20, 1.878], [30, 1.988], [40, 2.09], [60, 2.24], [90, 2.42]],
+  fairway: [[10, 2.18], [20, 2.40], [40, 2.60], [60, 2.70], [80, 2.75], [100, 2.80], [120, 2.85], [150, 2.945], [175, 3.04], [200, 3.16], [250, 3.44], [300, 3.68], [400, 4.02]],
+  rough: [[10, 2.34], [20, 2.59], [40, 2.78], [60, 2.91], [80, 2.96], [100, 3.02], [120, 3.08], [150, 3.19], [175, 3.29], [200, 3.42], [250, 3.70], [300, 3.96], [400, 4.30]],
+  sand: [[10, 2.43], [20, 2.53], [40, 2.82], [60, 3.15], [80, 3.24], [100, 3.23], [150, 3.35], [200, 3.55]],
+  tee: [[100, 2.92], [150, 2.98], [200, 3.12], [250, 3.38], [300, 3.65], [350, 3.85], [400, 3.99], [450, 4.17], [500, 4.41], [550, 4.65]],
+};
+export function sgExpected(lie: Lie, distYd: number): number {
+  const key = lie === "green" ? "green" : lie === "sand" ? "sand" : lie === "tee" ? "tee" : (lie === "fairway" || lie === "fringe") ? "fairway" : "rough";
+  const val = lie === "green" ? distYd * 3 : distYd;
+  const pts = SG_TBL[key];
+  if (val <= pts[0][0]) return pts[0][1];
+  const last = pts[pts.length - 1];
+  if (val >= last[0]) { const prev = pts[pts.length - 2]; return last[1] + ((last[1] - prev[1]) / (last[0] - prev[0])) * (val - last[0]); }
+  for (let i = 0; i < pts.length - 1; i++) {
+    if (val >= pts[i][0] && val <= pts[i + 1][0]) {
+      const t = (val - pts[i][0]) / (pts[i + 1][0] - pts[i][0]);
+      return pts[i][1] + t * (pts[i + 1][1] - pts[i][1]);
+    }
+  }
+  return last[1];
+}
+export function shotSG(startLie: Lie, startYd: number, endLie: Lie, endYd: number, holed: boolean, penalty: number, par: number, strokeNum: number): { cat: SGCat; val: number } {
+  const cat: SGCat = startLie === "green" ? "PUTT" : (startLie === "tee" && strokeNum === 1 && par >= 4) ? "OTT" : startYd <= 30 ? "ARG" : "APP";
+  const e0 = sgExpected(startLie, startYd);
+  const e1 = holed ? 0 : sgExpected(endLie, endYd);
+  return { cat, val: e0 - e1 - (1 + penalty) };
+}
+export function sumSG(hs: HoleRec[]): SGTotals {
+  let ott = 0, app = 0, arg = 0, putt = 0;
+  for (const h of hs) { if (!h.sg) continue; ott += h.sg.ott; app += h.sg.app; arg += h.sg.arg; putt += h.sg.putt; }
+  return { ott, app, arg, putt, total: ott + app + arg + putt };
+}
+export function fmtSG(v: number): string { return (v >= 0 ? "+" : "") + v.toFixed(2); }
+export interface Prefs { teeIdx?: number; swingMode?: string; diff?: string; autoFly?: boolean; gimme?: boolean; format?: string; }
+
+export interface BallState { pos: Pt; lie: Lie; strokes: number; putts: number; holed: boolean; log: LogEntry[]; trails: [Pt, Pt, Pt][]; fir: boolean | null; gir: boolean; sg: SGTotals; }
+export interface HoleRec { score: number | null; putts: number | null; fir: boolean | null; gir: boolean | null; sg?: SGTotals; }
+export interface Player { name: string; color: string; clubs: Club[]; holes: HoleRec[]; ball: BallState; }
+export interface Anim { t0: number; r: ShotResult; d1: number; d2: number; args?: SimArgs; spun?: boolean; }
+export function scoreName(diff: number): string { const n: Record<string, string> = { "-3": "Albatross", "-2": "Eagle", "-1": "Birdie", "0": "Par", "1": "Bogey", "2": "Double bogey", "3": "Triple bogey" }; return n[String(diff)] || (diff > 0 ? "+" + diff : String(diff)); }
+export function fmtDist(y: number, onGreen: boolean): string { return onGreen && y < 30 ? Math.round(y * 3) + " ft" : Math.round(y) + " yds"; }
+export function newBall(p: Pt): BallState { return { pos: p, lie: "tee", strokes: 0, putts: 0, holed: false, log: [], trails: [], fir: null, gir: false, sg: { ...ZERO_SG } }; }
+export function emptyHoles(): HoleRec[] { return COURSE.H.map(() => ({ score: null, putts: null, fir: null, gir: null })); }
+export function dateSeed(): number { const d = new Date(); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); }
+export function dailyPin(h: HoleRaw): number { const r = mulberry(dateSeed() * 31 + h.n * 977); r(); return Math.floor(r() * h.pins.length); }
+
+export const DARK = "rgba(22,24,23,0.82)";
+
+export const SHAPES = ["Straight", "Draw", "Fade", "Punch", "High"];
+export function shapeFx(shape: string, c: Club): { carry: number; roll: number; apex: number; disp: number; wind: number; bulge: number } {
+  if (shape === "Draw") return { carry: 0.99, roll: 1.35, apex: 0.95, disp: 1.05, wind: 1, bulge: 0.06 };
+  if (shape === "Fade") return { carry: 0.97, roll: 0.7, apex: 1.05, disp: 0.95, wind: 1, bulge: -0.05 };
+  if (shape === "Punch") return { carry: 0.85, roll: 2, apex: 0.45, disp: 0.85, wind: 0.5, bulge: 0 };
+  if (shape === "High") return WEDGES.indexOf(c.id) >= 0 ? { carry: 0.7, roll: 0.25, apex: 1.7, disp: 1.25, wind: 1.3, bulge: 0 } : { carry: 0.95, roll: 0.6, apex: 1.35, disp: 1.1, wind: 1.2, bulge: 0 };
+  return { carry: 1, roll: 1, apex: 1, disp: 1, wind: 1, bulge: 0 };
+}
+export function uneven(g: Geo, from: Pt, d: Pt, lie: Lie): { along: number; cross: number } {
+  if (lie === "tee" || lie === "green" || lie === "water") return { along: 0, cross: 0 };
+  const sl = slopeAt(g, from); const right: Pt = [d[1], -d[0]];
+  const cl = (x: number) => Math.max(-0.15, Math.min(0.15, x));
+  return { along: cl(sl[0] * d[0] + sl[1] * d[1]), cross: cl(sl[0] * right[0] + sl[1] * right[1]) };
+}
+export function unevenText(u: { along: number; cross: number }): string {
+  const parts: string[] = [];
+  if (Math.abs(u.along) > 0.03) parts.push((u.along > 0 ? "uphill lie (higher, shorter)" : "downhill lie (lower, runs out)") + " " + Math.round(Math.abs(u.along) * 100) + "%");
+  if (Math.abs(u.cross) > 0.03) parts.push((u.cross > 0 ? "ball above your feet (pulls left)" : "ball below your feet (pushes right)") + " " + Math.round(Math.abs(u.cross) * 100) + "%");
+  return parts.join(", ");
+}
+export function expStrokes(lie: Lie, d: number): number {
+  if (lie === "green") { const ft = d * 3; return ft < 3 ? 1.04 : ft < 6 ? 1.35 : ft < 10 ? 1.6 : ft < 20 ? 1.85 : ft < 35 ? 2.0 : ft < 60 ? 2.15 : 2.3; }
+  const base = d < 30 ? 2.25 + 0.012 * d : 2.35 + 0.0065 * d;
+  const add2: Record<Lie, number> = { tee: 0, fairway: 0, fringe: -0.1, rough: 0.3, sand: 0.5, trees: 0.9, green: 0, water: 1, ob: 1 };
+  return base + add2[lie];
+}
+export interface Advice { aim: Pt; idx: number; power: number; text: string; }
+export function caddieAdvice(g: Geo, b: BallState, lie: Lie, clubs: Club[], wind: Wind, cup: Pt, shape: string): Advice {
+  const P = clubs.length - 1; const dp = dist(b.pos, cup);
+  if (lie === "green" || (lie === "fringe" && dp < 22)) {
+    const aim = readPutt(g, b.pos, cup); const d = norm(b.pos, cup); const right: Pt = [d[1], -d[0]];
+    const o = (aim[0] - cup[0]) * right[0] + (aim[1] - cup[1]) * right[1]; const inch = Math.round(Math.abs(o) * 36);
+    const dz = (greenZ(g, cup) - greenZ(g, b.pos)) * 12;
+    const brk = inch < 2 ? "Straight putt: aim inside the cup" : "Aim " + (inch >= 24 ? (inch / 12).toFixed(1) + " ft" : inch + " in.") + " " + (o > 0 ? "right" : "left") + " of the cup";
+    return { aim, idx: P, power: 100, text: brk + ". It plays " + (Math.abs(dz) < 1 ? "level" : (dz > 0 ? "uphill " : "downhill ") + Math.abs(dz).toFixed(0) + " in.") + ", so " + (dz > 2 ? "give it a firm rap." : dz < -2 ? "just die it at the hole." : "roll it a foot past.") };
+  }
+  const N = 14; const sims = (aim: Pt, idx: number, pw: number) => {
+    let E = 0, haz = 0, sand = 0, trees = 0, green = 0;
+    for (let i = 0; i < N; i++) { const r = simulate(g, b.pos, lie, clubs[idx], pw, aim, wind, cup, shape); const dd = dist(r.final, cup); E += r.holed ? 1 : 1 + r.penalty + expStrokes(r.lie, dd); if (r.penalty) haz++; if (r.lie === "sand") sand++; if (r.lie === "trees") trees++; if (r.lie === "green" || r.holed) green++; }
+    return { E: E / N, haz: haz / N, sand: sand / N, trees: trees / N, green: green / N };
+  };
+  const toCup = norm(b.pos, cup); const rot = (v: Pt, deg: number): Pt => { const a = deg * Math.PI / 180; return [v[0] * Math.cos(a) + v[1] * Math.sin(a), -v[0] * Math.sin(a) + v[1] * Math.cos(a)]; };
+  const dists: number[] = [];
+  clubs.forEach((c: Club) => { if (c.id === "P" || (c.id === "D" && lie !== "tee")) return; const e = expCarry(c, lie) * 1.03; if (e < dp - 8) dists.push(e); });
+  dists.push(dp);
+  let best: { aim: Pt; idx: number; pw: number; r: number; th: number; s: { E: number; haz: number; sand: number; trees: number; green: number } } | null = null;
+  let aggr: { r: number; idx: number; s: { E: number; haz: number; sand: number; trees: number; green: number } } | null = null;
+  const lineAim = defaultAim(g, b.pos, lie, clubs, cup); const bearings: Pt[] = [toCup, rot(toCup, -7), rot(toCup, 7), rot(toCup, -14), rot(toCup, 14)];
+  if (dp > 260) bearings.push(norm(b.pos, lineAim), rot(norm(b.pos, lineAim), -7), rot(norm(b.pos, lineAim), 7));
+  for (const r of dists) bearings.forEach((dir: Pt, bi: number) => {
+    const aim = r >= dp - 0.5 && bi === 0 ? cup : add(b.pos, dir, r); const info = playsLikeInfo(g, b.pos, aim, wind); const pk = pickClub(clubs, info.pl, lie);
+    const s2 = sims(aim, pk.idx, pk.power);
+    if (!best || s2.E < best.s.E) best = { aim, idx: pk.idx, pw: pk.power, r, th: bi, s: s2 };
+    if (bi === 0 && (!aggr || r > aggr.r)) aggr = { r, idx: pk.idx, s: s2 };
+  });
+  const bb = best as unknown as { aim: Pt; idx: number; pw: number; r: number; th: number; s: { E: number; haz: number; sand: number; trees: number; green: number } };
+  const ag = aggr as unknown as { r: number; idx: number; s: { E: number; haz: number; sand: number; trees: number; green: number } };
+  const info = playsLikeInfo(g, b.pos, bb.aim, wind); const c = clubs[bb.idx];
+  const dz = Math.round(info.dzFt); const tail = wind.v[0] * toCup[0] + wind.v[1] * toCup[1];
+  const plays = "Plays " + Math.round(info.pl) + (Math.abs(dz) >= 3 ? (dz > 0 ? ", up " + dz + " ft" : ", down " + (-dz) + " ft") : "") + (wind.mph >= 4 ? (tail > 2 ? ", wind helping" : tail < -2 ? ", into the wind" : ", crosswind") : "") + ".";
+  let why = "";
+  if (ag && bb.r < ag.r - 15 && ag.s.haz + ag.s.trees * 0.6 > bb.s.haz + bb.s.trees * 0.6 + 0.08) why = "Lay up: going for it with the " + clubs[ag.idx].name + " finds trouble " + Math.round((ag.s.haz + ag.s.trees) * 100) + "% of the time.";
+  else if (bb.th > 0) { const side = bb.th % 2 === 1 ? "left" : "right"; why = "Favor the " + side + " side: it keeps " + (bb.s.haz < 0.05 ? "the hazards" : "most misses") + " out of play."; }
+  else if (bb.r >= dp - 0.5) why = "Go at the flag: you find the green about " + Math.round(bb.s.green * 100) + "% of the time from here.";
+  else why = "Straight down the middle leaves the best next shot.";
+  const un = unevenText(uneven(g, b.pos, norm(b.pos, bb.aim), lie));
+  return { aim: bb.aim, idx: bb.idx, power: bb.pw, text: c.name + (bb.pw < 100 ? " at " + bb.pw + "%" : "") + " to " + Math.round(dist(b.pos, bb.aim)) + " yds. " + why + " " + plays + (un ? " Watch the " + un + "." : "") };
+}
+export interface RoundRec { id: string; date: string; player: string; tee: number; holes: HoleRec[]; }
+export interface Stats { holes: number; score: number; par: number; firHit: number; firOpp: number; gir: number; putts: number; byPar: Record<number, [number, number]>; }
+export function statsOf(hs: HoleRec[]): Stats {
+  const st: Stats = { holes: 0, score: 0, par: 0, firHit: 0, firOpp: 0, gir: 0, putts: 0, byPar: { 3: [0, 0], 4: [0, 0], 5: [0, 0] } };
+  hs.forEach((h: HoleRec, i: number) => { if (h.score === null) return; const par = COURSE.H[i].par; st.holes++; st.score += h.score; st.par += par; st.putts += h.putts || 0; if (h.gir) st.gir++; if (h.fir !== null) { st.firOpp++; if (h.fir) st.firHit++; } st.byPar[par][0] += h.score; st.byPar[par][1]++; });
+  return st;
+}
+export interface TroubleHole { n: number; par: number; rounds: number; avg: number; }
+export function troubleHolesOf(rds: RoundRec[], curHoles?: HoleRec[]): TroubleHole[] {
+  const byH: number[][] = COURSE.H.map(() => []);
+  const all = curHoles ? rds.concat([{ id: "cur", date: "", player: "", tee: 1, holes: curHoles }]) : rds;
+  for (const r of all) {
+    for (let i = 0; i < Math.min(r.holes.length, COURSE.H.length); i++) {
+      const sc = r.holes[i]?.score;
+      if (sc !== null && sc !== undefined) byH[i].push(sc - COURSE.H[i].par);
+    }
+  }
+  const out: TroubleHole[] = [];
+  for (let i = 0; i < byH.length; i++) {
+    if (byH[i].length) out.push({ n: COURSE.H[i].n, par: COURSE.H[i].par, rounds: byH[i].length, avg: byH[i].reduce((a, b) => a + b, 0) / byH[i].length });
+  }
+  return out.sort((a, b) => b.avg - a.avg);
+}
+export function pointFromGreen(g: Geo, yards: number): Pt { return teePos(g, Math.max(0, yards)); }
+export interface Mesh { hole: number; nx: number; ny: number; v: number[][]; }
+
+
+// ---------- inspired by classic console golf games: swing styles, difficulty, golfer career, challenges, commentary ----------
+export interface SwingMods { pm: number; ang: number; dm: number; land?: Pt; roll?: number; cap?: [number, number]; }
+export interface SimArgs { from: Pt; lie: Lie; club: Club; power: number; aim: Pt; wind: Wind; cup: Pt; shape: string; mods: SwingMods; }
+export const SWING_MODES = ["Easy", "3-Click", "Swipe"];
+export const DIFFS = ["Beginner", "Amateur", "Pro", "Tour"];
+export const DIFF_DM: Record<string, number> = { Beginner: 0.65, Amateur: 0.85, Pro: 1, Tour: 1.15 };
+export const METER_T: Record<string, number> = { Beginner: 1.6, Amateur: 1.25, Pro: 1.0, Tour: 0.8 };
+export const METER_TOL: Record<string, number> = { Beginner: 0.07, Amateur: 0.045, Pro: 0.03, Tour: 0.018 };
+export const SWIPE_SENS: Record<string, [number, number]> = { Beginner: [0.25, 0.08], Amateur: [0.4, 0.05], Pro: [0.55, 0.03], Tour: [0.7, 0.015] };
+export const SPIN_MAX: Record<string, number> = { Beginner: 0.08, Amateur: 0.06, Pro: 0.03, Tour: 0 };
+export const XP_MULT: Record<string, number> = { Beginner: 0.5, Amateur: 1, Pro: 1.5, Tour: 2 };
+export const PUTT_SPEED_SD = 0.022; // one-sigma speed error of a putt, before difficulty and golfer scaling
+export const PUTT_ANG_SD = 0.55; // one-sigma line error in degrees
+export const PUTT_DM: Record<string, number> = { Beginner: 0.95, Amateur: 1.45, Pro: 1.75, Tour: 2.1 };
+export const PUTT_CAP: Record<string, [number, number]> = { Beginner: [4 / 3, 6], Amateur: [1, 5.5], Pro: [2 / 3, 4.5], Tour: [1.25 / 3, 3.5] }; // v7 "make radius" (yds): Beginner 4 ft, Amateur 3 ft, Pro 2 ft, Tour 1.25 ft; second number = fastest ball speed (yds/s) that still drops
+export const PUTT_SNAP: Record<string, number> = { Beginner: 0.14, Amateur: 0.1, Pro: 0.06, Tour: 0.03 }; // meter/pad: error inside this share of the putt distance counts as perfect pace
+export const PUTT_GIMME = 1; // yds = 3 ft
+export const PUTT_SCALE = 0.8;
+// A putt = a direction (the aim point) plus a roll length in feet on the putt control; the break is applied by the green itself.
+export function puttAimPoint(pos: Pt, aim: Pt, ft: number, cup: Pt): Pt { const d = dist(pos, aim) < 0.05 ? norm(pos, cup) : norm(pos, aim); return add(pos, d, Math.max(0.2, ft / 3)); }
+export function puttSetup(g: Geo, pos: Pt, cup: Pt, diff: string): { aim: Pt; ft: number } {
+  { const a = readPutt(g, pos, cup, PUTT_CAP[diff]); return { aim: a, ft: dist(pos, a) * 3 }; }
+  return { aim: cup, ft: dist(pos, cup) * 3 + 1 };
+} // on the meter and the swing pad, the aimed putt distance sits at 80%
+export const PAD_FULL = 0.42; // fraction of the swing pad's height that equals a full (100%) backswing
+export function snapPace(raw: number, diff: string): number { const t = PUTT_SNAP[diff] ?? 0.06; const e = raw - 1; return Math.abs(e) <= t ? 1 : 1 + e - Math.sign(e) * t; }
+export function meterOutcome(pPos: number, accPos: number, diff: string, putt: boolean): { power: number; mods: SwingMods; note: string } {
+  const tol = METER_TOL[diff] ?? 0.03; const ex = Math.sign(accPos) * Math.max(0, Math.abs(accPos) - tol);
+  const ang = -ex * (putt ? 0.15 : 0.45);
+  let dm = 1; if (!putt && pPos > 1) dm *= 1 + (pPos - 1) * 5; if (Math.abs(accPos) <= tol * 0.5) dm *= 0.85;
+  const note = Math.abs(accPos) <= tol ? "pure strike" : accPos > 0 ? "snapped early, pushed right" : "snapped late, pulled left";
+  if (putt) return { power: 100, mods: { pm: Math.sqrt(Math.max(0.02, snapPace(pPos / PUTT_SCALE, diff))), ang, dm }, note };
+  return { power: Math.round(Math.max(0.05, Math.min(1.1, pPos)) * 100), mods: { pm: 1, ang, dm }, note: pPos > 1 ? "overswing, " + note : note };
+}
+export function swipeOutcome(back: number, fwdAng: number, fwdSec: number, diff: string, putt: boolean): { power: number; mods: SwingMods; note: string } {
+  const sv = SWIPE_SENS[diff] ?? [0.55, 0.03]; const k = putt ? sv[0] * 0.35 : sv[0];
+  const ex = Math.sign(fwdAng) * Math.max(0, Math.abs(fwdAng) - sv[1] * (putt ? 2 : 1));
+  let pw = Math.max(0.05, Math.min(1.15, back)); let dm = 1;
+  let note = ex === 0 ? "on line" : ex > 0 ? "swiped right, pushed" : "swiped left, pulled";
+  if (fwdSec > 0.6) { pw *= Math.max(0.75, 1 - (fwdSec - 0.6) * 0.5); dm *= 1.2; note += ", slow tempo"; }
+  if (!putt && pw > 1) { dm *= 1 + (pw - 1) * 5; note = "overswing, " + note; }
+  if (putt) return { power: 100, mods: { pm: Math.sqrt(Math.max(0.02, snapPace(pw / PUTT_SCALE, diff))), ang: -ex * k, dm: dm * 0.8 }, note };
+  return { power: Math.round(Math.min(1.1, pw) * 100), mods: { pm: 1, ang: -ex * k, dm }, note };
+}
+export interface Attrs { pow: number; acc: number; sg: number; putt: number; }
+export interface Golfer { xp: number; pts: number; a: Attrs; done: string[]; }
+export const GOLFER0: Golfer = { xp: 0, pts: 0, a: { pow: 60, acc: 60, sg: 60, putt: 60 }, done: [] };
+export const ATTR_NAMES: [keyof Attrs, string, string][] = [["pow", "Power", "how far every club carries"], ["acc", "Accuracy", "spread on full shots"], ["sg", "Short game", "spread inside 100 yds, wedges and sand"], ["putt", "Putting", "speed and line control"]];
+export const XP_PER_LEVEL = 300;
+export const HOLE_CARD_MS = 2500;
+export const HUD_BG = "rgba(16,18,17,0.80)";
+export function levelOf(xp: number): number { return 1 + Math.floor(xp / XP_PER_LEVEL); }
+export function addXp(gf: Golfer, xp: number, milestone?: string): Golfer {
+  if (milestone && gf.done.indexOf(milestone) >= 0) return gf;
+  const nx = gf.xp + Math.round(xp); const gained = levelOf(nx) - levelOf(gf.xp);
+  return { ...gf, xp: nx, pts: gf.pts + gained * 2, done: milestone ? gf.done.concat([milestone]) : gf.done };
+}
+export function attrK(v: number): number { return 1 + (70 - v) * 0.012; }
+export function powK(v: number): number { return 1 + (v - 70) * 0.0025; }
+export function attrMods(a: Attrs, club: Club, d: number, lie: Lie): { pm: number; dm: number } {
+  if (club.id === "P") return { pm: 1, dm: 1 + (attrK(a.putt) - 1) * 0.5 };
+  const short = d < 100 || lie === "sand" || WEDGES.indexOf(club.id) >= 0;
+  return { pm: powK(a.pow), dm: short ? attrK(a.sg) : attrK(a.acc) };
+}
+export const MILESTONES: [string, string, number][] = [["birdie", "Make a birdie", 100], ["eagle", "Make an eagle", 250], ["round", "Finish an 18-hole round", 100], ["b100", "Break 100 over 18 holes", 150], ["b90", "Break 90 over 18 holes", 250], ["b80", "Break 80 over 18 holes", 400], ["fir50", "Hit half your fairways in an 18-hole round", 150], ["gir8", "8+ greens in regulation in a round", 200], ["sf36", "36+ Stableford points in a round", 250], ["ctp10", "Closest to the pin: inside 10 ft", 150], ["ld250", "Long drive: 250+ yds in the fairway", 150], ["tourpar", "Par or better on a hole at Tour difficulty", 100], ["click", "Pure strike with the 3-click meter", 50], ["swipe", "Pure, on-line swipe swing", 50]];
+export function msXp(id: string): number { const m = MILESTONES.find((x: [string, string, number]) => x[0] === id); return m ? m[2] : 0; }
+export function holeXp(score: number, par: number, diff: string): number { const d = score - par; const base = d <= -2 ? 100 : d === -1 ? 50 : d === 0 ? 25 : d === 1 ? 12 : 5; return Math.round(base * (XP_MULT[diff] ?? 1)); }
+export function stablefordPts(score: number, par: number): number { return Math.max(0, 2 - (score - par)); }
+export interface ChShot { p: number; v: number | null; ok: boolean; end: Pt; }
+export interface Challenge { kind: "ctp" | "ld"; hole: number; balls: number; shots: ChShot[]; done: boolean; }
+export function chBest(c: Challenge, p: number): number | null { const v = c.shots.filter((x: ChShot) => x.p === p && x.ok && x.v !== null).map((x: ChShot) => x.v as number); if (!v.length) return null; return c.kind === "ctp" ? Math.min(...v) : Math.max(...v); }
+export function fmtCh(c: Challenge, v: number | null): string { if (v === null) return "-"; return c.kind === "ctp" ? (v * 3 < 100 ? Math.round(v * 3) + " ft" : Math.round(v) + " yds") : Math.round(v) + " yds"; }
+export function pickOne(a: string[]): string { return a[Math.floor(rng() * a.length)]; }
+export function commentLine(r: ShotResult, o: { tee: boolean; par: number; strokes: number; dCup: number }): string {
+  if (r.holed) return pickOne(o.strokes === 1 ? ["Are you kidding me? An ace!", "Hole in one! Drinks are on you."] : o.strokes - o.par <= -1 ? ["That's how you score.", "Drained it. Beautiful.", "Right in the heart of the cup."] : ["Gets it in the hole.", "Tidy finish.", "That'll do."]);
+  if (r.penalty > 0) return pickOne(r.note.toLowerCase().indexOf("water") >= 0 ? ["Oh no, that's wet.", "The fish are going to enjoy that one.", "Splash. That's going to hurt."] : ["That one's gone. Reload.", "Way off line. Stroke and distance."]);
+  const ft = o.dCup * 3;
+  if (r.putt) return ft < 2 ? pickOne(["Leaves a tap-in.", "Lagged it close."]) : ft < 6 ? pickOne(["Burned the edge.", "Just missed. Knee-knocker coming back."]) : pickOne(["Speed was off on that one.", "Didn't play enough break.", "Still a long way to go."]);
+  if (o.tee && o.par >= 4) {
+    if (r.lie === "fairway") return r.total > 260 ? pickOne(["Absolutely crushed it!", "Bombed, and in the short grass."]) : pickOne(["Right down the middle.", "Fairway found. Good start.", "Nice and safe."]);
+    if (r.lie === "trees") return pickOne(["Into the trees. Tough break.", "Timber! That's in the woods."]);
+    if (r.lie === "sand") return "Found the fairway bunker.";
+    return pickOne(["Missed the fairway. Rough lie.", "A little offline, in the rough."]);
+  }
+  if (r.lie === "green") return ft < 10 ? pickOne(["Stuffed it! Great look at it.", "Dart! That's tight.", "Fantastic approach."]) : ft < 30 ? pickOne(["On the dance floor.", "Safely on the green."]) : pickOne(["Green found, long putt left.", "On, but a long way away."]);
+  if (r.lie === "fringe") return pickOne(["Just off the edge.", "On the fringe. Putter or chip?"]);
+  if (r.lie === "sand") return pickOne(["In the sand. Up and down from here?", "Bunker. Open the face."]);
+  if (r.lie === "trees") return pickOne(["Trouble. That's in the trees.", "Blocked out behind the trees."]);
+  if (r.lie === "rough") return pickOne(["In the rough. Lie looks heavy.", "Missed it a bit, in the long stuff."]);
+  return pickOne(["Solid shot.", "Good contact.", "Right where you wanted it."]);
+}
+
+// The kit can put more than one <img> in a picture (a tiny blurred stand-in, then the real photo); use the largest decoded one.
+// GPS-style vector map drawn from the OpenStreetMap shapes and the tree mask whenever the satellite photo is not on screen.
+

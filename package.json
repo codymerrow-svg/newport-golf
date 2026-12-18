@@ -1,0 +1,24 @@
+{
+  "name": "newport-golf-v10",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host",
+    "test": "python test/fake_course.py && tsc -p tsconfig.test.json && node -e \"require('fs').writeFileSync('build-test/package.json','{\\\"type\\\":\\\"commonjs\\\"}')\" && node build-test/test/game.test.js"
+  },
+  "dependencies": {
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.4",
+    "playwright-core": "1.49",
+    "typescript": "^5.6.3",
+    "vite": "^5.4.11"
+  }
+}
