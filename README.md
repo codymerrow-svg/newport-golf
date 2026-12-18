@@ -28,7 +28,7 @@ node test/e2e.mjs http://localhost:4173/   # after `npm run preview`; Chromium s
 3-Click and Swipe swing modes, spin pad, multiplayer/match formats, challenges, flyover, career screen, stats/SG screens, satellite view. The engine already supports all of them (`meterOutcome`, `swipeOutcome`, `statsOf`, `sumSG`…).
 
 ## Deploy (free, GitHub Pages)
-`.github/workflows/pages.yml` builds and deploys **only when run by hand** (Actions → Deploy → Run workflow). Settings → Pages → Source: GitHub Actions. Don't run it until Cody approves sharing.
+Pages serves the `gh-pages` branch. Deploy = `npm run build`, add `dist/course.json`, push `dist/` to `gh-pages` (see `deploy.ps1`).
 
 ## Moving Cody's data from v9
 github.io is a new origin with empty storage. Add `v9-full-backup-snippet.ts` to v9, tap "Full backup (for v10)", copy, then v10 Menu → Backup → paste → Import.
