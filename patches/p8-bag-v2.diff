@@ -1,0 +1,219 @@
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -1,6 +1,6 @@
+ import {Heritage} from './Heritage'
+ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+-import type { PointerEvent as ReactPointerEvent } from "react";
++import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
+ import {
+   Club, addXp, setCourseMode, NIGHT_ROUTE, dayGeos, Pt, HoleRec, Golfer, Advice, COURSE, TEES, SHAPES, getGeos, emptyHoles, playsLikeBreakdown, caddieAdvice,
+   dist, norm, fmtDist,
+@@ -263,7 +263,7 @@
+         flight={flight} onFlightDone={onFlightDone} onAim={onAim} showRead={showRead} ballColor={ballColor} night={night} />
+ 
+       {/* top bar */}
+-      <button className="hud" onClick={() => setHudOpen(!hudOpen)} aria-expanded={hudOpen}>
++      {!setupOpen && <button className="hud" onClick={() => setHudOpen(!hudOpen)} aria-expanded={hudOpen}>
+         <div className="hud-row">
+           <span className="hud-hole"><b>{night ? `Night ${h.g.hole.n} · ${NIGHT_ROUTE[h.g.hole.n - 1]?.name ?? ""}` : `Hole ${h.g.hole.n}`}</b><small>Par {h.par} · {h.g.hole.yd[teeIdx]}y</small></span>
+           <span className="hud-dist"><b>{fmtDist(toPin, onGreen)}</b><small>{putt ? "to the cup" : `aim ${Math.round(pl.raw)} · plays ${Math.round(pl.pl)} (Est.)`}</small></span>
+@@ -277,21 +277,21 @@
+             <div className="muted">{cond.label}</div>
+           </div>
+         )}
+-      </button>
++      </button>}
+ 
+-      {chip && <div className="chip" key={chip.key} role="status">{chip.text}</div>}
++      {chip && !setupOpen && <div className="chip" key={chip.key} role="status">{chip.text}</div>}
+ 
+       {/* side buttons */}
+-      <div className="side">
++      {!setupOpen && <div className="side">
+         <button className="round" onClick={() => { if (sheet !== "menu") loadBoard(); setSheet(sheet === "menu" ? null : "menu"); }} aria-label="Menu">☰</button>
+         <button className="round" onClick={openCaddie} aria-label="Caddie" disabled={!!flight || ball.holed}>🧢</button>
+-      </div>
++      </div>}
+ 
+-      {swingMode === "Meter" && !flight && !ball.holed && (
++      {!setupOpen && swingMode === "Meter" && !flight && !ball.holed && (
+         <SwingMeter key={holeIdx + "-" + ball.strokes} taps={taps} diff={diff} target={s.power / 100} putt={putt} onDone={onMeter} />
+       )}
+ 
+-      {putt && !flight && !ball.holed && (
++      {!setupOpen && putt && !flight && !ball.holed && (
+         <div className="pacebar" aria-label="Putt distance">
+           <small>{barMax} ft</small>
+           <div className="pb-track" role="slider" tabIndex={0} aria-label="Putt distance in feet" aria-valuemin={1} aria-valuemax={barMax} aria-valuenow={s.puttFt}
+@@ -306,7 +306,7 @@
+       )}
+ 
+       {/* bottom dock: Club · HIT · Shot */}
+-      <div className="dock">
++      {!setupOpen && <div className="dock">
+         <button className="dock-side" onClick={() => setSheet(sheet === "club" ? null : "club")}>
+           <b>{club.short}</b><small>{putt ? "putter" : `${Math.round(club.carry + club.sb)}y${s.manualClub ? " · set" : ""}`}</small>
+         </button>
+@@ -320,7 +320,7 @@
+         <button className="dock-side" onClick={() => setSheet(sheet === "shot" ? null : "shot")} disabled={putt}>
+           <b>{putt ? "Read" : shape}</b><small>{boost ? "boost on" : "shot"}</small>
+         </button>
+-      </div>
++      </div>}
+ 
+       {/* one sheet at a time */}
+       {sheet && <div className="scrim" onClick={() => setSheet(null)} />}
+@@ -510,24 +510,35 @@
+         );
+       })()}
+       {setupOpen && (
+-        <div className="setup">
+-          <h2>Set up your bag</h2>
+-          <p>How far does your driver <b>carry</b> (in the air, before it rolls)? We'll work out the rest of your clubs from there.</p>
+-          <div className="big">{drv}<small style={{ fontSize: 20 }}> yds</small></div>
+-          <input type="range" min={DRIVER_MIN} max={DRIVER_MAX} step={5} value={drv} onChange={(e) => setDriver(Number(e.target.value))} aria-label="Driver carry" />
+-          <div className="row"><button onClick={() => setDriver(Math.max(DRIVER_MIN, drv - 1))}>−1</button><button onClick={() => setDriver(Math.min(DRIVER_MAX, drv + 1))}>+1</button></div>
+-          <button onClick={() => setShowAll(!showAll)}>{showAll ? "Hide" : "Check / edit"} the other clubs</button>
+-          {showAll && bagEditor}
+-          <h3 style={{ marginTop: 18 }}>Your name (for the leaderboard)</h3>
+-          <input value={myName} maxLength={20} onChange={(e) => setMyName(e.target.value)} placeholder="Name" style={{ fontSize: 16, padding: 8, borderRadius: 8 }} />
+-          <h3 style={{ marginTop: 18 }}>Controls</h3>
+-          <div className="seg">{(["Tap", "Meter"] as const).map((m) => <button key={m} className={m === swingMode ? "on" : ""} onClick={() => setSwingMode(m)}>{m === "Tap" ? "One tap" : "Swing meter"}</button>)}</div>
+-          <p className="muted small">{swingMode === "Tap" ? "Tap HIT and the shot goes at the power shown." : "3 taps: start the swing, stop at the white line for power, then hit the yellow strip for a straight shot. Early pushes right, late pulls left."}</p>
+-          <button className="primary" onClick={() => saveBag(draft)}>Let's play</button>
+-          <p className="muted small">You can change these any time: Menu → My Bag.</p>
++        <div className="setup setup-v2">
++          <div className="v2-brand">
++            <small>Newport Golf Club · Player Setup</small>
++            <h1>Set up your bag</h1>
++            <div className="v2-rule" aria-hidden="true"><i /><b /><i /></div>
++          </div>
++          <p className="setup-lead">How far does your driver <b>carry</b> (in the air, before it rolls)? We'll work out the rest of your clubs from there.</p>
++          <div className="setup-card v2-card">
++            <div className="v2-kicker">Driver carry</div>
++            <div className="big">{drv}<small> yds</small></div>
++            <input type="range" min={DRIVER_MIN} max={DRIVER_MAX} step={5} value={drv} onChange={(e) => setDriver(Number(e.target.value))} aria-label="Driver carry"
++              style={{ "--pct": `${((drv - DRIVER_MIN) / (DRIVER_MAX - DRIVER_MIN)) * 100}%` } as CSSProperties} />
++            <div className="v2-ticks" aria-hidden="true">
++              {[120, 150, 200, 250, 300, 340].map((t) => <span key={t} style={{ left: `calc(14px + (100% - 28px) * ${(t - DRIVER_MIN) / (DRIVER_MAX - DRIVER_MIN)})` }}><i />{t}</span>)}
++            </div>
++            <div className="row setup-nudge"><button onClick={() => setDriver(Math.max(DRIVER_MIN, drv - 1))} aria-label="Driver carry minus 1 yard"><span>−1 yd</span></button><button onClick={() => setDriver(Math.min(DRIVER_MAX, drv + 1))} aria-label="Driver carry plus 1 yard"><span>+1 yd</span></button></div>
++            <button className="setup-link" onClick={() => setShowAll(!showAll)} aria-expanded={showAll}>{showAll ? "Hide" : "Check / edit"} the other clubs</button>
++            {showAll && bagEditor}
++          </div>
++          <h3 className="setup-label"><label htmlFor="setup-name">Your name (for the leaderboard)</label></h3>
++          <input id="setup-name" className="setup-name" value={myName} maxLength={20} onChange={(e) => setMyName(e.target.value)} placeholder="Name" autoComplete="nickname" />
++          <h3 className="setup-label">Controls</h3>
++          <div className="seg setup-seg v2-seg" role="group" aria-label="Controls">{(["Tap", "Meter"] as const).map((m) => <button key={m} className={m === swingMode ? "on" : ""} aria-pressed={m === swingMode} onClick={() => setSwingMode(m)}><span>{m === "Tap" ? "One tap" : "Swing meter"}</span></button>)}</div>
++          <p className="setup-help">{swingMode === "Tap" ? "Tap HIT and the shot goes at the power shown." : "3 taps: start the swing, stop at the white line for power, then hit the yellow strip for a straight shot. Early pushes right, late pulls left."}</p>
++          <button className="setup-cta v2-cta" onClick={() => saveBag(draft)}><span>Let's play</span></button>
++          <p className="setup-foot">You can change these any time: Menu → My Bag.</p>
+         </div>
+       )}
+-      <div className="credits">{CREDITS}</div>
++      {!setupOpen && <div className="credits">{CREDITS}</div>}
+     </div>
+   );
+ }
+--- a/src/styles.css
++++ b/src/styles.css
+@@ -157,3 +157,98 @@
+ .home-card div { display: flex; flex-direction: column; } .home-card small { font-size: 10.5px; color: #a9c9b4; letter-spacing: .06em; text-transform: uppercase; } .home-card b { font-size: 16px; }
+ @media (prefers-reduced-motion: reduce) { .home-btn { transition: none; } }
+ .menu-top { margin-bottom: 4px; } .menu-top button:first-child { background: linear-gradient(90deg, #2fbf71, rgba(47,191,113,.45)) !important; color: #06210f; font-weight: 800; border-color: #7dffb0 !important; }
++
++/* ---- bag setup, restyled to match the main menu (preview) ---- */
++.setup { z-index: 50; padding: calc(var(--safe-t, 0px) + 28px) 20px calc(var(--safe-b, 0px) + 18px);
++  background: linear-gradient(180deg, rgba(6,18,12,.97) 0%, rgba(6,18,12,0) 30%), linear-gradient(0deg, rgba(6,18,12,.9) 0%, rgba(6,18,12,0) 25%), linear-gradient(105deg, rgba(6,18,12,.94) 0%, rgba(6,18,12,.82) 48%, rgba(6,18,12,.35) 100%), radial-gradient(ellipse at 80% 20%, rgba(47,191,113,.18), transparent 60%); }
++.setup .setup-brand h1 { margin: 6px 0 14px; font-size: clamp(36px, 10.5vw, 52px); }
++.setup .setup-lead { margin: 0 0 14px; max-width: 350px; font-size: 15px; line-height: 1.4; color: #d8efe0; }
++.setup .setup-lead b { color: #fff; }
++.setup-card { max-width: 360px; padding: 12px 16px 6px; border-radius: 14px; background: rgba(0,0,0,.42); border: 1px solid rgba(255,255,255,.15);
++  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: 0 6px 18px rgba(0,0,0,.3); }
++.setup .setup-card .big { margin: 2px 0 0; font: 800 italic 60px/1 Inter, system-ui, sans-serif; letter-spacing: -.02em; text-shadow: 0 4px 24px rgba(0,0,0,.5); }
++.setup .setup-card .big small { font: 800 italic 20px Inter, system-ui, sans-serif; color: #9fe3b8; letter-spacing: .04em; text-transform: uppercase; }
++/* emerald slider (replaces the native blue iOS slider) */
++.setup input[type=range] { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 44px; margin: 4px 0 2px; background: transparent; cursor: pointer; --pct: 50%; }
++.setup input[type=range]::-webkit-slider-runnable-track { height: 8px; border-radius: 4px; border: 1px solid rgba(255,255,255,.14);
++  background: linear-gradient(90deg, #2fbf71 0%, #7dffb0 var(--pct), rgba(255,255,255,.16) var(--pct), rgba(255,255,255,.16) 100%); }
++.setup input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 28px; height: 28px; margin-top: -11px; border-radius: 50%;
++  background: #fff; border: 3px solid #2fbf71; box-shadow: 0 2px 8px rgba(0,0,0,.5); }
++.setup input[type=range]::-moz-range-track { height: 8px; border-radius: 4px; background: rgba(255,255,255,.16); }
++.setup input[type=range]::-moz-range-progress { height: 8px; border-radius: 4px; background: #2fbf71; }
++.setup input[type=range]::-moz-range-thumb { width: 24px; height: 24px; border-radius: 50%; background: #fff; border: 3px solid #2fbf71; }
++.setup input[type=range]:focus-visible { outline: 2px solid #7dffb0; outline-offset: 2px; border-radius: 8px; }
++/* slanted frosted pills, same recipe as .home-btn */
++.setup .setup-nudge { gap: 12px; padding: 0 4px; }
++.setup .setup-nudge button, .setup .setup-seg button { transform: skewX(-12deg); border: 1px solid rgba(255,255,255,.18); border-radius: 10px; min-height: 48px;
++  background: linear-gradient(90deg, rgba(255,255,255,.14), rgba(255,255,255,.04)); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); color: #fff;
++  box-shadow: 0 6px 18px rgba(0,0,0,.3); flex-direction: row; }
++.setup .setup-nudge button span, .setup .setup-seg button span { display: inline-block; transform: skewX(12deg); font: 800 italic 19px Inter, system-ui, sans-serif; text-transform: uppercase; letter-spacing: .02em; }
++.setup .setup-link { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 44px; margin-top: 2px; color: #a8ffc9; text-decoration: underline; text-underline-offset: 3px; font-size: 14px; font-weight: 600; }
++.setup .setup-label { margin: 16px 0 8px; font-size: 11px; font-weight: 700; letter-spacing: .22em; text-transform: uppercase; color: #9fe3b8; }
++.setup .setup-name { display: block; width: 100%; max-width: 360px; min-height: 50px; padding: 0 18px; font-size: 17px; color: #fff; border-radius: 10px;
++  background: rgba(0,0,0,.42); border: 1px solid rgba(255,255,255,.18); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); outline: none; }
++.setup .setup-name::placeholder { color: rgba(216,239,224,.55); }
++.setup .setup-name:focus { border-color: #7dffb0; box-shadow: 0 0 0 3px rgba(47,191,113,.25); }
++.setup .setup-seg { gap: 12px; max-width: 360px; padding: 0 4px; flex-wrap: nowrap; }
++.setup .setup-seg button.on { background: linear-gradient(90deg, #2fbf71, rgba(47,191,113,.45)) !important; border-color: #7dffb0; color: #06210f !important; }
++.setup .setup-help, .setup .setup-foot { margin: 8px 0 0; max-width: 350px; font-size: 13px; line-height: 1.4; color: #d8efe0; }
++.setup .setup-help { min-height: 36px; }
++.setup .setup-cta { transform: skewX(-12deg); display: flex; align-items: center; justify-content: center; width: calc(100% - 8px); max-width: 352px; margin: 14px 4px 0; min-height: 54px;
++  border: 1px solid #7dffb0; border-radius: 10px; background: linear-gradient(90deg, #2fbf71, rgba(47,191,113,.45)); box-shadow: 0 6px 18px rgba(0,0,0,.3); }
++.setup .setup-cta span { display: inline-block; transform: skewX(12deg); font: 800 italic 21px Inter, system-ui, sans-serif; text-transform: uppercase; letter-spacing: .02em; color: #06210f; }
++.setup .setup-cta:active, .setup .setup-nudge button:active, .setup .setup-seg button:active { filter: brightness(1.1); }
++.setup .setup-foot { text-align: center; max-width: 360px; color: #a9c9b4; font-size: 12px; }
++.setup .bag-list { margin: 4px 0 8px; color: #f3f6f2; }
++.setup .bag-list input { min-height: 44px; background: rgba(0,0,0,.45); color: #fff; border: 1px solid rgba(255,255,255,.18); border-radius: 10px; }
++.setup .bag-list input::-webkit-outer-spin-button, .setup .bag-list input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
++.setup .bag-list input { -moz-appearance: textfield; appearance: textfield; padding-right: 10px; }
++
++/* ==== Version 2: Clubhouse Heritage / Broadcast Card ==== */
++.setup.setup-v2 { background:
++  linear-gradient(180deg, rgba(4,16,9,.96) 0%, rgba(4,16,9,.55) 28%, rgba(4,16,9,.35) 55%, rgba(4,16,9,.88) 100%),
++  radial-gradient(ellipse at 50% 0%, rgba(217,184,108,.14), transparent 55%),
++  linear-gradient(180deg, rgba(8,40,22,.55), rgba(6,26,15,.75)); }
++.v2-brand { text-align: center; }
++.v2-brand small { display: block; font: 600 12px/1.2 Georgia, "Times New Roman", serif; letter-spacing: .26em; text-transform: uppercase; color: #d9b86c; }
++.v2-brand h1 { margin: 8px 0 8px; font: 700 40px/1 Georgia, "Times New Roman", serif; letter-spacing: .01em; color: #f7f1df; text-shadow: 0 3px 18px rgba(0,0,0,.55); }
++.v2-rule { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0 0 12px; }
++.v2-rule i { display: block; width: 72px; height: 1px; background: linear-gradient(90deg, transparent, #d9b86c); }
++.v2-rule i:last-child { background: linear-gradient(90deg, #d9b86c, transparent); }
++.v2-rule b { display: block; width: 7px; height: 7px; transform: rotate(45deg); border: 1px solid #f0d78c; background: rgba(217,184,108,.35); }
++.setup-v2 .setup-lead { margin: 0 auto 14px; text-align: center; max-width: 340px; color: #e6e2d2; font-size: 14.5px; }
++.setup-v2 .setup-lead b { color: #f0d78c; }
++.setup-v2 .v2-card { position: relative; max-width: none; padding: 14px 18px 6px; border-radius: 6px; background: linear-gradient(180deg, rgba(6,28,16,.86), rgba(3,16,9,.9));
++  border: 1px solid rgba(217,184,108,.55); box-shadow: 0 10px 28px rgba(0,0,0,.45), inset 0 0 0 4px rgba(217,184,108,.08), inset 0 0 0 5px rgba(217,184,108,.22); }
++.v2-kicker { text-align: center; font: 600 11px Georgia, "Times New Roman", serif; letter-spacing: .28em; text-transform: uppercase; color: #d9b86c; }
++.setup-v2 .setup-card .big { margin: 2px 0 0; font: 700 64px/1 Georgia, "Times New Roman", serif; font-style: normal; letter-spacing: 0; color: #fbf6e8; }
++.setup-v2 .setup-card .big small { font: 600 18px Georgia, "Times New Roman", serif; font-style: italic; color: #f0d78c; text-transform: none; letter-spacing: .02em; }
++.setup-v2 input[type=range] { margin: 2px 0 0; }
++.setup-v2 input[type=range]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; border: 1px solid rgba(217,184,108,.35);
++  background: linear-gradient(90deg, #b8934a 0%, #f0d78c var(--pct), rgba(255,255,255,.14) var(--pct), rgba(255,255,255,.14) 100%); }
++.setup-v2 input[type=range]::-webkit-slider-thumb { width: 28px; height: 28px; margin-top: -12px; background: radial-gradient(circle at 35% 30%, #fff8e4, #f0d78c 55%, #c9a45a); border: 2px solid #fff4d2; box-shadow: 0 0 0 2px rgba(6,28,16,.9), 0 2px 8px rgba(0,0,0,.55); }
++.setup-v2 input[type=range]:focus-visible { outline-color: #f0d78c; }
++.v2-ticks { position: relative; height: 26px; margin: -4px 0 4px; }
++.v2-ticks span { position: absolute; top: 0; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 3px; font: 600 10.5px/1 Georgia, "Times New Roman", serif; color: #d9c48e; letter-spacing: .04em; }
++.v2-ticks i { display: block; width: 1px; height: 7px; background: rgba(217,184,108,.8); }
++.setup-v2 .setup-nudge { gap: 14px; padding: 0; }
++.setup-v2 .setup-nudge button { transform: none; border-radius: 4px; min-height: 46px; border: 1px solid rgba(217,184,108,.5); background: rgba(217,184,108,.08); box-shadow: none; }
++.setup-v2 .setup-nudge button span { transform: none; font: 600 16px Georgia, "Times New Roman", serif; font-style: normal; text-transform: none; letter-spacing: .06em; color: #f0d78c; }
++.setup-v2 .setup-link { color: #f0d78c; font: 600 14px Georgia, "Times New Roman", serif; text-decoration-color: rgba(240,215,140,.6); }
++.setup-v2 .setup-label { text-align: left; color: #d9b86c; font: 600 11.5px Georgia, "Times New Roman", serif; letter-spacing: .24em; margin: 16px 0 8px; }
++.setup-v2 .setup-name { max-width: none; border-radius: 4px; min-height: 50px; background: rgba(3,16,9,.78); border: 1px solid rgba(217,184,108,.5); color: #fbf6e8; font-size: 17px; }
++.setup-v2 .setup-name::placeholder { color: rgba(240,226,190,.5); font-style: italic; }
++.setup-v2 .setup-name:focus { border-color: #f0d78c; box-shadow: 0 0 0 3px rgba(217,184,108,.22); }
++.setup-v2 .v2-seg { gap: 0; padding: 0; max-width: none; border: 1px solid rgba(217,184,108,.5); border-radius: 4px; overflow: hidden; background: rgba(3,16,9,.7); }
++.setup-v2 .v2-seg button { flex: 1 1 0; transform: none; border-radius: 0; border: 0; min-height: 48px; background: transparent; box-shadow: none; }
++.setup-v2 .v2-seg button + button { border-left: 1px solid rgba(217,184,108,.5); }
++.setup-v2 .v2-seg button span { transform: none; font: 600 15px Georgia, "Times New Roman", serif; font-style: normal; text-transform: uppercase; letter-spacing: .14em; color: #e6dcc0; }
++.setup-v2 .v2-seg button.on { background: linear-gradient(180deg, rgba(217,184,108,.95), rgba(184,147,74,.95)) !important; }
++.setup-v2 .v2-seg button.on span { color: #0a2414 !important; }
++.setup-v2 .setup-help { color: #dcd6c2; text-align: center; max-width: none; }
++.setup-v2 .setup-cta.v2-cta { transform: none; width: 100%; max-width: none; margin: 14px 0 0; min-height: 56px; border-radius: 4px;
++  background: linear-gradient(180deg, #35c97a, #1f9a57); border: 1px solid #f0d78c; box-shadow: 0 0 0 3px rgba(217,184,108,.18), 0 8px 22px rgba(0,0,0,.45), inset 0 0 0 1px rgba(255,244,210,.35); }
++.setup-v2 .v2-cta span { transform: none; font: 700 19px Georgia, "Times New Roman", serif; font-style: normal; letter-spacing: .22em; text-transform: uppercase; color: #06210f; }
++.setup-v2 .setup-foot { color: #cfc4a2; }
++.setup-v2 .bag-list input { border-color: rgba(217,184,108,.45); border-radius: 4px; }
++.setup > * { flex-shrink: 0; } /* short viewports scroll instead of squashing children */
+

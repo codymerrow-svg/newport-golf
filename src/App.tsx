@@ -2,7 +2,7 @@ import { unlockSound, playStrike, playLand, playCup, vibrate } from "./audio";
 import type { Lie } from "./engine/engine";
 import {Heritage} from './Heritage'
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import type { PointerEvent as ReactPointerEvent } from "react";
+import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
 import {
   Club, addXp, setCourseMode, NIGHT_ROUTE, dayGeos, Pt, HoleRec, Golfer, Advice, COURSE, TEES, SHAPES, getGeos, emptyHoles, playsLikeBreakdown, caddieAdvice, shapeFx,
   dist, norm, fmtDist, puttElevationInfo,
@@ -360,7 +360,7 @@ export default function App() {
 
       {/* Stack the result below the actual HUD height, even when expanded. */}
       <div className="top-stack">
-      <button className="hud" onClick={() => setHudOpen(!hudOpen)} aria-expanded={hudOpen}>
+      {!setupOpen && <button className="hud" onClick={() => setHudOpen(!hudOpen)} aria-expanded={hudOpen}>
         <div className="hud-row">
           <span className="hud-hole"><b>{night ? `Night ${h.g.hole.n} · ${NIGHT_ROUTE[h.g.hole.n - 1]?.name ?? ""}` : `Hole ${h.g.hole.n}`}</b><small>Par {h.par} · {h.g.hole.yd[teeIdx]}y</small></span>
           <span className={elevation ? "hud-dist has-putt-read" : "hud-dist"}><b>{fmtDist(toPin, onGreen)}</b><small>{putt ? (slopeLabel ? `${slopeLabel}${guideFt !== null ? ` · ~${guideFt} ft (est.)` : ""}` : "to the cup") : `aim ${Math.round(pl.raw)} · plays ${Math.round(pl.pl)} (Est.)`}</small></span>
@@ -383,24 +383,24 @@ export default function App() {
             <div className="muted">{cond.label}</div>
           </div>
         )}
-      </button>
-      {hudOpen && <button type="button" className="hud-scorecard" onClick={openScorecard}>Scorecard</button>}
+      </button>}
+      {!setupOpen && hudOpen && <button type="button" className="hud-scorecard" onClick={openScorecard}>Scorecard</button>}
 
-      {chip && (!chip.shotHole || chip.shotHole === h) && <div className="chip" key={chip.key} role="status">{chip.text}</div>}
+      {chip && !setupOpen && (!chip.shotHole || chip.shotHole === h) && <div className="chip" key={chip.key} role="status">{chip.text}</div>}
       </div>
 
       {/* side buttons */}
-      {!meterActive && <div className="side">
+      {!setupOpen && !meterActive && <div className="side">
         <button className="round" onClick={() => { if (sheet !== "menu") loadBoard(); setSheet(sheet === "menu" ? null : "menu"); }} aria-label="Menu">☰</button>
         <button className="round" onClick={openCaddie} aria-label="Caddie" disabled={!!flight || ball.holed}>🧢</button>
       </div>}
 
       {flight && meterMiss !== null && <div className="meter meter-impact" aria-hidden="true"><div className={`meter-bar impact-pulse${meterMiss ? " is-miss" : ""}`} /></div>}
-      {swingMode === "Meter" && !flight && !ball.holed && (
+      {!setupOpen && swingMode === "Meter" && !flight && !ball.holed && (
         <SwingMeter key={holeIdx + "-" + ball.strokes} taps={taps} diff={diff} target={s.power / 100} putt={putt} onDone={onMeter} />
       )}
 
-      {putt && !flight && !ball.holed && (
+      {!setupOpen && putt && !flight && !ball.holed && (
         <div className="pacebar" aria-label="Putt distance">
           <small>{barMax} ft</small>
           <div className="pb-track" role="slider" tabIndex={0} aria-label="Putt distance in feet" aria-valuemin={1} aria-valuemax={barMax} aria-valuenow={Math.min(s.puttFt, barMax)}
@@ -418,7 +418,7 @@ export default function App() {
       )}
 
       {/* bottom dock: Club · HIT · Shot */}
-      <div className="dock">
+      {!setupOpen && <div className="dock">
         <button className="dock-side" onClick={() => setSheet(sheet === "club" ? null : "club")}>
           <b>{club.short}</b><small>{putt ? "putter" : `${Math.round(club.carry + club.sb)}y${s.manualClub ? " · set" : ""}`}</small>
         </button>
@@ -435,7 +435,7 @@ export default function App() {
           aria-label={putt ? `Green read: ${diff === "Tour" ? "unavailable on Tour" : puttReadMode}` : undefined}>
           <b>{putt ? "Read" : shape}</b><small>{putt ? (diff === "Tour" ? "Tour off" : puttReadMode) : boost ? "boost on" : "shot"}</small>
         </button>
-      </div>
+      </div>}
 
       {/* one sheet at a time */}
       {sheet && <div className="scrim" onClick={() => setSheet(null)} />}
@@ -670,24 +670,35 @@ export default function App() {
         );
       })()}
       {setupOpen && (
-        <div className="setup">
-          <h2>Set up your bag</h2>
-          <p>How far does your driver <b>carry</b> (in the air, before it rolls)? We'll work out the rest of your clubs from there.</p>
-          <div className="big">{drv}<small style={{ fontSize: 20 }}> yds</small></div>
-          <input type="range" min={DRIVER_MIN} max={DRIVER_MAX} step={5} value={drv} onChange={(e) => setDriver(Number(e.target.value))} aria-label="Driver carry" />
-          <div className="row"><button onClick={() => setDriver(Math.max(DRIVER_MIN, drv - 1))}>−1</button><button onClick={() => setDriver(Math.min(DRIVER_MAX, drv + 1))}>+1</button></div>
-          <button className="setup-clubs" aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>{showAll ? "Hide" : "Check / edit"} the other clubs</button>
-          {showAll && bagEditor}
-          <h3>Your name (for the leaderboard)</h3>
-          <input value={myName} maxLength={20} onChange={(e) => setMyName(e.target.value)} placeholder="Name" style={{ fontSize: 16, padding: 8, borderRadius: 8 }} />
-          <h3>Controls</h3>
-          <div className="seg">{(["Tap", "Meter"] as const).map((m) => <button key={m} className={m === swingMode ? "on" : ""} onClick={() => setSwingMode(m)}>{m === "Tap" ? "One tap" : "Swing meter"}</button>)}</div>
-          <p className="muted small">{swingMode === "Tap" ? "Tap HIT and the shot goes at the power shown." : "3 taps: start the swing, stop at the white line for power, then hit the yellow strip for a straight shot. Early pushes right, late pulls left."}</p>
-          <button className="primary" onClick={() => saveBag(draft)}>Let's play</button>
-          <p className="muted small">You can change these any time: Menu → My Bag.</p>
+        <div className="setup setup-v2">
+          <div className="v2-brand">
+            <small>Newport Golf Club · Player Setup</small>
+            <h1>Set up your bag</h1>
+            <div className="v2-rule" aria-hidden="true"><i /><b /><i /></div>
+          </div>
+          <p className="setup-lead">How far does your driver <b>carry</b> (in the air, before it rolls)? We'll work out the rest of your clubs from there.</p>
+          <div className="setup-card v2-card">
+            <div className="v2-kicker">Driver carry</div>
+            <div className="big">{drv}<small> yds</small></div>
+            <input type="range" min={DRIVER_MIN} max={DRIVER_MAX} step={5} value={drv} onChange={(e) => setDriver(Number(e.target.value))} aria-label="Driver carry"
+              style={{ "--pct": `${((drv - DRIVER_MIN) / (DRIVER_MAX - DRIVER_MIN)) * 100}%` } as CSSProperties} />
+            <div className="v2-ticks" aria-hidden="true">
+              {[120, 150, 200, 250, 300, 340].map((t) => <span key={t} style={{ left: `calc(14px + (100% - 28px) * ${(t - DRIVER_MIN) / (DRIVER_MAX - DRIVER_MIN)})` }}><i />{t}</span>)}
+            </div>
+            <div className="row setup-nudge"><button onClick={() => setDriver(Math.max(DRIVER_MIN, drv - 1))} aria-label="Driver carry minus 1 yard"><span>−1 yd</span></button><button onClick={() => setDriver(Math.min(DRIVER_MAX, drv + 1))} aria-label="Driver carry plus 1 yard"><span>+1 yd</span></button></div>
+            <button className="setup-link" onClick={() => setShowAll(!showAll)} aria-expanded={showAll}>{showAll ? "Hide" : "Check / edit"} the other clubs</button>
+            {showAll && bagEditor}
+          </div>
+          <h3 className="setup-label"><label htmlFor="setup-name">Your name (for the leaderboard)</label></h3>
+          <input id="setup-name" className="setup-name" value={myName} maxLength={20} onChange={(e) => setMyName(e.target.value)} placeholder="Name" autoComplete="nickname" />
+          <h3 className="setup-label">Controls</h3>
+          <div className="seg setup-seg v2-seg" role="group" aria-label="Controls">{(["Tap", "Meter"] as const).map((m) => <button key={m} className={m === swingMode ? "on" : ""} aria-pressed={m === swingMode} onClick={() => setSwingMode(m)}><span>{m === "Tap" ? "One tap" : "Swing meter"}</span></button>)}</div>
+          <p className="setup-help">{swingMode === "Tap" ? "Tap HIT and the shot goes at the power shown." : "3 taps: start the swing, stop at the white line for power, then hit the yellow strip for a straight shot. Early pushes right, late pulls left."}</p>
+          <button className="setup-cta v2-cta primary" onClick={() => saveBag(draft)}><span>Let's play</span></button>
+          <p className="setup-foot">You can change these any time: Menu → My Bag.</p>
         </div>
       )}
-      <div className="credits">{CREDITS}</div>
+      {!setupOpen && <div className="credits">{CREDITS}</div>}
     </div>
   );
 }
