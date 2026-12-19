@@ -1,0 +1,30 @@
+import fs from 'node:fs'
+import assert from 'node:assert/strict'
+import * as E from '../src/engine/engine.ts'
+E.initEngine(JSON.parse(fs.readFileSync('public/course.json','utf8')))
+const G=E.getGeos(); const W={mph:8,v:[0.6,0.8],tempF:70}
+let water=0,ob=0,drops=0,bad=[]
+E.setRng(E.mulberry(7))
+for(const g of G){ const tee=E.teeSpot(g,1)
+  for(let k=0;k<300;k++){
+    const aim=[g.center[0]+(E.gauss()*45),g.center[1]-(Math.random()*120)]
+    const ci=Math.floor(Math.random()*13); const r=E.simulate(g,tee,'tee',E.DEFAULT_CLUBS[ci],60+Math.random()*40,aim,W,g.center,['Straight','Draw','Fade','Hook','Slice'][k%5]||'Straight')
+    const lf=E.lieAt(g,r.final)
+    if(r.note.includes('water')){ water++
+      if(r.penalty!==1) bad.push(`H${g.hole.n} water penalty ${r.penalty}`)
+      if(lf==='water') bad.push(`H${g.hole.n} water drop lands in water`)
+      if(E.dist(r.final,g.center)+1<E.dist(r.end,g.center)-30) bad.push(`H${g.hole.n} water drop well nearer the hole`) }
+    if(r.note.includes('Out of bounds')||r.note.includes('out of bounds')){ ob++
+      if(r.penalty!==1||E.dist(r.final,tee)>0.01) bad.push(`H${g.hole.n} OB not stroke-and-distance`) }
+  }
+  // penalty drop from rough/trees/sand near the fairway
+  const cup=g.center
+  for(let x=g.xmin;x<=g.xmax;x+=9)for(let y=g.ymin??0;y<=g.ymax;y+=15){const p=[x,y];const l=E.lieAt(g,p);if(!['rough','trees','sand'].includes(l))continue
+    const q=E.fairwayDrop(g,p,cup); if(!q)continue; drops++; const nb={pos:q,lie:E.lieAt(g,q)}
+    if(!['fairway','fringe'].includes(nb.lie)) bad.push(`H${g.hole.n} drop lie ${nb.lie}`)
+    if(E.dist(nb.pos,cup)+0.6<E.dist(p,cup)) bad.push(`H${g.hole.n} drop nearer the hole`)
+    if(E.treeAt(g,nb.pos)) bad.push(`H${g.hole.n} drop in trees`)
+  }
+}
+console.log({water,ob,drops,problems:bad.length}); if(bad.length)console.log(bad.slice(0,10))
+assert(drops>100); assert.equal(bad.length,0); console.log('rules ok')

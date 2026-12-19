@@ -366,3 +366,6 @@ textarea { width: 100%; margin-top: 8px; border-radius: 10px; border: 1px solid 
 .side.side-locked { pointer-events: none; }
 .meter { right: calc(var(--safe-r) + 84px) !important; }
 .pacebar { top: 18% !important; height: auto !important; bottom: calc(var(--safe-b) + 300px) !important; }
+
+.round.drop-btn { font: 900 italic 13px Inter, system-ui, sans-serif; text-transform: uppercase; color: #ffd372; }
+.round.drop-btn.armed { background: #ffd372; color: #2a1d00; }

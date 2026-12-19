@@ -20,7 +20,7 @@ import { EVENTS, Event, unlocked, wonKey, roundPrefix, pinFor, bestIn, DailyEven
 import { bagFromDriver, tidyBag, DRIVER_MIN, DRIVER_MAX } from "./bag";
 import { BagEntry } from "./engine/save";
 import { conditionsFor, windArrowDeg } from "./weather";
-import {
+import { dropBall, DROP_LIES,
   Diff, DIFFS, Setup, holeCtx, autoSetup, reAim, takeShot, freshBall, lieForShot, scoreToPar, fmtToPar, puttTarget,
 } from "./game";
 
@@ -66,6 +66,7 @@ export default function App() {
   const [dailyShare, setDailyShare] = useState<{ text: string; copied: boolean } | null>(null);
   const [openRound, setOpenRound] = useState<string | null>(null);
   const [puttZoom, setPuttZoom] = useState(1);
+  const [dropArm, setDropArm] = useState(false);
   const [ballColor, setBallColor] = useState<string>(save.prefs.ball ?? "#ffffff");
   const doCareer = async (mode: "create" | "signin") => {
     const e = validName(cName) || validPin(cPin); if (e) { setCMsg(e); return; }
@@ -396,6 +397,13 @@ export default function App() {
       {!setupOpen && <div className={"side" + (meterActive ? " side-locked" : "")} aria-hidden={meterActive || undefined}>
         <button className="round" onClick={() => { if (sheet !== "menu") loadBoard(); setSheet(sheet === "menu" ? null : "menu"); }} aria-label="Menu">☰</button>
         <button className="round" onClick={openCaddie} aria-label="Caddie" disabled={!!flight || ball.holed}>🧢</button>
+        {DROP_LIES.includes(ball.lie) && !ball.holed && !flight && !night && !event && <button className={"round drop-btn" + (dropArm ? " armed" : "")} aria-label={dropArm ? "Confirm penalty drop: plus 1 stroke" : "Take a penalty drop in the fairway"}
+          onClick={() => {
+            if (!dropArm) { setDropArm(true); setChip({ text: "Drop in the fairway, no nearer the hole, for 1 penalty stroke? Tap Drop again to confirm.", key: Date.now() }); window.setTimeout(() => setDropArm(false), 4000); return; }
+            setDropArm(false); const nb = dropBall(h, ball);
+            if (!nb) { setChip({ text: "No fairway spot no nearer the hole within reach. Play it as it lies.", key: Date.now() }); return; }
+            setBall(nb); setS(autoSetup(h, nb, clubs, wind, diff)); setChip({ text: nb.log[0].text, key: Date.now() });
+          }}>{dropArm ? "+1?" : "Drop"}</button>}
         {putt && <button className="round zoom-btn" onClick={() => setPuttZoom((z) => z >= 3 ? 1 : z + 1)} aria-label={`Zoom: ${puttZoom}x. Tap to change`}>{puttZoom}×</button>}
       </div>}
 

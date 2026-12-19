@@ -2,7 +2,7 @@
 // Shot bookkeeping mirrors v9's finishShot: penalties, pick-up at 10, gimmes, FIR/GIR, strokes gained, XP.
 import {
   Geo, Club, BallState, HoleRec, ShotResult, Wind, Pt, Lie, SGTotals, Golfer, SwingMods,
-  getGeos, teePos, teeSpot, defaultAim, pickClub, playsLikeInfo, simulate, puttSetup, puttAimPoint, attrMods,
+  getGeos, teePos, teeSpot, fairwayDrop, lieAt, defaultAim, pickClub, playsLikeInfo, simulate, puttSetup, puttAimPoint, attrMods,
   PUTT_DM, DIFF_DM, PUTT_CAP, PUTT_GIMME, scoreName, fmtDist, newBall, shotSG, sgExpected, dist,
   holeXp, addXp, msXp, dailyPin, LIE_LABEL,
 } from "./engine/engine";
@@ -101,6 +101,14 @@ export function finishShot(x: ShotInput, r: ShotResult): ShotOutcome {
   return { r, ball, holed, gimmed, note: note || LIE_LABEL[r.lie], chip, holeRec, golfer, xp };
 }
 
+/** Take a drop in the fairway (or fringe) no nearer the hole, for a one-stroke penalty. */
+export const DROP_LIES: Lie[] = ["rough", "trees", "sand"];
+export function dropBall(h: HoleCtx, b: BallState): BallState | null {
+  if (b.holed || !DROP_LIES.includes(b.lie)) return null;
+  const p = fairwayDrop(h.g, b.pos, h.cup); if (!p) return null;
+  const lie = lieAt(h.g, p);
+  return { ...b, pos: p, lie, strokes: b.strokes + 1, log: [{ text: `Penalty drop (+1 stroke): ${LIE_LABEL[b.lie]} to ${LIE_LABEL[lie]}, no nearer the hole.` }].concat(b.log).slice(0, 8) };
+}
 export function freshBall(h: HoleCtx): BallState { return newBall(h.tee); }
 export function scoreToPar(holes: HoleRec[]): number {
   const geos = getGeos(); let t = 0; holes.forEach((x, i) => { if (x.score !== null) t += x.score - geos[i].hole.par; }); return t;

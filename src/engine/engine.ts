@@ -224,6 +224,19 @@ export function dispersionInfo(g: Geo, from: Pt, aim: Pt, lie: Lie, c: Club, pow
 }
 
 export interface ShotResult { from: Pt; land: Pt; end: Pt; final: Pt; lie: Lie; penalty: number; holed: boolean; note: string; carry: number; total: number; putt: boolean; apex: number; path: Pt[] | null; roll?: Pt[]; bulge: number; impact?: {target:Pt; fraction:number}; }
+/** Penalty drop: the nearest fairway spot (else fringe) that is no nearer the hole. Casual "drop zone" relief. */
+export function fairwayDrop(g: Geo, pos: Pt, cup: Pt): Pt | null {
+  const d0 = dist(pos, cup);
+  for (const want of ["fairway", "fringe"] as Lie[]) for (let r = 2; r <= 90; r += 2) {
+    let best: Pt | null = null, bd = 1e9;
+    for (let a = 0; a < 36; a++) { const t = (a / 36) * Math.PI * 2; const p: Pt = [pos[0] + Math.cos(t) * r, pos[1] + Math.sin(t) * r];
+      if (dist(p, cup) + 0.5 < d0) continue; if (lieAt(g, p) !== want || treeAt(g, p)) continue;
+      const q: Pt = [p[0] + (p[0] - pos[0]) / r * 2, p[1] + (p[1] - pos[1]) / r * 2]; // settle a step inside the edge
+      const pick = lieAt(g, q) === want && !treeAt(g, q) && dist(q, cup) + 0.5 >= d0 ? q : p; const dd = dist(pick, cup) - d0; if (dd < bd) { bd = dd; best = pick; } }
+    if (best) return best;
+  }
+  return null;
+}
 export function waterDrop(g: Geo, entry: Pt, from: Pt): Pt { const d = norm(entry, from); let p = entry; const max = dist(entry, from); for (let k = 0; k < max; k += 1) { p = add(entry, d, k); if (lieAt(g, p) !== "water") { const q = add(p, d, 2); const l = lieAt(g, q); return l === "water" || l === "ob" ? p : q; } } return from; }
 export function cupCheck(from: Pt, stop: Pt, cup: Pt, tol: number, maxOver: number): boolean { const L = dist(from, stop); if (L < 0.01) return dist(stop, cup) < tol; const u = norm(from, stop); const along = (cup[0] - from[0]) * u[0] + (cup[1] - from[1]) * u[1]; const lat = Math.abs((cup[0] - from[0]) * u[1] - (cup[1] - from[1]) * u[0]); const over = L - along; if (along < 0 || over < -0.05) return false; return lat < (over > maxOver ? tol * 0.35 : tol); }
 
