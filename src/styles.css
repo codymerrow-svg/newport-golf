@@ -32,6 +32,13 @@ button:disabled { opacity: 0.4; }
 .hud small { color: var(--muted); font-size: 12px; }
 .hud-score { font-weight: 700; }
 .hud-wind i { display: inline-block; font-style: normal; margin-right: 2px; transition: transform .2s; }
+.hud-ev { display: flex; gap: 6px; align-items: center; border-top: 1px solid var(--line); margin-top: 6px; padding-top: 5px; font-size: 11px; line-height: 1.2; white-space: nowrap; }
+.hud-ev-run { display: flex; flex: 1; min-width: 0; gap: 3px; }
+.hud-ev-run > :first-child { overflow: hidden; text-overflow: ellipsis; }
+.hud-ev-target { color: var(--muted); }
+.hud-ev-pace { padding: 3px 5px; border-radius: 999px; background: #153d2a; color: #a0f0bd; }
+.hud-ev-pace.over { background: #4a3320; color: #ffe0a1; }
+
 .hud-more { margin-top: 6px; font-size: 13px; line-height: 1.45; border-top: 1px solid var(--line); padding-top: 6px; white-space: normal; }
 
 /* result chip: brief, never blocks */
@@ -141,7 +148,7 @@ textarea { width: 100%; margin-top: 8px; border-radius: 10px; border: 1px solid 
 .balls button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; min-height: 64px; }
 .balls i { width: 22px; height: 22px; border-radius: 50%; border: 1px solid rgba(0,0,0,.5); display: block; }
 .balls button:disabled { opacity: .45; }
-.hist > button { width: 100%; text-align: left; margin: 3px 0; }
+.hist > button { width: 100%; min-height: 44px; padding: 10px 12px; text-align: left; margin: 3px 0; }
 .scard { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 3px; margin: 4px 0 8px; }
 .scard span { display: flex; flex-direction: column; align-items: center; font-weight: 700; font-size: 14px; background: rgba(255,255,255,.06); border-radius: 6px; padding: 2px 0; }
 .scard span small { font-size: 9px; font-weight: 400; color: var(--muted); } .scard .u { color: #7dff9a; } .scard .o { color: #ffb36b; }

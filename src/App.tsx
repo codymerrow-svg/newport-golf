@@ -110,7 +110,11 @@ export default function App() {
     setChip((prev) => prev?.shotHole && prev.shotHole !== h ? null : prev);
   }, [h]);
   // keep prefs saved
-  useEffect(() => { const n = { ...save, prefs: { ...save.prefs, teeIdx, diff, gimme, swingMode, name: myName.trim() || undefined, ball: ballColor } }; setSave(n); persist(n); }, [teeIdx, diff, gimme, swingMode, myName, ballColor]);
+  useEffect(() => {
+    // Tournament settings apply only to the active event, not future rounds or cloud prefs.
+    const n = { ...save, prefs: { ...save.prefs, ...(event ? {} : { teeIdx, diff, gimme }), swingMode, name: myName.trim() || undefined, ball: ballColor } };
+    setSave(n); persist(n);
+  }, [event, teeIdx, diff, gimme, swingMode, myName, ballColor]);
   // chip fades on its own; it never blocks play
   useEffect(() => { if (!chip) return; const t = setTimeout(() => setChip(null), 4500); return () => clearTimeout(t); }, [chip]);
 
@@ -271,10 +275,10 @@ export default function App() {
   const showRead = diff === "Beginner" || diff === "Amateur";
 
   useEffect(()=>{
-    if(setupOpen || home || flight || ball.strokes || night || visited.current.has(holeIdx))return
+    if(setupOpen || home || sheet || flight || ball.strokes || night || visited.current.has(holeIdx))return
     visited.current.add(holeIdx)
     if(autoIntro && !window.matchMedia('(prefers-reduced-motion: reduce)').matches)setIntro(true)
-  },[holeIdx,setupOpen,autoIntro,flight,ball.strokes,night,home])
+  },[holeIdx,setupOpen,autoIntro,flight,ball.strokes,night,home,sheet])
   return (
     <div className={home && !setupOpen ? "app is-home" : "app"}>
       {intro && !flight && !night && <Heritage hole={holeIdx} tee={teeIdx} cup={h.cup} onDone={()=>setIntro(false)}/>} 
@@ -290,6 +294,15 @@ export default function App() {
           <span className="hud-right"><b className="hud-score">{fmtToPar(scoreTP)}</b>
             <small className="hud-wind"><i style={{ transform: `rotate(${windArrowDeg(wind, putt ? dirToPin : norm(ball.pos, target))}deg)` }}>↑</i> {wind.mph} mph</small></span>
         </div>
+        {event && (() => {
+          const delta = scoreTP - event.target;
+          const pace = delta === 0 ? "On target" : delta < 0 ? `${-delta} under` : `+${delta} over`;
+          return <div className="hud-ev">
+            <span className="hud-ev-run"><span title={event.name}>{event.name}</span><span>· Hole {holeIdx + 1}/{event.holes}</span></span>
+            <span className="hud-ev-target">Target {fmtToPar(event.target)}</span>
+            <span className={`hud-ev-pace${delta > 0 ? " over" : ""}`} aria-label={`Current score versus event target: ${pace}`}>{pace}</span>
+          </div>;
+        })()}
         {hudOpen && (
           <div className="hud-more">
             <div>Wind {wind.mph} mph{cond.fromDeg !== null ? ` from ${cond.fromDeg}°` : ""} · {cond.tempF}°F</div>
@@ -389,7 +402,7 @@ export default function App() {
           </div>
           <label className="toggle"><input type="checkbox" checked={autoIntro} onChange={e=>{setAutoIntro(e.target.checked);try{localStorage.setItem('newport-heritage-auto',e.target.checked?'on':'off')}catch{}}}/> Automatic flyovers</label>
           <h3>Hole</h3>
-          <div className="grid holes">{getGeos().map((g, i) => (
+          <div className="grid holes">{getGeos().slice(0, holesInRound).map((g, i) => (
             <button key={i} className={i === holeIdx ? "on" : ""} onClick={() => setHoleIdx(i)}>{g.hole.n}<small>{holes[i].score ?? ""}</small></button>
           ))}</div>
           {event && <p className="small">Playing <b>{event.name}</b> (target {fmtToPar(event.target)}). <button className="linkish" onClick={quitEvent}>Quit event</button></p>}
@@ -417,7 +430,7 @@ export default function App() {
           <h3>Difficulty</h3>
           <div className="seg">{DIFFS.map((d) => <button key={d} className={d === diff ? "on" : ""} disabled={!!event} onClick={() => setDiff(d)}>{d}</button>)}</div>
           <p className="muted small">Putts drop inside 4 / 3 / 2 / 1.25 ft by difficulty.</p>
-          <label className="toggle"><input type="checkbox" checked={gimme} onChange={(e) => setGimme(e.target.checked)} /> Gimmes inside 3 ft (not on Tour)</label>
+          <label className="toggle"><input type="checkbox" checked={gimme} disabled={!!event} onChange={(e) => setGimme(e.target.checked)} /> Gimmes inside 3 ft (not on Tour)</label>
           <h3>Backup</h3>
           <div className="row">
             <button onClick={() => { setIoText(exportSave(save)); setIoMsg("Copy this text somewhere safe."); }}>Export</button>
@@ -429,7 +442,7 @@ export default function App() {
         </div>
       )}
       {sheet === "career" && (() => {
-        const c = playerCard(golfer.xp, save.rounds); const geos = getGeos();
+        const c = playerCard(golfer.xp, save.rounds); const day = dayGeos();
         const hist = fullRounds(save.rounds).slice().reverse().slice(0, 12);
         const fmt = (v: number | null, suf = "") => (v === null ? "–" : v + suf);
         return (
@@ -463,7 +476,7 @@ export default function App() {
             <h3>Season</h3>
             <div className="season">{EVENTS.map((ev, i) => {
               const open = unlocked(i, golfer.done); const won = golfer.done.indexOf(wonKey(ev)) >= 0;
-              const best = bestIn(ev, save.rounds, geos.map((g) => g.hole.par));
+              const best = bestIn(ev, save.rounds, day.map((g) => g.hole.par));
               return (
                 <div key={ev.id} className={"ev" + (won ? " won" : "") + (open ? "" : " locked")}>
                   <div className="ev-top"><b>{i + 1}. {ev.name}</b><span>{won ? "Won" : open ? `Target ${fmtToPar(ev.target)}` : "Locked"}</span></div>
@@ -484,7 +497,7 @@ export default function App() {
                 <button onClick={() => setOpenRound(openRound === r.id ? null : r.id)} aria-expanded={openRound === r.id}><b>{fmtToPar(toPar)}</b> ({total}) · {TEES[r.tee] ?? ""} · {r.date}</button>
                 {openRound === r.id && (
                   <div className="scard">{r.holes.map((h, i) => {
-                    const d = (h.score as number) - geos[i].hole.par;
+                    const d = (h.score as number) - day[i].hole.par;
                     return <span key={i} className={d < 0 ? "u" : d > 0 ? "o" : ""}><small>{i + 1}</small>{h.score}</span>;
                   })}</div>
                 )}
