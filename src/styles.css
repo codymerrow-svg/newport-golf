@@ -361,3 +361,8 @@ textarea { width: 100%; margin-top: 8px; border-radius: 10px; border: 1px solid 
 .setup .auto-levels button { min-height: 46px; border-radius: 10px; border: 1px solid rgba(255,255,255,.2); background: rgba(0,0,0,.35); color: #fff; font: 700 14px Inter, system-ui, sans-serif; }
 .setup .auto-levels button:disabled { opacity: .45; }
 .setup .auto-note { margin: 0 0 12px; max-width: 350px; font-size: 13.5px; line-height: 1.4; color: #a8ffc9; font-weight: 600; }
+
+/* side buttons stay put during the swing; the meter and pace bar leave room for them */
+.side.side-locked { pointer-events: none; }
+.meter { right: calc(var(--safe-r) + 84px) !important; }
+.pacebar { top: 18% !important; height: auto !important; bottom: calc(var(--safe-b) + 300px) !important; }
