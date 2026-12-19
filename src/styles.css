@@ -188,3 +188,8 @@ textarea { width: 100%; margin-top: 8px; border-radius: 10px; border: 1px solid 
 /* Short gold tick marks modeled pace, distinct from the white cup tick. */
 .pb-tick-plays { position: absolute; left: -6px; right: -6px; height: 2px; background: #ffd666; pointer-events: none; }
 .hud-dist.has-putt-read small { max-width: 13em; overflow-wrap: break-word; }
+
+.daily-card{margin-bottom:10px}
+.daily-card button{min-height:44px}
+.daily-card .ev-top{flex-wrap:wrap}
+.daily-card textarea{width:100%;margin-top:6px}

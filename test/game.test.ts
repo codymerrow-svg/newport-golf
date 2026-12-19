@@ -1,6 +1,8 @@
 // Rules smoke test on a synthetic course: npm test (after python test/fake_course.py)
-import { initEngine, mulberry, setRng, CourseRaw, DEFAULT_CLUBS, GOLFER0, Golfer, dist, PUTT_CAP, puttElevationInfo } from "../src/engine/engine";
+import { initEngine, addXp, COURSE, mulberry, setRng, CourseRaw, DEFAULT_CLUBS, GOLFER0, Golfer, dist, PUTT_CAP, puttElevationInfo } from "../src/engine/engine";
 import { holeCtx, freshBall, autoSetup, takeShot, reAim, Diff } from "../src/game";
+import { conditionsFor } from "../src/weather";
+import { dailyAward, dailyKey, dailyLoop, dailyResult, dailyResultText, dailyRoundId, dailyStreak, localDateKey, pinFor } from "../src/season";
 declare const require: (m: string) => { readFileSync: (p: string, e: string) => string };
 declare const console: { log: (s: string) => void };
 
@@ -9,12 +11,12 @@ let fails = 0; const ok = (c: boolean, m: string) => { console.log((c ? "PASS " 
 const golfer: Golfer = { ...GOLFER0, a: { ...GOLFER0.a } };
 const wind = { mph: 0, v: [0, 0] as [number, number], tempF: 70 };
 
-function playHole(seed: number, diff: Diff, gimme: boolean) {
+function playHole(seed: number, diff: Diff, gimme: boolean, awardHoleXp = true) {
   setRng(mulberry(seed));
   const h = holeCtx(0, 1, 0); let ball = freshBall(h); let shots = 0; const log: string[] = [];
   while (!ball.holed && shots < 15) {
     const s = autoSetup(h, ball, DEFAULT_CLUBS, wind, diff);
-    const out = takeShot({ h, ball, clubs: DEFAULT_CLUBS, s, shape: "Straight", boost: false, wind, diff, gimme, golfer });
+    const out = takeShot({ h, ball, clubs: DEFAULT_CLUBS, s, shape: "Straight", boost: false, wind, diff, gimme, golfer, awardHoleXp });
     ball = out.ball; shots++; log.push(out.chip + " -> " + out.ball.lie);
     if (out.holed) return { out, shots, log };
   }
@@ -50,5 +52,47 @@ ok(s1.clubIdx === 6 && s1.aim[1] === 120, "a hand-picked club is kept when re-ai
 const s2 = reAim(h, b, DEFAULT_CLUBS, wind, s0, [0, 100]);
 ok(!s2.manualClub && DEFAULT_CLUBS[s2.clubIdx].carry < 140, `auto club follows a short aim (${DEFAULT_CLUBS[s2.clubIdx].name})`);
 ok(dist(b.pos, h.tee) < 0.01 && Math.abs(dist(h.tee, h.cup) - 360) < 1, "ball starts on the White tee, 360 yds out");
+
+const dailyDate = "2026-03-08"; // spring DST transition in parts of North America
+const dailyEvent = dailyLoop(dailyDate);
+ok(localDateKey(new Date(2026, 2, 8, 23, 59)) === dailyDate, "Daily 3 uses local civil date");
+ok(JSON.stringify(dailyEvent) === JSON.stringify(dailyLoop(dailyDate)) &&
+  dailyEvent.seed !== dailyLoop("2026-03-09").seed &&
+  dailyEvent.startIdx >= 0 && dailyEvent.startIdx <= 15 &&
+  dailyEvent.holes === 3 && dailyEvent.tee === 1 && dailyEvent.diff === "Amateur" &&
+  pinFor(dailyEvent, dailyEvent.startIdx, 3) >= 0 &&
+  pinFor(dailyEvent, dailyEvent.startIdx, 3) < 3, "Daily 3 settings and pins are deterministic");
+const done = ["ev_twilight", dailyKey("2026-02-30"), dailyKey("2026-03-09"),
+  dailyKey("2026-03-07"), dailyKey("2026-03-06"), dailyKey("2026-03-07")];
+ok(dailyStreak(done, dailyDate).current === 2 && dailyStreak(done, dailyDate).best === 2 &&
+  dailyStreak(done, "2026-03-10").current === 1 &&
+  dailyStreak(done, "2026-03-11").current === 0, "Daily streak ignores duplicates/invalid dates; yesterday protects current streak");
+ok(dailyStreak([...done, dailyKey(dailyDate)], dailyDate).current === 3,
+  "Daily streak crosses DST and increments on completion");
+ok(dailyAward(dailyEvent, 0) === 150 && dailyAward(dailyEvent, -1) === 150 &&
+  dailyAward(dailyEvent, 1) === 100, "Daily 3 awards cosmetic XP and par-or-better bonus");
+const dailyPars = Array.from({ length: 18 }, (_, i) => 3 + i % 3);
+const roundHoles = dailyPars.slice(dailyEvent.startIdx, dailyEvent.startIdx + 3)
+  .map(score => ({ score, fir: null, gir: null, putts: 2 }));
+const dailyRecord = { id: dailyRoundId(dailyDate), date: dailyDate, player: "Player", tee: 1, holes: roundHoles };
+const recap = dailyResult(dailyDate, [dailyRecord], dailyPars);
+ok(recap?.toPar === 0 && recap?.total === 12 && dailyResultText(dailyEvent, recap, 3).endsWith(" · E (12) · Streak 3d"),
+  "Daily result recovers the score against the three actual course pars");
+ok(dailyResult(dailyDate, [{ ...dailyRecord, holes: roundHoles.slice(0, 2) }], dailyPars) === null,
+  "Daily result ignores incomplete rounds");
+
+const dailyHole = playHole(7, "Amateur", true, false).out;
+ok(!!dailyHole?.holeRec && dailyHole.golfer.xp === golfer.xp && dailyHole.xp === 0,
+  "Daily holes record scores without paying XP before round completion");
+const awardedOnce = addXp(golfer, dailyAward(dailyEvent, 0), dailyKey(dailyDate));
+ok(awardedOnce.xp === golfer.xp + 150 && addXp(awardedOnce, 150, dailyKey(dailyDate)) === awardedOnce,
+  "Daily completion pays only once");
+const forecast = COURSE.FC;
+const fixedBefore = conditionsFor(baseGeo, dailyEvent.seed, dailyEvent.startIdx, true);
+COURSE.FC = [[Math.floor(Date.now() / 60000), 50, 99, 0]];
+ok(conditionsFor(baseGeo, dailyEvent.seed, dailyEvent.startIdx).mph === 99 &&
+  JSON.stringify(conditionsFor(baseGeo, dailyEvent.seed, dailyEvent.startIdx, true)) === JSON.stringify(fixedBefore),
+  "Daily conditions stay fixed even while a saved live-hour forecast applies");
+COURSE.FC = forecast;
 
 console.log(fails ? fails + " FAILED" : "ALL PASSED"); if (fails) throw new Error("game tests failed");

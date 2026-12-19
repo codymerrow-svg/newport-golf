@@ -16,7 +16,7 @@ export const EVENTS: Event[] = [
 export const wonKey = (e: Event) => "ev_" + e.id;
 export const roundPrefix = (e: Event) => "ev-" + e.id + "-";
 export function unlocked(i: number, done: string[]): boolean { return i === 0 || done.indexOf(wonKey(EVENTS[i - 1])) >= 0; }
-export function pinFor(e: Event, holeIdx: number, pinCount: number): number { return pinCount ? (e.pinShift + holeIdx * 2) % pinCount : 0; }
+export function pinFor(e: Pick<Event, "pinShift">, holeIdx: number, pinCount: number): number { return pinCount ? (e.pinShift + holeIdx * 2) % pinCount : 0; }
 /** Best to-par in this event, from saved rounds that finished all its holes. */
 export function bestIn(e: Event, rounds: RoundRec[], pars: number[]): number | null {
   let best: number | null = null;
@@ -27,4 +27,80 @@ export function bestIn(e: Event, rounds: RoundRec[], pars: number[]): number | n
     if (best === null || tp < best) best = tp;
   }
   return best;
+}
+
+// The daily identity follows the device's local calendar (not its UTC clock).
+export function localDateKey(d = new Date()): string {
+  return `${String(d.getFullYear()).padStart(4, "0")}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+const DAY_MS = 86_400_000;
+/** Civil-day ordinal; UTC is used only for arithmetic so DST cannot split streaks. */
+function ordinal(key: string): number | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) return null;
+  const d = new Date(`${key}T00:00:00Z`);
+  return Number.isFinite(+d) && d.toISOString().slice(0, 10) === key ? +d / DAY_MS : null;
+}
+export interface DailyEvent extends Omit<Event, "holes"> {
+  holes: 3;
+  dateKey: string;
+  startIdx: number;
+  bonusXp: number;
+}
+
+export const dailyKey = (dateKey: string): string => "daily_" + dateKey;
+export const dailyRoundId = (dateKey: string): string => "daily-" + dateKey;
+
+export function dailyLoop(dateKey: string): DailyEvent {
+  if (ordinal(dateKey) === null) throw new RangeError("Invalid Daily 3 date");
+  let hash = 2166136261;
+  for (let i = 0; i < dateKey.length; i++) hash = Math.imul(hash ^ dateKey.charCodeAt(i), 16777619);
+  const seed = hash >>> 0;
+  return {
+    id: dailyRoundId(dateKey), name: "Newport Daily 3", blurb: "Three holes. Same conditions for everyone today.",
+    holes: 3, dateKey, startIdx: (seed >>> 12) % 16, tee: 1, diff: "Amateur", target: 0, xp: 100,
+    seed, pinShift: (seed >>> 16) % 97, bonusXp: 50,
+  };
+}
+
+/** A player can keep yesterday's streak alive until the current local day ends. */
+export function dailyStreak(done: string[], today: string): { current: number; best: number } {
+  const limit = ordinal(today);
+  if (limit === null) return { current: 0, best: 0 };
+  const dates = new Set<number>();
+  for (const key of done) {
+    if (!key.startsWith("daily_")) continue;
+    const day = ordinal(key.slice(6));
+    if (day !== null && day <= limit) dates.add(day);
+  }
+  let best = 0, run = 0, previous = -Infinity;
+  for (const day of [...dates].sort((a, b) => a - b)) {
+    run = day === previous + 1 ? run + 1 : 1;
+    previous = day;
+    best = Math.max(best, run);
+  }
+  return { current: previous >= limit - 1 ? run : 0, best };
+}
+
+export const dailyAward = (event: DailyEvent, toPar: number): number =>
+  event.xp + (toPar <= event.target ? event.bonusXp : 0);
+
+export function dailyResult(dateKey: string, rounds: RoundRec[], pars: readonly number[]): { total: number; toPar: number } | null {
+  const event = dailyLoop(dateKey);
+  const round = rounds.find(r => r.id === dailyRoundId(dateKey));
+  if (!round || round.holes.length !== event.holes) return null;
+  let total = 0, par = 0;
+  for (let i = 0; i < event.holes; i++) {
+    const score = round.holes[i]?.score, holePar = pars[event.startIdx + i];
+    if (score == null || !Number.isFinite(score) || !Number.isFinite(holePar)) return null;
+    total += score;
+    par += holePar;
+  }
+  return { total, toPar: total - par };
+}
+
+export function dailyResultText(event: DailyEvent, result: { total: number; toPar: number }, streak: number): string {
+  const n = event.startIdx + 1;
+  const score = result.toPar === 0 ? "E" : result.toPar > 0 ? "+" + result.toPar : String(result.toPar);
+  return `Newport Daily 3 · ${event.dateKey} · Holes ${n}-${n + 1}-${n + 2} · ${score} (${result.total}) · Streak ${streak}d`;
 }

@@ -44,7 +44,7 @@ export function reAim(h: HoleCtx, b: BallState, clubs: Club[], wind: Wind, s: Se
 /** Where a putt is actually struck toward: the aim direction, at the chosen pace in feet. */
 export function puttTarget(b: BallState, s: Setup, cup: Pt): Pt { return puttAimPoint(b.pos, s.aim, s.puttFt, cup); }
 
-export interface ShotInput { h: HoleCtx; ball: BallState; clubs: Club[]; s: Setup; shape: string; boost: boolean; wind: Wind; diff: Diff; gimme: boolean; golfer: Golfer; meter?: { power: number; mods: SwingMods; note: string }; }
+export interface ShotInput { h: HoleCtx; ball: BallState; clubs: Club[]; s: Setup; shape: string; boost: boolean; wind: Wind; diff: Diff; gimme: boolean; golfer: Golfer; awardHoleXp?: boolean; meter?: { power: number; mods: SwingMods; note: string }; }
 export interface ShotOutcome { r: ShotResult; ball: BallState; holed: boolean; gimmed: boolean; note: string; chip: string; holeRec: HoleRec | null; golfer: Golfer; xp: number; }
 
 export function takeShot(x: ShotInput): ShotOutcome {
@@ -76,7 +76,7 @@ export function finishShot(x: ShotInput, r: ShotResult): ShotOutcome {
     gimmed = true; holed = true; strokes += 1; putts += 1; note = "Gimme! Inside 3 ft: " + scoreName(strokes - par) + ", " + strokes + ".";
   }
   let golfer = x.golfer; let xp = 0;
-  if (holed) {
+  if (holed && x.awardHoleXp !== false) {
     xp = holeXp(strokes, par, diff); golfer = addXp(golfer, xp); const dd = strokes - par;
     if ((r.holed || gimmed) && dd === -1) golfer = addXp(golfer, msXp("birdie"), "birdie");
     if ((r.holed || gimmed) && dd <= -2) golfer = addXp(golfer, msXp("eagle"), "eagle");
@@ -97,7 +97,7 @@ export function finishShot(x: ShotInput, r: ShotResult): ShotOutcome {
     trails: b.trails.concat([r.impact ? [r.from, r.land, r.end, r.bulge, r.impact] : [r.from, r.land, r.end, r.bulge]]),
   };
   const holeRec: HoleRec | null = holed ? { score: strokes, putts, fir, gir, sg } : null;
-  if (holed) note += " +" + xp + " XP.";
+  if (holed && x.awardHoleXp !== false) note += " +" + xp + " XP.";
   return { r, ball, holed, gimmed, note: note || LIE_LABEL[r.lie], chip, holeRec, golfer, xp };
 }
 

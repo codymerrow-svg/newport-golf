@@ -12,7 +12,7 @@ import { meterOutcome } from "./engine/engine";
 import { fetchTop, postScore, Score } from "./leaderboard";
 import { CareerLogin, CAREER_KEY, createCareer, loadCareer, pushCareer, playerCard, fullRounds, BALLS, titleFor, validName, validPin } from "./career";
 import { emptySave, storage } from "./engine/save";
-import { EVENTS, Event, unlocked, wonKey, roundPrefix, pinFor, bestIn } from "./season";
+import { EVENTS, Event, unlocked, wonKey, roundPrefix, pinFor, bestIn, DailyEvent, dailyLoop, localDateKey, dailyKey, dailyRoundId, dailyResult, dailyStreak, dailyAward, dailyResultText } from "./season";
 import { bagFromDriver, tidyBag, DRIVER_MIN, DRIVER_MAX } from "./bag";
 import { BagEntry } from "./engine/save";
 import { conditionsFor, windArrowDeg } from "./weather";
@@ -54,6 +54,7 @@ export default function App() {
     pushT.current = window.setTimeout(() => { pushCareer(login, exportSave(sv)).catch(() => {}); }, 1500);
   };
   const [cName, setCName] = useState(""); const [cPin, setCPin] = useState(""); const [cMsg, setCMsg] = useState(""); const [cBusy, setCBusy] = useState(false);
+  const [dailyShare, setDailyShare] = useState<{ text: string; copied: boolean } | null>(null);
   const [openRound, setOpenRound] = useState<string | null>(null);
   const [ballColor, setBallColor] = useState<string>(save.prefs.ball ?? "#ffffff");
   const doCareer = async (mode: "create" | "signin") => {
@@ -82,13 +83,18 @@ export default function App() {
   const roundId = useRef(Math.random().toString(36).slice(2));
   const [seed, setSeed] = useState(() => Math.floor(Math.random() * 1e9));
   // ---- season event in progress (fixed tees, difficulty, pins, conditions) ----
-  const [event, setEvent] = useState<Event | null>(null);
+  const [event, setEvent] = useState<Event | DailyEvent | null>(null);
   const preEvent = useRef<{ tee: number; diff: Diff; gimme: boolean } | null>(null);
   const [night, setNight] = useState(false);
+  const daily = event && "dateKey" in event ? event : null;
+  const roundStart = daily?.startIdx ?? 0;
   const holesInRound = event ? event.holes : getGeos().length;
+  const courseHoleIdx = roundStart + Math.min(holeIdx, holesInRound - 1);
+  const toRoundPar = (records: HoleRec[]) => daily ? records.reduce((sum, hole, i) =>
+    hole.score === null ? sum : sum + hole.score - dayGeos()[roundStart + i].hole.par, 0) : scoreToPar(records);
 
-  const h = useMemo(() => holeCtx(Math.min(holeIdx, getGeos().length - 1), teeIdx, event ? pinFor(event, holeIdx, getGeos()[holeIdx].hole.pins.length) : undefined), [holeIdx, teeIdx, event, night]);
-  const cond = useMemo(() => conditionsFor(h.g, seed, holeIdx), [h, seed, holeIdx]);
+  const h = useMemo(() => holeCtx(courseHoleIdx, teeIdx, event ? pinFor(event, courseHoleIdx, getGeos()[courseHoleIdx].hole.pins.length) : undefined), [courseHoleIdx, teeIdx, event, night]);
+  const cond = useMemo(() => conditionsFor(h.g, seed, courseHoleIdx, !!daily), [h, seed, courseHoleIdx, daily]);
   const wind = cond.wind;
   const [ball, setBall] = useState(() => freshBall(h));
   const [s, setS] = useState<Setup>(() => autoSetup(h, freshBall(h), clubs, wind, diff));
@@ -106,7 +112,7 @@ export default function App() {
   // new hole (or tee change): reset the ball and set up the first shot
   useEffect(() => {
     const b = freshBall(h); setBall(b); setS(autoSetup(h, b, clubs, wind, diff)); setShape("Straight"); setBoost(false);
-    setFlight(null); setMeterActive(false); pending.current = null; setAdvice(null); setSheet(null);
+    setFlight(null); setMeterActive(false); pending.current = null; firing.current = false; setAdvice(null); setSheet(null);
     setChip((prev) => prev?.shotHole && prev.shotHole !== h ? null : prev);
   }, [h]);
   // keep prefs saved
@@ -125,7 +131,7 @@ export default function App() {
   const pl = playsLikeBreakdown(h.g, ball.pos, target, wind, putt ? 28 : shotApex, putt ? 1 : sh.wind);
   const toPin = dist(ball.pos, h.cup); const onGreen = ball.lie === "green";
   const dirToPin = norm(ball.pos, h.cup);
-  const scoreTP = scoreToPar(holes);
+  const scoreTP = toRoundPar(holes);
 
   const onAim = (p: Pt) => setS((cur) => reAim(h, ball, clubs, wind, cur, p));
 
@@ -140,7 +146,7 @@ export default function App() {
   const hit = (meter?: ReturnType<typeof meterOutcome>) => {
     if (flight || ball.holed || firing.current) return; // guards double taps and taps mid-flight
     firing.current = true; setSheet(null);
-    const out = takeShot({ h, ball, clubs, s, shape, boost, wind, diff, gimme, golfer, meter });
+    const out = takeShot({ h, ball, clubs, s, shape, boost, wind, diff, gimme, golfer, meter, awardHoleXp: !daily });
     pending.current = out; setBoost(false); setAdvice(null);
     const r = out.r; const d1 = r.putt ? 0 : 0.9 + r.carry / 170; const d2 = r.putt ? 0.5 + Math.sqrt(r.total) * 0.45 : 0.65 + dist(r.land, r.end) / 35;
     setFlight({ r, t0: performance.now(), d1, d2 });
@@ -155,14 +161,22 @@ export default function App() {
       const nh = holes.map((x, i) => (i === holeIdx ? (out.holeRec as HoleRec) : x)); setHoles(nh);
       const done = nh.slice(0, holesInRound).every((x) => x.score !== null);
       if (done) {
-        const date = new Date().toISOString().slice(0, 10);
-        addRound(save, { id: roundId.current, date, player: PLAYER, tee: teeIdx, holes: nh });
-        const full18 = !night && nh.length === 18 && nh.every((x) => x.score !== null);
+        const date = daily?.dateKey ?? new Date().toISOString().slice(0, 10);
+        addRound(save, { id: daily ? dailyRoundId(date) : roundId.current, date, player: PLAYER, tee: teeIdx, holes: nh });
+        const full18 = !daily && !night && nh.length === 18 && nh.every((x) => x.score !== null);
         let nm = myName.trim();
         if (full18 && !nm) { nm = (window.prompt("Round done! Name for the leaderboard?") || "").trim().slice(0, 20); if (nm) setMyName(nm); }
         if (full18 && nm) postScore(roundId.current, { name: nm, toPar: scoreToPar(nh), total: nh.reduce((t, x) => t + (x.score as number), 0), tee: teeIdx, date }).catch(() => {});
-        const tp = scoreToPar(nh);
-        if (event) {
+        const tp = toRoundPar(nh);
+        if (daily) {
+          const milestone = dailyKey(date);
+          const xp = out.golfer.done.includes(milestone) ? 0 : dailyAward(daily, tp);
+          const g2 = addXp(out.golfer, xp, milestone);
+          setGolfer(g2); p2.golfer = g2;
+          endEvent(); setHoleIdx(0); setHoles(emptyHoles()); visited.current.add(0);
+          roundId.current = Math.random().toString(36).slice(2);
+          setChip({ text: `Daily 3 complete: ${fmtToPar(tp)}${xp ? ` · +${xp} XP` : ""}. Find your result in Career.`, key: Date.now() });
+        } else if (event && !("dateKey" in event)) {
           const ev = event; const won = tp <= ev.target;
           let g2 = out.golfer;
           if (won && g2.done.indexOf(wonKey(ev)) < 0) { g2 = addXp(g2, ev.xp, wonKey(ev)); setGolfer(g2); p2.golfer = g2; }
@@ -181,7 +195,8 @@ export default function App() {
       } else {
         // auto-advance to the next hole still to play
         const n = holesInRound; let next = (holeIdx + 1) % n; while (nh[next].score !== null && next !== holeIdx) next = (next + 1) % n;
-        setTimeout(() => setHoleIdx(next), 2600);
+        const advancingRound = roundId.current;
+        setTimeout(() => { if (roundId.current === advancingRound) setHoleIdx(next); }, 2600);
       }
     } else {
       setS(autoSetup(h, out.ball, clubs, wind, diff));
@@ -196,11 +211,13 @@ export default function App() {
     setChip({ text: `Night Nine: 9 crossover holes under the lights, par ${getGeos().reduce((t, g) => t + g.hole.par, 0)}. Holes 2–4 are dark tonight.`, key: Date.now() });
   };
   const leaveNight = () => { if (!night) return; setCourseMode(false); setNight(false); };
-  const startEvent = (ev: Event) => {
+  const startEvent = (ev: Event | DailyEvent) => {
+    if ("dateKey" in ev && golfer.done.includes(dailyKey(ev.dateKey))) return;
     leaveNight();
     if (!preEvent.current) preEvent.current = { tee: teeIdx, diff, gimme };
     setEvent(ev); setTeeIdx(ev.tee); setDiff(ev.diff); setGimme(ev.diff === "Beginner" || ev.diff === "Amateur");
-    setSeed(ev.seed); setHoles(emptyHoles()); roundId.current = roundPrefix(ev) + Math.random().toString(36).slice(2, 8);
+    setSeed(ev.seed); setHoles(ev.holes === 3 ? emptyHoles().slice(0, 3) : emptyHoles());
+    roundId.current = ("dateKey" in ev ? dailyRoundId(ev.dateKey) + "-" : roundPrefix(ev)) + Math.random().toString(36).slice(2, 8);
     setHoleIdx(0); setSheet(null);
     setChip({ text: `${ev.name}: ${ev.holes} holes, ${TEES[ev.tee]} tees, ${ev.diff}. Target ${fmtToPar(ev.target)}.`, key: Date.now() });
   };
@@ -275,13 +292,13 @@ export default function App() {
   const showRead = diff === "Beginner" || diff === "Amateur";
 
   useEffect(()=>{
-    if(setupOpen || home || sheet || flight || ball.strokes || night || visited.current.has(holeIdx))return
-    visited.current.add(holeIdx)
+    if(setupOpen || home || sheet || flight || ball.strokes || night || visited.current.has(courseHoleIdx))return
+    visited.current.add(courseHoleIdx)
     if(autoIntro && !window.matchMedia('(prefers-reduced-motion: reduce)').matches)setIntro(true)
-  },[holeIdx,setupOpen,autoIntro,flight,ball.strokes,night,home,sheet])
+  },[courseHoleIdx,setupOpen,autoIntro,flight,ball.strokes,night,home,sheet])
   return (
     <div className={home && !setupOpen ? "app is-home" : "app"}>
-      {intro && !flight && !night && <Heritage hole={holeIdx} tee={teeIdx} cup={h.cup} onDone={()=>setIntro(false)}/>} 
+      {intro && !flight && !night && <Heritage hole={courseHoleIdx} tee={teeIdx} cup={h.cup} onDone={()=>setIntro(false)}/>}
       <MapCanvas h={h} ball={ball} clubs={clubs} s={s} wind={wind} diff={diff} shape={shape} boost={boost}
         flight={flight} onFlightDone={onFlightDone} onAim={onAim} showRead={showRead} puttReadMode={puttReadMode} ballColor={ballColor} night={night} />
 
@@ -402,7 +419,7 @@ export default function App() {
           </div>
           <label className="toggle"><input type="checkbox" checked={autoIntro} onChange={e=>{setAutoIntro(e.target.checked);try{localStorage.setItem('newport-heritage-auto',e.target.checked?'on':'off')}catch{}}}/> Automatic flyovers</label>
           <h3>Hole</h3>
-          <div className="grid holes">{getGeos().slice(0, holesInRound).map((g, i) => (
+          <div className="grid holes">{getGeos().slice(roundStart, roundStart + holesInRound).map((g, i) => (
             <button key={i} className={i === holeIdx ? "on" : ""} onClick={() => setHoleIdx(i)}>{g.hole.n}<small>{holes[i].score ?? ""}</small></button>
           ))}</div>
           {event && <p className="small">Playing <b>{event.name}</b> (target {fmtToPar(event.target)}). <button className="linkish" onClick={quitEvent}>Quit event</button></p>}
@@ -443,6 +460,17 @@ export default function App() {
       )}
       {sheet === "career" && (() => {
         const c = playerCard(golfer.xp, save.rounds); const day = dayGeos();
+        const today = localDateKey();
+        const loop = dailyLoop(today);
+        const completedDaily = golfer.done.includes(dailyKey(today));
+        const streak = dailyStreak(golfer.done, today);
+        const result = completedDaily ? dailyResult(today, save.rounds, day.map((g) => g.hole.par)) : null;
+        const resultText = result ? dailyResultText(loop, result, streak.current) : "";
+        const copyResult = async () => {
+          if (!resultText) return;
+          try { await navigator.clipboard.writeText(resultText); setDailyShare({ text: resultText, copied: true }); }
+          catch { setDailyShare({ text: resultText, copied: false }); }
+        };
         const hist = fullRounds(save.rounds).slice().reverse().slice(0, 12);
         const fmt = (v: number | null, suf = "") => (v === null ? "–" : v + suf);
         return (
@@ -474,6 +502,18 @@ export default function App() {
               </div>
             </div>
             <h3>Season</h3>
+            <div className="ev daily-card">
+              <div className="ev-top"><b>Today's 3-Hole Loop</b><span>Streak: {streak.current}d · Best: {streak.best}d</span></div>
+              <small className="muted">{today} · Holes {loop.startIdx + 1}–{loop.startIdx + 3} · White tees · Amateur · Target E</small>
+              <small className="muted">Fixed pins and weather · {loop.xp} XP to finish · {loop.bonusXp} XP for par or better</small>
+              {completedDaily ? <>
+                <small>Completed{result ? ` · ${fmtToPar(result.toPar)} (${result.total})` : ""}</small>
+                {result && <button type="button" onClick={copyResult}>Copy result</button>}
+                {result && dailyShare?.text === resultText &&
+                  (dailyShare.copied ? <small role="status">Result copied.</small> :
+                    <textarea aria-label="Daily result to copy" readOnly value={dailyShare.text} rows={2} onFocus={(e) => e.target.select()} />)}
+              </> : <button type="button" onClick={() => startEvent(dailyLoop(localDateKey()))} disabled={!!daily}>{daily ? "Playing now" : "Play Daily 3"}</button>}
+            </div>
             <div className="season">{EVENTS.map((ev, i) => {
               const open = unlocked(i, golfer.done); const won = golfer.done.indexOf(wonKey(ev)) >= 0;
               const best = bestIn(ev, save.rounds, day.map((g) => g.hole.par));

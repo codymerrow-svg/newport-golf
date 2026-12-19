@@ -16,8 +16,8 @@ function savedNow(): { mph: number; dir: number; tempF: number; hourLabel: strin
 }
 
 /** Same math as v9: compass "from" direction -> wind vector, rotated into the hole's frame. */
-export function conditionsFor(g: Geo, seed: number, holeIdx: number): Conditions {
-  const s = savedNow();
+export function conditionsFor(g: Geo, seed: number, holeIdx: number, fixed = false): Conditions {
+  const s = fixed ? null : savedNow();
   if (s) {
     const th = s.dir * Math.PI / 180; const vx = -Math.sin(th) * s.mph, vy = -Math.cos(th) * s.mph;
     const captured = (COURSE.FCAT || "").slice(0, 16).replace("T", " ");
@@ -28,7 +28,7 @@ export function conditionsFor(g: Geo, seed: number, holeIdx: number): Conditions
     };
   }
   const r = mulberry(seed + holeIdx * 7919); const mph = Math.round(r() * 13); const a = r() * Math.PI * 2; const t = Math.round(55 + mulberry(seed)() * 30);
-  return { wind: { mph, v: [Math.cos(a) * mph, Math.sin(a) * mph], tempF: t }, mph, fromDeg: null, tempF: t, source: "practice", label: "Practice weather (saved forecast doesn't cover now)" };
+  return { wind: { mph, v: [Math.cos(a) * mph, Math.sin(a) * mph], tempF: t }, mph, fromDeg: null, tempF: t, source: "practice", label: fixed ? "Fixed Daily 3 weather" : "Practice weather (saved forecast doesn't cover now)" };
 }
 
 /** Wind relative to the shot line, for the HUD arrow: degrees, 0 = straight down the line (helping). */
