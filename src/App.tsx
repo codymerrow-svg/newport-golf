@@ -24,6 +24,14 @@ const PLAYER = "Player 1";
 const CREDITS = "Map data © OpenStreetMap contributors (ODbL) · Elevation: USGS 3DEP lidar · Weather: National Weather Service";
 type Sheet = null | "club" | "shot" | "menu" | "caddie" | "bag" | "career";
 
+function SheetHeader({ title, onClose }: { title: string; onClose: () => void }) {
+  return <div className="sheet-header">
+    <h3>{title}</h3>
+    <span className="sheet-grabber" aria-hidden="true" />
+    <button type="button" className="sheet-close" onClick={onClose} aria-label="Close">×</button>
+  </div>;
+}
+
 export default function App() {
   const save0 = useRef<SaveV1>(loadSave()).current;
   const [save, setSave] = useState<SaveV1>(save0);
@@ -35,6 +43,7 @@ export default function App() {
   const [diff, setDiff] = useState<Diff>((DIFFS as string[]).includes(save.prefs.diff || "") ? (save.prefs.diff as Diff) : "Amateur");
   const [swingMode, setSwingMode] = useState<"Tap" | "Meter">(save.prefs.swingMode === "Meter" ? "Meter" : "Tap");
   const [taps, setTaps] = useState(0);
+  const [meterActive, setMeterActive] = useState(false);
   // ---- career (cloud profile by name + PIN) ----
   const [login, setLogin] = useState<CareerLogin | null>(() => { try { const x = JSON.parse(storage().getItem(CAREER_KEY) || "null"); return x && typeof x.id === "string" && x.id.length === 64 ? x : null; } catch { return null; } });
   const pushT = useRef(0);
@@ -97,7 +106,7 @@ export default function App() {
   // new hole (or tee change): reset the ball and set up the first shot
   useEffect(() => {
     const b = freshBall(h); setBall(b); setS(autoSetup(h, b, clubs, wind, diff)); setShape("Straight"); setBoost(false);
-    setFlight(null); pending.current = null; setAdvice(null); setSheet(null);
+    setFlight(null); setMeterActive(false); pending.current = null; setAdvice(null); setSheet(null);
     setChip((prev) => prev?.shotHole && prev.shotHole !== h ? null : prev);
   }, [h]);
   // keep prefs saved
@@ -118,10 +127,12 @@ export default function App() {
 
   const hitTap = () => {
     if (flight || ball.holed || firing.current) return;
-    if (swingMode === "Meter") { setSheet(null); setTaps((t) => t + 1); return; }
+    if (swingMode === "Meter") { setSheet(null); setMeterActive(true); setTaps((t) => t + 1); return; }
     hit();
   };
-  const onMeter = (pPos: number, acc: number) => hit(meterOutcome(pPos, acc, diff, putt));
+  const onMeter = (pPos: number, acc: number) => {
+    setMeterActive(false); hit(meterOutcome(pPos, acc, diff, putt));
+  };
   const hit = (meter?: ReturnType<typeof meterOutcome>) => {
     if (flight || ball.holed || firing.current) return; // guards double taps and taps mid-flight
     firing.current = true; setSheet(null);
@@ -292,10 +303,10 @@ export default function App() {
       </div>
 
       {/* side buttons */}
-      <div className="side">
+      {!meterActive && <div className="side">
         <button className="round" onClick={() => { if (sheet !== "menu") loadBoard(); setSheet(sheet === "menu" ? null : "menu"); }} aria-label="Menu">☰</button>
         <button className="round" onClick={openCaddie} aria-label="Caddie" disabled={!!flight || ball.holed}>🧢</button>
-      </div>
+      </div>}
 
       {swingMode === "Meter" && !flight && !ball.holed && (
         <SwingMeter key={holeIdx + "-" + ball.strokes} taps={taps} diff={diff} target={s.power / 100} putt={putt} onDone={onMeter} />
@@ -342,7 +353,7 @@ export default function App() {
       {sheet && <div className="scrim" onClick={() => setSheet(null)} />}
       {sheet === "club" && (
         <div className="sheet">
-          <h3>Club</h3>
+          <SheetHeader title="Club" onClose={() => setSheet(null)} />
           <div className="grid">
             <button className={!s.manualClub ? "on" : ""} onClick={() => pickClubManual(null)}>Auto</button>
             {clubs.map((c, i) => (
@@ -355,14 +366,14 @@ export default function App() {
       )}
       {sheet === "shot" && (
         <div className="sheet">
-          <div className="shape-sheet-head"><h3>Shot</h3><button onClick={() => setSheet(null)}>Done</button></div>
+          <SheetHeader title="Shot" onClose={() => setSheet(null)} />
           <div className="seg shapes">{SHAPES.map((x) => <button key={x} className={x === shape ? "on" : ""} onClick={() => setShape(x)}>{x}</button>)}</div>
           <label className="toggle"><input type="checkbox" checked={boost} onChange={(e) => setBoost(e.target.checked)} /> Power boost (+10% distance, wider spread)</label>
         </div>
       )}
       {sheet === "caddie" && (
         <div className="sheet">
-          <h3>Caddie</h3>
+          <SheetHeader title="Caddie" onClose={() => setSheet(null)} />
           {!advice?.a ? <p className="muted">Reading the shot…</p> : (
             <><p>{advice.a.text}</p><button className="primary" onClick={() => applyAdvice(advice.a as Advice)}>Use this</button></>
           )}
@@ -371,6 +382,7 @@ export default function App() {
       )}
       {sheet === "menu" && (
         <div className="sheet tall">
+          <SheetHeader title="Menu" onClose={() => setSheet(null)} />
           <div className="row menu-top">
             <button onClick={() => { setSheet(null); setHome(true); }}>‹ Main menu</button>
             <button disabled={!!flight || night} onClick={()=>{setSheet(null);setIntro(true)}}>Hole flyover</button>
@@ -422,7 +434,7 @@ export default function App() {
         const fmt = (v: number | null, suf = "") => (v === null ? "–" : v + suf);
         return (
           <div className="sheet tall">
-            <h3>Career</h3>
+            <SheetHeader title="Career" onClose={() => setSheet(null)} />
             {!login ? (
               <>
                 <p className="muted small">Make a name and PIN to save your profile (bag, level, rounds) online and play it from any phone. Anyone with your name and PIN can open it, so keep the PIN to yourself.</p>
@@ -484,7 +496,7 @@ export default function App() {
       })()}
       {sheet === "bag" && (
         <div className="sheet tall">
-          <h3>My Bag</h3>
+          <SheetHeader title="My Bag" onClose={() => setSheet(null)} />
           <p className="muted small">Carry distances in yards. Change the driver to recalculate everything, or edit any club.</p>
           <label>Driver carry: <b>{drv}y</b></label>
           <input type="range" min={DRIVER_MIN} max={DRIVER_MAX} step={5} value={drv} onChange={(e) => setDriver(Number(e.target.value))} style={{ width: "100%" }} />
@@ -532,11 +544,11 @@ export default function App() {
           <div className="big">{drv}<small style={{ fontSize: 20 }}> yds</small></div>
           <input type="range" min={DRIVER_MIN} max={DRIVER_MAX} step={5} value={drv} onChange={(e) => setDriver(Number(e.target.value))} aria-label="Driver carry" />
           <div className="row"><button onClick={() => setDriver(Math.max(DRIVER_MIN, drv - 1))}>−1</button><button onClick={() => setDriver(Math.min(DRIVER_MAX, drv + 1))}>+1</button></div>
-          <button onClick={() => setShowAll(!showAll)}>{showAll ? "Hide" : "Check / edit"} the other clubs</button>
+          <button className="setup-clubs" aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>{showAll ? "Hide" : "Check / edit"} the other clubs</button>
           {showAll && bagEditor}
-          <h3 style={{ marginTop: 18 }}>Your name (for the leaderboard)</h3>
+          <h3>Your name (for the leaderboard)</h3>
           <input value={myName} maxLength={20} onChange={(e) => setMyName(e.target.value)} placeholder="Name" style={{ fontSize: 16, padding: 8, borderRadius: 8 }} />
-          <h3 style={{ marginTop: 18 }}>Controls</h3>
+          <h3>Controls</h3>
           <div className="seg">{(["Tap", "Meter"] as const).map((m) => <button key={m} className={m === swingMode ? "on" : ""} onClick={() => setSwingMode(m)}>{m === "Tap" ? "One tap" : "Swing meter"}</button>)}</div>
           <p className="muted small">{swingMode === "Tap" ? "Tap HIT and the shot goes at the power shown." : "3 taps: start the swing, stop at the white line for power, then hit the yellow strip for a straight shot. Early pushes right, late pulls left."}</p>
           <button className="primary" onClick={() => saveBag(draft)}>Let's play</button>

@@ -6,7 +6,7 @@ export function openTour(host,geos,index=0,tee=1,onDone=null,cup=null){
  const s=host.shadowRoot||host.attachShadow({mode:'open'})
  const reduce=matchMedia('(prefers-reduced-motion: reduce)')
  s.innerHTML=`<style>
- *{box-sizing:border-box}button,select{font:inherit;color:inherit;background:none;cursor:pointer;border:1px solid #ffedb233;border-radius:24px;min-height:42px;padding:0 14px;touch-action:manipulation}button:active{transform:scale(.97)}option{background:#143932}
+ *{box-sizing:border-box}button,select{font:inherit;color:inherit;background:none;cursor:pointer;border:1px solid #ffedb233;border-radius:24px;min-height:44px;min-width:44px;padding:0 14px;touch-action:manipulation}button:active{transform:scale(.97)}option{background:#143932}
  main{position:fixed;inset:0;z-index:2147483600;background:radial-gradient(ellipse at 50% 40%,#28564a,#092d28 53%,#061c1b);color:#fff6dd;font:14px system-ui;overflow:auto}
  article{height:100%;min-height:485px;max-width:600px;margin:auto;padding:calc(10px + env(safe-area-inset-top)) 16px calc(7px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px;text-align:center}
  header,nav,.row{display:flex;align-items:center;justify-content:space-between;gap:6px}
@@ -16,10 +16,10 @@ export function openTour(host,geos,index=0,tee=1,onDone=null,cup=null){
  .coin{position:absolute;bottom:0;left:0;filter:drop-shadow(0 5px 5px #001b17ab);width:clamp(62px,20vw,100px);padding:0;border:0;transition:transform .65s,opacity .4s;z-index:2}
  svg{width:100%;display:block}.hero{left:50%;bottom:50%;transform:translate(-50%,50%) scale(2.2);pointer-events:none}
  .bar{height:2px;background:#ffffff25}.bar div{height:100%;background:#e2bb73;transform-origin:left}
- p{font:16px/1.28 Georgia;margin:0 auto;max-width:420px;min-height:42px;display:grid;align-items:center}
- nav button{flex:1;padding:0 6px}button[aria-pressed=true],.primary{background:#f1d397;color:#0f3129;font-weight:700}
+ p{font:16px/1.28 Georgia;width:100%;margin:0 auto;max-width:420px;min-height:42px;display:grid;align-items:center}
+ nav{justify-content:center}nav button{padding:0 14px}.primary{background:#f1d397;color:#0f3129;font-weight:700}
  .row select:first-of-type{flex:1;min-width:0}select{padding:0 8px;max-width:100%}
- footer{font-size:10px;opacity:.75}main.flat{background:radial-gradient(#fbf6e4,#e8dbc0);color:#1d382d}.flat small{color:#755025}.flat button,.flat select{border-color:#463a2666}.flat option{background:#fff}.flat button[aria-pressed=true],.flat .primary{background:#143e33;color:#fff3ce}
+ footer{font-size:10px;opacity:.75}main.flat{background:radial-gradient(#fbf6e4,#e8dbc0);color:#1d382d}.flat small{color:#755025}.flat button,.flat select{border-color:#463a2666}.flat option{background:#fff}.flat .primary{background:#143e33;color:#fff3ce}
  .flat .coin{filter:drop-shadow(0 4px 5px #49391c66)}
  .badge{position:absolute;right:0;bottom:4px;font-size:11px;letter-spacing:1px}
  @media(max-height:650px){article{gap:4px;padding-top:5px}p{font-size:14px;min-height:34px}header strong{font-size:15px}h1{font-size:24px}.coin{width:54px}header small{font-size:8px}}
@@ -29,8 +29,8 @@ export function openTour(host,geos,index=0,tee=1,onDone=null,cup=null){
  <header><div><strong>Newport Golf Club</strong><small>HERITAGE · <span id="kind">MOTION</span></small></div><button id="skip">Skip ›</button></header>
  <div><h1></h1><small id="info"></small></div>
  <section><canvas></canvas><span class="coin" aria-hidden="true"></span><span class="badge"></span></section>
- <div class="bar"><div></div></div><p style="padding-left:92px;text-align:left"></p><p id="mini" style="margin:0;font:italic 13px/1.35 Georgia,serif;color:#e9c182;opacity:.95"></p>
- <nav><button id="play" style="flex:1">↻ Replay flyover</button></nav>
+ <div class="bar"><div></div></div><p></p><p id="mini" style="margin:0;font:italic 13px/1.35 Georgia,serif;color:#e9c182;opacity:.95"></p>
+ <nav><button id="play">↻ Replay flyover</button></nav>
  <div class="row">${onDone?'<button class="primary" style="width:100%" id="exit">Back to play</button>':'<button id="prev" aria-label="Previous hole">‹</button><select id="hole" aria-label="Choose hole"></select><select id="tee" aria-label="Choose tee"><option>Blue</option><option>White</option><option>Gold</option></select><button id="next" aria-label="Next hole">›</button>'}</div>
  <footer>Map © OpenStreetMap contributors · USGS 3DEP · Illustrated terrain</footer>
  </article></main>`
@@ -78,7 +78,6 @@ export function openTour(host,geos,index=0,tee=1,onDone=null,cup=null){
  $('.badge').textContent=(m.delta>0?'+':'')+m.delta+' FT  ·  EST.'
  $('#mini').textContent=h.story
  $('p').textContent=mode==='story'?h.story:flat&&index===7?'White follows the fairway. Gold shows the direct carry.':h.read
- for(const id of ['play'])$('#'+id).setAttribute('aria-pressed',String(id===(mode==='tour'?'play':mode)))
  t=animate&&!reduce.matches?0:1
  $('#skip').style.visibility=onDone||!t?'visible':'hidden'
  paint();started=performance.now()
@@ -97,7 +96,11 @@ export function openTour(host,geos,index=0,tee=1,onDone=null,cup=null){
  $('#tee').onchange=e=>{tee=e.target.selectedIndex;load()}
  $('#prev').onclick=()=>{index=(index+17)%18;load()}
  $('#next').onclick=()=>{index=(index+1)%18;load()}
- }else $('#exit').onclick=done
+ }else {
+  $('#exit').onclick=done
+  const scene=$('section')
+  scene.addEventListener('click',e=>{if(e.target===scene||e.target===cv)skip()})
+ }
  $('#skip').onclick=skip
  $('#play').onclick=()=>show('tour',true)
  document.addEventListener('keydown',keys)
