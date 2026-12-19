@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import type { PointerEvent as ReactPointerEvent } from "react";
 import {
   Club, Pt, HoleRec, Golfer, Advice, COURSE, TEES, SHAPES, getGeos, emptyHoles, playsLikeBreakdown, caddieAdvice,
   dist, norm, fmtDist,
@@ -121,6 +122,17 @@ export default function App() {
     setSheet(null);
   };
 
+  // ---- putting pace bar (option B): drag to set roll distance in feet; tick = cup distance ----
+  const cupFt = Math.max(1, Math.round(toPin * 3));
+  const barMax = Math.max(20, Math.ceil((cupFt * 1.6) / 10) * 10);
+  const paceFromY = (el: HTMLElement, y: number) => {
+    const r = el.getBoundingClientRect(); const f = 1 - (y - r.top) / r.height;
+    const ft = Math.max(1, Math.min(barMax, Math.round(f * barMax)));
+    setS((cur) => ({ ...cur, puttFt: Math.min(120, ft) }));
+  };
+  const barDown = (e: ReactPointerEvent<HTMLDivElement>) => { e.currentTarget.setPointerCapture(e.pointerId); paceFromY(e.currentTarget, e.clientY); };
+  const barMove = (e: ReactPointerEvent<HTMLDivElement>) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) paceFromY(e.currentTarget, e.clientY); };
+
   const caddieKey = `${holeIdx}|${ball.pos[0].toFixed(1)},${ball.pos[1].toFixed(1)}|${ball.strokes}|${shape}|${wind.mph}`;
   const openCaddie = () => {
     setSheet("caddie");
@@ -189,6 +201,20 @@ export default function App() {
 
       {swingMode === "Meter" && !flight && !ball.holed && (
         <SwingMeter key={holeIdx + "-" + ball.strokes} taps={taps} diff={diff} target={s.power / 100} putt={putt} onDone={onMeter} />
+      )}
+
+      {putt && !flight && !ball.holed && (
+        <div className="pacebar" aria-label="Putt distance">
+          <small>{barMax} ft</small>
+          <div className="pb-track" role="slider" tabIndex={0} aria-label="Putt distance in feet" aria-valuemin={1} aria-valuemax={barMax} aria-valuenow={s.puttFt}
+            onKeyDown={(e) => { if (e.key === "ArrowUp") nudge(1); if (e.key === "ArrowDown") nudge(-1); }}
+            onPointerDown={barDown} onPointerMove={barMove}>
+            <div className="pb-fill" style={{ height: `${Math.min(100, (s.puttFt / barMax) * 100)}%` }} />
+            <div className="pb-tick" style={{ bottom: `${Math.min(100, (cupFt / barMax) * 100)}%` }} />
+            <div className="pb-knob" style={{ bottom: `calc(${Math.min(100, (s.puttFt / barMax) * 100)}% - 14px)` }}><b>{s.puttFt}</b></div>
+          </div>
+          <small>0</small>
+        </div>
       )}
 
       {/* bottom dock: Club · HIT · Shot */}
