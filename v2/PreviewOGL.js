@@ -27,9 +27,9 @@ export function openTour(host,geos,index=0,tee=1,onDone=null,cup=null){
  <main role="dialog" aria-label="Heritage Eighteen"><article>
  <header><div><strong>Newport Golf Club</strong><small>HERITAGE · <span id="kind">MOTION</span></small></div><button id="skip">Skip ›</button></header>
  <div><h1></h1><small id="info"></small></div>
- <section><canvas></canvas><button class="coin" aria-label="Read hole story"></button><span class="badge"></span></section>
+ <section><canvas></canvas><span class="coin" aria-hidden="true"></span><span class="badge"></span></section>
  <div class="bar"><div></div></div><p></p>
- <nav><button id="play">↻ Flyover</button><button id="map">Yardage</button><button id="story">Story</button></nav>
+ <nav><button id="play" style="flex:1">↻ Replay flyover</button></nav>
  <div class="row">${onDone?'<button class="primary" style="width:100%" id="exit">Back to play</button>':'<button id="prev" aria-label="Previous hole">‹</button><select id="hole" aria-label="Choose hole"></select><select id="tee" aria-label="Choose tee"><option>Blue</option><option>White</option><option>Gold</option></select><button id="next" aria-label="Next hole">›</button>'}</div>
  <footer>Map © OpenStreetMap contributors · USGS 3DEP · Illustrated terrain</footer>
  </article></main>`
@@ -62,7 +62,7 @@ export function openTour(host,geos,index=0,tee=1,onDone=null,cup=null){
  }
  function tick(now){
  if(closed)return
- t=Math.max(0,Math.min(1,(now-started)/5000))
+ t=Math.max(0,Math.min(1,(now-started)/8000)) // flyover length: 8 s (was 5 s)
  paint()
  if(t<1)frame=requestAnimationFrame(tick)
  else if(onDone)done()
@@ -76,7 +76,7 @@ export function openTour(host,geos,index=0,tee=1,onDone=null,cup=null){
  $('#info').textContent='HOLE '+String(index+1).padStart(2,'0')+'  ·  PAR '+g.hole.par+'  ·  '+g.hole.yd[tee]+' YD  ·  '+['BLUE','WHITE','GOLD'][tee]
  $('.badge').textContent=(m.delta>0?'+':'')+m.delta+' FT  ·  EST.'
  $('p').textContent=mode==='story'?h.story:flat&&index===7?'White follows the fairway. Gold shows the direct carry.':h.read
- for(const id of ['map','play','story'])$('#'+id).setAttribute('aria-pressed',String(id===(mode==='tour'?'play':mode)))
+ for(const id of ['play'])$('#'+id).setAttribute('aria-pressed',String(id===(mode==='tour'?'play':mode)))
  t=animate&&!reduce.matches?0:1
  $('#skip').style.visibility=onDone||!t?'visible':'hidden'
  paint();started=performance.now()
@@ -98,8 +98,6 @@ export function openTour(host,geos,index=0,tee=1,onDone=null,cup=null){
  }else $('#exit').onclick=done
  $('#skip').onclick=skip
  $('#play').onclick=()=>show('tour',true)
- $('#map').onclick=()=>show('map')
- $('.coin').onclick=$('#story').onclick=()=>show(mode==='story'?'tour':'story')
  document.addEventListener('keydown',keys)
  const obs=new ResizeObserver(paint)
  load();obs.observe(cv)
