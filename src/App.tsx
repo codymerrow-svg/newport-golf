@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import {
-  Club, Pt, HoleRec, Golfer, Advice, COURSE, TEES, SHAPES, getGeos, emptyHoles, playsLikeBreakdown, caddieAdvice,
+  Club, addXp, Pt, HoleRec, Golfer, Advice, COURSE, TEES, SHAPES, getGeos, emptyHoles, playsLikeBreakdown, caddieAdvice,
   dist, norm, fmtDist,
 } from "./engine/engine";
 import { SaveV1, loadSave, writeSave, profileByName, bagToClubs, exportSave, importSave, addRound } from "./engine/save";
@@ -11,6 +11,7 @@ import { meterOutcome } from "./engine/engine";
 import { fetchTop, postScore, Score } from "./leaderboard";
 import { CareerLogin, CAREER_KEY, createCareer, loadCareer, pushCareer, playerCard, fullRounds, BALLS, titleFor, validName, validPin } from "./career";
 import { emptySave, storage } from "./engine/save";
+import { EVENTS, Event, unlocked, wonKey, roundPrefix, pinFor, bestIn } from "./season";
 import { bagFromDriver, tidyBag, DRIVER_MIN, DRIVER_MAX } from "./bag";
 import { BagEntry } from "./engine/save";
 import { conditionsFor, windArrowDeg } from "./weather";
@@ -69,9 +70,13 @@ export default function App() {
   const [holeIdx, setHoleIdx] = useState(0);
   const [holes, setHoles] = useState<HoleRec[]>(() => emptyHoles());
   const roundId = useRef(Math.random().toString(36).slice(2));
-  const [seed] = useState(() => Math.floor(Math.random() * 1e9));
+  const [seed, setSeed] = useState(() => Math.floor(Math.random() * 1e9));
+  // ---- season event in progress (fixed tees, difficulty, pins, conditions) ----
+  const [event, setEvent] = useState<Event | null>(null);
+  const preEvent = useRef<{ tee: number; diff: Diff; gimme: boolean } | null>(null);
+  const holesInRound = event ? event.holes : getGeos().length;
 
-  const h = useMemo(() => holeCtx(holeIdx, teeIdx), [holeIdx, teeIdx]);
+  const h = useMemo(() => holeCtx(holeIdx, teeIdx, event ? pinFor(event, holeIdx, getGeos()[holeIdx].hole.pins.length) : undefined), [holeIdx, teeIdx, event]);
   const cond = useMemo(() => conditionsFor(h.g, seed, holeIdx), [h, seed, holeIdx]);
   const wind = cond.wind;
   const [ball, setBall] = useState(() => freshBall(h));
@@ -127,17 +132,29 @@ export default function App() {
     const p2 = profileByName(save, PLAYER); p2.golfer = out.golfer;
     if (out.holeRec) {
       const nh = holes.map((x, i) => (i === holeIdx ? (out.holeRec as HoleRec) : x)); setHoles(nh);
-      const done = nh.every((x) => x.score !== null);
+      const done = nh.slice(0, holesInRound).every((x) => x.score !== null);
       if (done) {
         const date = new Date().toISOString().slice(0, 10);
         addRound(save, { id: roundId.current, date, player: PLAYER, tee: teeIdx, holes: nh });
+        const full18 = nh.every((x) => x.score !== null);
         let nm = myName.trim();
-        if (!nm) { nm = (window.prompt("Round done! Name for the leaderboard?") || "").trim().slice(0, 20); if (nm) setMyName(nm); }
-        if (nm) postScore(roundId.current, { name: nm, toPar: scoreToPar(nh), total: nh.reduce((t, x) => t + (x.score as number), 0), tee: teeIdx, date }).catch(() => {});
-        setTimeout(() => setChip({ text: `Round complete: ${fmtToPar(scoreToPar(nh))}. Saved. Menu → New round to play again.`, key: Date.now() }), 2600);
+        if (full18 && !nm) { nm = (window.prompt("Round done! Name for the leaderboard?") || "").trim().slice(0, 20); if (nm) setMyName(nm); }
+        if (full18 && nm) postScore(roundId.current, { name: nm, toPar: scoreToPar(nh), total: nh.reduce((t, x) => t + (x.score as number), 0), tee: teeIdx, date }).catch(() => {});
+        const tp = scoreToPar(nh);
+        if (event) {
+          const ev = event; const won = tp <= ev.target;
+          let g2 = out.golfer;
+          if (won && g2.done.indexOf(wonKey(ev)) < 0) { g2 = addXp(g2, ev.xp, wonKey(ev)); setGolfer(g2); p2.golfer = g2; }
+          const idx = EVENTS.indexOf(ev); const nxt = EVENTS[idx + 1];
+          const msg = won ? `${ev.name}: WON at ${fmtToPar(tp)} (target ${fmtToPar(ev.target)})! +${ev.xp} XP.${nxt ? ` ${nxt.name} unlocked.` : " Season complete!"}` : `${ev.name}: ${fmtToPar(tp)}, target was ${fmtToPar(ev.target)}. Try again from Career.`;
+          endEvent();
+          setTimeout(() => setChip({ text: msg, key: Date.now() }), 2600);
+        } else {
+          setTimeout(() => setChip({ text: `Round complete: ${fmtToPar(tp)}. Saved. Menu → New round to play again.`, key: Date.now() }), 2600);
+        }
       } else {
         // auto-advance to the next hole still to play
-        const n = getGeos().length; let next = (holeIdx + 1) % n; while (nh[next].score !== null && next !== holeIdx) next = (next + 1) % n;
+        const n = holesInRound; let next = (holeIdx + 1) % n; while (nh[next].score !== null && next !== holeIdx) next = (next + 1) % n;
         setTimeout(() => setHoleIdx(next), 2600);
       }
     } else {
@@ -145,6 +162,20 @@ export default function App() {
     }
     persist(save);
   };
+
+  const startEvent = (ev: Event) => {
+    if (!preEvent.current) preEvent.current = { tee: teeIdx, diff, gimme };
+    setEvent(ev); setTeeIdx(ev.tee); setDiff(ev.diff); setGimme(ev.diff === "Beginner" || ev.diff === "Amateur");
+    setSeed(ev.seed); setHoles(emptyHoles()); roundId.current = roundPrefix(ev) + Math.random().toString(36).slice(2, 8);
+    setHoleIdx(0); setSheet(null);
+    setChip({ text: `${ev.name}: ${ev.holes} holes, ${TEES[ev.tee]} tees, ${ev.diff}. Target ${fmtToPar(ev.target)}.`, key: Date.now() });
+  };
+  function endEvent() {
+    const pe = preEvent.current; preEvent.current = null; setEvent(null);
+    if (pe) { setTeeIdx(pe.tee); setDiff(pe.diff); setGimme(pe.gimme); }
+    setSeed(Math.floor(Math.random() * 1e9));
+  }
+  const quitEvent = () => { endEvent(); setHoles(emptyHoles()); roundId.current = Math.random().toString(36).slice(2); setHoleIdx(0); setSheet(null); };
 
   const nudge = (d: number) => setS((cur) => putt ? { ...cur, puttFt: Math.max(1, Math.min(120, cur.puttFt + d)) } : { ...cur, power: Math.max(20, Math.min(110, cur.power + d * 5)) });
   const pickClubManual = (i: number | null) => {
@@ -302,7 +333,8 @@ export default function App() {
           <div className="grid holes">{getGeos().map((g, i) => (
             <button key={i} className={i === holeIdx ? "on" : ""} onClick={() => setHoleIdx(i)}>{g.hole.n}<small>{holes[i].score ?? ""}</small></button>
           ))}</div>
-          <button className="primary" onClick={() => { setHoles(emptyHoles()); roundId.current = Math.random().toString(36).slice(2); setHoleIdx(0); setBall(freshBall(holeCtx(0, teeIdx))); setSheet(null); }}>New round</button>
+          {event && <p className="small">Playing <b>{event.name}</b> (target {fmtToPar(event.target)}). <button className="linkish" onClick={quitEvent}>Quit event</button></p>}
+          <button className="primary" onClick={() => { if (event) endEvent(); setHoles(emptyHoles()); roundId.current = Math.random().toString(36).slice(2); setHoleIdx(0); setBall(freshBall(holeCtx(0, teeIdx))); setSheet(null); }}>New round</button>
           <div className="row">
             <button onClick={() => { setCMsg(""); setSheet("career"); }}>{login ? `Career · ${login.name}` : "Career (save profile)"}</button>
             <button onClick={() => { setDraft(prof.bag.length ? prof.bag : bagFromDriver(drv)); setSheet("bag"); }}>My Bag</button>
@@ -319,11 +351,11 @@ export default function App() {
           })()}
           <label className="small">Leaderboard name <input value={myName} maxLength={20} onChange={(e) => setMyName(e.target.value)} placeholder="Your name" /></label>
           <h3>Tees</h3>
-          <div className="seg">{TEES.map((t, i) => <button key={t} className={i === teeIdx ? "on" : ""} onClick={() => setTeeIdx(i)}>{t}</button>)}</div>
+          <div className="seg">{TEES.map((t, i) => <button key={t} className={i === teeIdx ? "on" : ""} disabled={!!event} onClick={() => setTeeIdx(i)}>{t}</button>)}</div>
           <h3>Swing</h3>
           <div className="seg">{(["Tap", "Meter"] as const).map((m) => <button key={m} className={m === swingMode ? "on" : ""} onClick={() => setSwingMode(m)}>{m === "Tap" ? "One tap" : "Swing meter"}</button>)}</div>
           <h3>Difficulty</h3>
-          <div className="seg">{DIFFS.map((d) => <button key={d} className={d === diff ? "on" : ""} onClick={() => setDiff(d)}>{d}</button>)}</div>
+          <div className="seg">{DIFFS.map((d) => <button key={d} className={d === diff ? "on" : ""} disabled={!!event} onClick={() => setDiff(d)}>{d}</button>)}</div>
           <p className="muted small">Putts drop inside 4 / 3 / 2 / 1.25 ft by difficulty.</p>
           <label className="toggle"><input type="checkbox" checked={gimme} onChange={(e) => setGimme(e.target.checked)} /> Gimmes inside 3 ft (not on Tour)</label>
           <h3>Backup</h3>
@@ -368,6 +400,18 @@ export default function App() {
                 <div><b>{fmt(c.putts)}</b><small>Putts / rd</small></div>
               </div>
             </div>
+            <h3>Season</h3>
+            <div className="season">{EVENTS.map((ev, i) => {
+              const open = unlocked(i, golfer.done); const won = golfer.done.indexOf(wonKey(ev)) >= 0;
+              const best = bestIn(ev, save.rounds, geos.map((g) => g.hole.par));
+              return (
+                <div key={ev.id} className={"ev" + (won ? " won" : "") + (open ? "" : " locked")}>
+                  <div className="ev-top"><b>{i + 1}. {ev.name}</b><span>{won ? "Won" : open ? `Target ${fmtToPar(ev.target)}` : "Locked"}</span></div>
+                  <small className="muted">{ev.blurb} {ev.holes} holes · {TEES[ev.tee]} tees · {ev.diff} · +{ev.xp} XP{best !== null ? ` · Best ${fmtToPar(best)}` : ""}</small>
+                  {open && <button onClick={() => startEvent(ev)} disabled={event?.id === ev.id}>{event?.id === ev.id ? "Playing now" : won ? "Play again" : "Play"}</button>}
+                </div>
+              );
+            })}</div>
             <h3>Ball</h3>
             <div className="balls">{BALLS.map((b) => {
               const ok = c.level >= b.level;

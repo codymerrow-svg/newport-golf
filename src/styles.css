@@ -130,3 +130,9 @@ textarea { width: 100%; margin-top: 8px; border-radius: 10px; border: 1px solid 
 .row .primary { background: var(--hit); color: #06210f; margin-top: 0; }
 .sheet label.small { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; font-size: 13px; }
 .sheet label.small input { font-size: 16px; padding: 10px; border-radius: 10px; border: 1px solid var(--line); background: rgba(0,0,0,.3); color: var(--text); min-height: 44px; box-sizing: border-box; }
+.season { display: flex; flex-direction: column; gap: 8px; }
+.ev { border: 1px solid var(--line); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 6px; background: rgba(255,255,255,.04); }
+.ev.won { border-color: #2fbf71; } .ev.locked { opacity: .55; }
+.ev-top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; } .ev-top span { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.ev.won .ev-top span { color: #7dff9a; }
+.ev button { min-height: 44px; border-radius: 10px; }
