@@ -3,10 +3,10 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import {
   Club, addXp, setCourseMode, NIGHT_ROUTE, dayGeos, Pt, HoleRec, Golfer, Advice, COURSE, TEES, SHAPES, getGeos, emptyHoles, playsLikeBreakdown, caddieAdvice,
-  dist, norm, fmtDist,
+  dist, norm, fmtDist, puttElevationInfo,
 } from "./engine/engine";
 import { SaveV1, loadSave, writeSave, profileByName, bagToClubs, exportSave, importSave, addRound } from "./engine/save";
-import MapCanvas, { Flight } from "./MapCanvas";
+import MapCanvas, { Flight, PuttReadMode } from "./MapCanvas";
 import SwingMeter from "./SwingMeter";
 import { meterOutcome } from "./engine/engine";
 import { fetchTop, postScore, Score } from "./leaderboard";
@@ -89,6 +89,7 @@ export default function App() {
   const pending = useRef<ReturnType<typeof takeShot> | null>(null);
   const [chip, setChip] = useState<{ text: string; key: number } | null>(null);
   const [sheet, setSheet] = useState<Sheet>(null);
+  const [puttReadMode, setPuttReadMode] = useState<PuttReadMode>("beads");
   const [hudOpen, setHudOpen] = useState(false);
   const [advice, setAdvice] = useState<{ key: string; a: Advice | null } | null>(null);
   const firing = useRef(false);
@@ -201,7 +202,11 @@ export default function App() {
 
   // ---- putting pace bar (option B): drag to set roll distance in feet; tick = cup distance ----
   const cupFt = Math.max(1, Math.round(toPin * 3));
-  const barMax = Math.max(20, Math.ceil((cupFt * 1.6) / 10) * 10);
+  const elevation = putt && onGreen && diff !== "Tour" && toPin < 45 && puttReadMode !== "off"
+    ? puttElevationInfo(h.g, ball.pos, h.cup) : null;
+  const slopeLabel = elevation && (elevation.inches ? `${Math.abs(elevation.inches)} in ${elevation.inches > 0 ? "uphill" : "downhill"}` : "Level");
+  const guideFt = elevation && (diff === "Beginner" || diff === "Amateur") ? Math.round(elevation.playsFt) : null;
+  const barMax = Math.min(120, Math.max(20, Math.ceil(Math.max(cupFt * 1.6, guideFt ?? 0) / 10) * 10));
   const paceFromY = (el: HTMLElement, y: number) => {
     const r = el.getBoundingClientRect(); const f = 1 - (y - r.top) / r.height;
     const ft = Math.max(1, Math.min(barMax, Math.round(f * barMax)));
@@ -257,16 +262,16 @@ export default function App() {
     if(autoIntro && !window.matchMedia('(prefers-reduced-motion: reduce)').matches)setIntro(true)
   },[holeIdx,setupOpen,autoIntro,flight,ball.strokes,night,home])
   return (
-    <div className="app">
+    <div className={home && !setupOpen ? "app is-home" : "app"}>
       {intro && !flight && !night && <Heritage hole={holeIdx} tee={teeIdx} cup={h.cup} onDone={()=>setIntro(false)}/>} 
       <MapCanvas h={h} ball={ball} clubs={clubs} s={s} wind={wind} diff={diff} shape={shape} boost={boost}
-        flight={flight} onFlightDone={onFlightDone} onAim={onAim} showRead={showRead} ballColor={ballColor} night={night} />
+        flight={flight} onFlightDone={onFlightDone} onAim={onAim} showRead={showRead} puttReadMode={puttReadMode} ballColor={ballColor} night={night} />
 
       {/* top bar */}
       <button className="hud" onClick={() => setHudOpen(!hudOpen)} aria-expanded={hudOpen}>
         <div className="hud-row">
           <span className="hud-hole"><b>{night ? `Night ${h.g.hole.n} · ${NIGHT_ROUTE[h.g.hole.n - 1]?.name ?? ""}` : `Hole ${h.g.hole.n}`}</b><small>Par {h.par} · {h.g.hole.yd[teeIdx]}y</small></span>
-          <span className="hud-dist"><b>{fmtDist(toPin, onGreen)}</b><small>{putt ? "to the cup" : `aim ${Math.round(pl.raw)} · plays ${Math.round(pl.pl)} (Est.)`}</small></span>
+          <span className={elevation ? "hud-dist has-putt-read" : "hud-dist"}><b>{fmtDist(toPin, onGreen)}</b><small>{putt ? (slopeLabel ? `${slopeLabel}${guideFt !== null ? ` · ~${guideFt} ft (est.)` : ""}` : "to the cup") : `aim ${Math.round(pl.raw)} · plays ${Math.round(pl.pl)} (Est.)`}</small></span>
           <span className="hud-right"><b className="hud-score">{fmtToPar(scoreTP)}</b>
             <small className="hud-wind"><i style={{ transform: `rotate(${windArrowDeg(wind, dirToPin)}deg)` }}>↑</i> {wind.mph} mph</small></span>
         </div>
@@ -294,12 +299,15 @@ export default function App() {
       {putt && !flight && !ball.holed && (
         <div className="pacebar" aria-label="Putt distance">
           <small>{barMax} ft</small>
-          <div className="pb-track" role="slider" tabIndex={0} aria-label="Putt distance in feet" aria-valuemin={1} aria-valuemax={barMax} aria-valuenow={s.puttFt}
-            onKeyDown={(e) => { if (e.key === "ArrowUp") nudge(1); if (e.key === "ArrowDown") nudge(-1); }}
+          <div className="pb-track" role="slider" tabIndex={0} aria-label="Putt distance in feet" aria-valuemin={1} aria-valuemax={barMax} aria-valuenow={Math.min(s.puttFt, barMax)}
+            onKeyDown={(e) => { const d = e.key === "ArrowUp" ? 1 : e.key === "ArrowDown" ? -1 : 0; if (d) { e.preventDefault(); setS((cur) => ({ ...cur, puttFt: Math.max(1, Math.min(barMax, Math.min(barMax, cur.puttFt) + d)) })); } }}
             onPointerDown={barDown} onPointerMove={barMove}>
             <div className="pb-fill" style={{ height: `${Math.min(100, (s.puttFt / barMax) * 100)}%` }} />
             <div className="pb-tick" style={{ bottom: `${Math.min(100, (cupFt / barMax) * 100)}%` }} />
-            <div className="pb-knob" style={{ bottom: `calc(${Math.min(100, (s.puttFt / barMax) * 100)}% - 14px)` }}><b>{s.puttFt}</b></div>
+            {guideFt !== null && guideFt >= 1 && guideFt <= barMax && Math.abs(guideFt - cupFt) >= 2 && (
+            <div className="pb-tick-plays" title="Estimated flat-green pace" style={{ bottom: `${Math.min(100, (guideFt / barMax) * 100)}%` }} />
+          )}
+          <div className="pb-knob" style={{ bottom: `calc(${Math.min(100, (s.puttFt / barMax) * 100)}% - 14px)` }}><b>{s.puttFt}</b></div>
           </div>
           <small>0</small>
         </div>
@@ -317,8 +325,11 @@ export default function App() {
           </button>
           <button className="nudge" onClick={() => nudge(1)} aria-label={putt ? "Longer putt" : "More power"}>+</button>
         </div>
-        <button className="dock-side" onClick={() => setSheet(sheet === "shot" ? null : "shot")} disabled={putt}>
-          <b>{putt ? "Read" : shape}</b><small>{boost ? "boost on" : "shot"}</small>
+        <button className="dock-side" onClick={() => putt
+          ? setPuttReadMode((mode) => mode === "beads" ? "contours" : mode === "contours" ? "off" : "beads")
+          : setSheet(sheet === "shot" ? null : "shot")} disabled={putt && diff === "Tour"}
+          aria-label={putt ? `Green read: ${diff === "Tour" ? "unavailable on Tour" : puttReadMode}` : undefined}>
+          <b>{putt ? "Read" : shape}</b><small>{putt ? (diff === "Tour" ? "Tour off" : puttReadMode) : boost ? "boost on" : "shot"}</small>
         </button>
       </div>
 

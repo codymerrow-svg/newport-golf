@@ -10,6 +10,7 @@ export function openTour(host,geos,index=0,tee=1,onDone=null,cup=null){
  main{position:fixed;inset:0;z-index:2147483600;background:radial-gradient(ellipse at 50% 40%,#28564a,#092d28 53%,#061c1b);color:#fff6dd;font:14px system-ui;overflow:auto}
  article{height:100%;min-height:485px;max-width:600px;margin:auto;padding:calc(10px + env(safe-area-inset-top)) 16px calc(7px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px;text-align:center}
  header,nav,.row{display:flex;align-items:center;justify-content:space-between;gap:6px}
+ #skip{min-width:44px;min-height:44px}
  header{text-align:left}strong{font:18px Georgia;letter-spacing:1px}small{display:block;font-size:10px;letter-spacing:2px;color:#e9c182;font-weight:600}h1{margin:4px 0;font:clamp(25px,7vw,37px)/1.08 Georgia}
  section{flex:1;position:relative;min-height:130px}canvas{position:absolute;inset:0;width:100%;height:100%}
  .coin{position:absolute;bottom:0;left:0;filter:drop-shadow(0 5px 5px #001b17ab);width:clamp(62px,20vw,100px);padding:0;border:0;transition:transform .65s,opacity .4s;z-index:2}

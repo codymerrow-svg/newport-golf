@@ -1,5 +1,5 @@
 // Rules smoke test on a synthetic course: npm test (after python test/fake_course.py)
-import { initEngine, mulberry, setRng, CourseRaw, DEFAULT_CLUBS, GOLFER0, Golfer, dist, PUTT_CAP } from "../src/engine/engine";
+import { initEngine, mulberry, setRng, CourseRaw, DEFAULT_CLUBS, GOLFER0, Golfer, dist, PUTT_CAP, puttElevationInfo } from "../src/engine/engine";
 import { holeCtx, freshBall, autoSetup, takeShot, reAim, Diff } from "../src/game";
 declare const require: (m: string) => { readFileSync: (p: string, e: string) => string };
 declare const console: { log: (s: string) => void };
@@ -21,6 +21,15 @@ function playHole(seed: number, diff: Diff, gimme: boolean) {
   return { out: null, shots, log };
 }
 
+const baseGeo = holeCtx(0, 1, 0).g;
+const flat = { ...baseGeo, hole: { ...baseGeo.hole, gc: [0, 0] as [number, number], gk: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] } };
+const slope = { ...flat, hole: { ...flat.hole, gk: [0, 1.25, 0, 0, 0, 0, 0, 0, 0, 0] } };
+const uphill = puttElevationInfo(slope, [0, 0], [5, 0]);
+const downhill = puttElevationInfo(slope, [5, 0], [0, 0]);
+const level = puttElevationInfo(flat, [0, 0], [5, 0]);
+ok(uphill.inches === 5 && uphill.playsFt > 15, "uphill elevation and estimated pace");
+ok(downhill.inches === -5 && downhill.playsFt < 15, "downhill elevation and estimated pace");
+ok(level.inches === 0 && level.playsFt === 15, "flat green pace matches cup distance");
 const scores: number[] = [];
 for (let sd = 1; sd <= 40; sd++) { const r = playHole(sd, "Amateur", true); if (r.out?.holeRec?.score) scores.push(r.out.holeRec.score); }
 ok(scores.length === 40, `40/40 holes finished on Amateur (${scores.length})`);

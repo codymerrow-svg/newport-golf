@@ -205,6 +205,11 @@ export function cupCheck(from: Pt, stop: Pt, cup: Pt, tol: number, maxOver: numb
 // ---------- putting physics on the sloped green ----------
 export const FRICTION = 0.6; // yd/s^2, about stimp 10
 export const GRAV = 10.73;   // yd/s^2 per unit grade
+// Straight-line energy estimate, not a prediction of break or capture.
+export function puttElevationInfo(g: Geo, from: Pt, cup: Pt): { inches: number; playsFt: number } {
+  const riseFt = greenZ(g, cup) - greenZ(g, from);
+  return { inches: Math.round(riseFt * 12), playsFt: Math.max(0, dist(from, cup) * 3 + (GRAV / FRICTION) * riseFt) };
+}
 export function rollPutt(g: Geo, from: Pt, aim: Pt, cup: Pt, vMul: number, angErr: number, cap?: [number, number]): { path: Pt[]; end: Pt; holed: boolean } {
   const capR = cap ? cap[0] : 1; const capV = cap ? cap[1] : 5.5;
   const D = Math.max(0.05, dist(from, aim)); const u0 = norm(from, aim);

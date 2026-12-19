@@ -136,9 +136,10 @@ textarea { width: 100%; margin-top: 8px; border-radius: 10px; border: 1px solid 
 .ev-top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; } .ev-top span { font-size: 12px; color: var(--muted); white-space: nowrap; }
 .ev.won .ev-top span { color: #7dff9a; }
 .ev button { min-height: 44px; border-radius: 10px; }
-.nightbtn { width: 100%; margin-top: 6px; background: #121a3a !important; color: #e8f0ff; border-color: #3a4a8a !important; }
+.nightbtn { width: 100%; min-height: 44px; margin: 8px 0; background: #121a3a !important; color: #e8f0ff; border-color: #3a4a8a !important; }
 
 /* ---- main menu (title screen) ---- */
+.is-home > :is(.hud, .chip, .side, .meter, .pacebar, .dock) { display: none; }
 .home { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; padding: calc(var(--safe-t, 0px) + 28px) 20px calc(var(--safe-b, 0px) + 18px);
   background: linear-gradient(180deg, rgba(6,18,12,.97) 0%, rgba(6,18,12,0) 30%), linear-gradient(0deg, rgba(6,18,12,.9) 0%, rgba(6,18,12,0) 25%), linear-gradient(105deg, rgba(6,18,12,.94) 0%, rgba(6,18,12,.82) 48%, rgba(6,18,12,.35) 100%), radial-gradient(ellipse at 80% 20%, rgba(47,191,113,.18), transparent 60%);
   color: #fff; overflow-y: auto; }
@@ -157,3 +158,7 @@ textarea { width: 100%; margin-top: 8px; border-radius: 10px; border: 1px solid 
 .home-card div { display: flex; flex-direction: column; } .home-card small { font-size: 10.5px; color: #a9c9b4; letter-spacing: .06em; text-transform: uppercase; } .home-card b { font-size: 16px; }
 @media (prefers-reduced-motion: reduce) { .home-btn { transition: none; } }
 .menu-top { margin-bottom: 4px; } .menu-top button:first-child { background: linear-gradient(90deg, #2fbf71, rgba(47,191,113,.45)) !important; color: #06210f; font-weight: 800; border-color: #7dffb0 !important; }
+
+/* Short gold tick marks modeled pace, distinct from the white cup tick. */
+.pb-tick-plays { position: absolute; left: -6px; right: -6px; height: 2px; background: #ffd666; pointer-events: none; }
+.hud-dist.has-putt-read small { max-width: 13em; overflow-wrap: break-word; }
