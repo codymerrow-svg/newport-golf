@@ -17,9 +17,12 @@ export function getGeos(): Geo[] { return GEOS; }
 let DAY_GEOS: Geo[] = []; let NIGHT_GEOS: Geo[] = [];
 export function dayGeos(): Geo[] { return DAY_GEOS; }
 /** Night Nine swaps the active hole list; everything that reads getGeos() follows. */
+export function nightGeos(): Geo[] {
+  if (!NIGHT_GEOS.length && DAY_GEOS.length >= 18) NIGHT_GEOS = buildNight();
+  return NIGHT_GEOS;
+}
 export function setCourseMode(night: boolean): void {
-  if (night && !NIGHT_GEOS.length) NIGHT_GEOS = buildNight();
-  GEOS = night ? NIGHT_GEOS : DAY_GEOS;
+  GEOS = night ? nightGeos() : DAY_GEOS;
 }
 export const isNight = (): boolean => GEOS === NIGHT_GEOS && GEOS.length > 0;
 // world <-> hole frame

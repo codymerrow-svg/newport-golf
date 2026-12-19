@@ -149,9 +149,6 @@ textarea { width: 100%; margin-top: 8px; border-radius: 10px; border: 1px solid 
 .balls i { width: 22px; height: 22px; border-radius: 50%; border: 1px solid rgba(0,0,0,.5); display: block; }
 .balls button:disabled { opacity: .45; }
 .hist > button { width: 100%; min-height: 44px; padding: 10px 12px; text-align: left; margin: 3px 0; }
-.scard { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 3px; margin: 4px 0 8px; }
-.scard span { display: flex; flex-direction: column; align-items: center; font-weight: 700; font-size: 14px; background: rgba(255,255,255,.06); border-radius: 6px; padding: 2px 0; }
-.scard span small { font-size: 9px; font-weight: 400; color: var(--muted); } .scard .u { color: #7dff9a; } .scard .o { color: #ffb36b; }
 .linkish { background: none; border: 0; color: #a8ffc9; text-decoration: underline; padding: 0; min-height: 0; font: inherit; }
 .row .primary { background: var(--hit); color: #06210f; margin-top: 0; }
 .sheet label.small { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; font-size: 13px; }
@@ -204,3 +201,36 @@ textarea { width: 100%; margin-top: 8px; border-radius: 10px; border: 1px solid 
 }
 
 .feedback-setting button { min-height: 44px; }
+
+/* Scorecard: two compact tables, no horizontal scrolling on phones. */
+.hud-scorecard { align-self: flex-end; pointer-events: auto; min-height: 44px; padding: 0 13px;
+  background: #22382b; border: 1px solid var(--line); border-radius: 12px; font-size: 13px; }
+.leaderboard-heading { scroll-margin-top: 56px; }
+.round-scorecard { min-width: 0; margin: 6px 0 12px; }
+.round-scorecard-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.round-scorecard-top > div { display: grid; gap: 3px; }
+.round-scorecard-top small { color: var(--muted); font-size: 11px; }
+.round-total { text-align: right; white-space: nowrap; }
+.round-total b { font-size: 18px; }
+.round-grid { table-layout: fixed; border-collapse: collapse; width: 100%; text-align: center; margin: 0 0 7px;
+  font-size: clamp(11px, 3.3vw, 14px); font-variant-numeric: tabular-nums; }
+.round-grid th, .round-grid td { border-bottom: 1px solid var(--line); padding: 5px 0; }
+.round-grid th:first-child { width: 43px; padding-left: 4px; text-align: left; }
+.round-grid thead th:last-child { width: 33px; }
+.round-grid thead th { color: var(--muted); font-weight: 600; }
+.round-grid tr td:last-child { font-weight: 800; }
+.round-grid td span { display: inline-grid; place-content: center; width: 1.55em; height: 1.55em; border: 1px solid transparent; }
+.round-grid .score-under { color: #a7f2ad; border-color: currentColor; border-radius: 50%; }
+.round-grid .score-over { color: #ffc28a; border-color: currentColor; border-radius: 2px; }
+.round-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; margin: 8px 0; }
+.round-metrics > div, .sg-pill { display: grid; gap: 3px; min-width: 0; text-align: center; padding: 6px 2px;
+  border-radius: 8px; background: rgba(255,255,255,.05); }
+.round-metrics dt, .sg-pill small { font-size: 10px; color: var(--muted); }
+.round-metrics dd { margin: 0; font-weight: 700; }
+.sg-readout { margin: 7px 0; }
+.sg-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.sg-pill b { font-variant-numeric: tabular-nums; }
+.scorecard-copy { border: 1px solid var(--line); border-radius: 12px; padding: 0 12px;
+  background: rgba(255,255,255,.07); min-height: 44px; margin-top: 5px; }
+.scorecard-submit { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 9px; }
+.round-scorecard textarea { box-sizing: border-box; }

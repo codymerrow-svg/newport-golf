@@ -1,8 +1,11 @@
 // Career profiles in the cloud, by name + PIN (no accounts). Firestore project "newport-golf".
 // The profile's document id is a slow hash (PBKDF2) of name + PIN, so only someone with both can find it;
 // names are reserved once in /names so two players can't share one. Rules forbid listing either collection.
-import type { RoundRec } from "./engine/engine";
-import { levelOf, XP_PER_LEVEL, dayGeos } from "./engine/engine";
+import type { RoundRec, SGTotals } from "./engine/engine";
+import { levelOf, XP_PER_LEVEL, dayGeos, nightGeos } from "./engine/engine";
+
+import { EVENTS, dailyLoop, roundPrefix } from "./season";
+import { emptySG, scorecard, sgKeys, validScore, type ScorecardModel } from "./scorecard";
 
 const BASE = "https://firestore.googleapis.com/v1/projects/newport-golf/databases/(default)/documents";
 const ROOT = "projects/newport-golf/databases/(default)/documents";
@@ -56,21 +59,59 @@ export async function pushCareer(login: CareerLogin, saveJson: string): Promise<
 export interface Card { level: number; xpInto: number; xpNeed: number; rounds: number; best: number | null; avgToPar: number | null; handicap: number | null; fir: number | null; gir: number | null; putts: number | null; }
 export function fullRounds(rounds: RoundRec[]): { r: RoundRec; toPar: number; total: number }[] {
   const geos = dayGeos();
-  return rounds.filter((r) => !r.id.startsWith("night-") && r.holes.length === geos.length && r.holes.every((h) => h.score !== null))
+  return rounds.filter((r) => !r.id.startsWith("night-") && !r.id.startsWith("daily-") && geos.length === 18 && r.holes.length === 18 && r.holes.every(h => validScore(h?.score)))
     .map((r) => ({ r, total: r.holes.reduce((t, h) => t + (h.score as number), 0), toPar: r.holes.reduce((t, h, i) => t + (h.score as number) - geos[i].hole.par, 0) }));
+}
+export interface CompletedRound { r: RoundRec; model: ScorecardModel; toPar: number; total: number; label: string }
+export function completedRounds(rounds: readonly RoundRec[]): CompletedRound[] {
+  const day = dayGeos().map(g => g.hole);
+  const result: CompletedRound[] = [];
+  for (const r of rounds) {
+    if (!r || typeof r.id !== "string" || !Array.isArray(r.holes) || !r.holes.every(h => validScore(h?.score))) continue;
+    let layout = day, label = "Day 18", length = 18;
+    if (r.id.startsWith("night-")) {
+      layout = nightGeos().map(g => g.hole); label = "Night 9"; length = 9;
+    } else if (r.id.startsWith("daily-")) {
+      const key = r.id.slice(6, 16);
+      if (r.id !== "daily-" + key) continue;
+      try { const d = dailyLoop(key); layout = day.slice(d.startIdx, d.startIdx + 3); } catch { continue; }
+      label = "Daily 3"; length = 3;
+    } else {
+      const ev = EVENTS.find(e => r.id.startsWith(roundPrefix(e)));
+      if (ev) { length = ev.holes; layout = day.slice(0, length); label = length === 9 ? "Twilight 9" : ev.name; }
+    }
+    if (r.holes.length !== length || layout.length !== length) continue;
+    const model = scorecard(r.holes, layout, label);
+    if (model.complete) result.push({ r, model, toPar: model.toPar, total: model.total, label });
+  }
+  return result;
+}
+/** Like-for-like per-round average. Do not mix 9/3-hole or incomplete SG totals. */
+export function careerStrokesGained(rounds: RoundRec[]): { avg: SGTotals; rounds: number } | null {
+  const layout = dayGeos().map(g => g.hole), avg = emptySG();
+  let count = 0;
+  for (const { r } of fullRounds(rounds)) {
+    const sg = scorecard(r.holes, layout).sg;
+    if (!sg) continue;
+    count++;
+    for (const key of sgKeys) avg[key] += sg[key];
+  }
+  if (!count) return null;
+  for (const key of sgKeys) avg[key] /= count;
+  return { avg, rounds: count };
 }
 export function playerCard(xp: number, rounds: RoundRec[]): Card {
   const lv = levelOf(xp); const full = fullRounds(rounds);
   const recent = full.slice(-20).map((x) => x.toPar).sort((a, b) => a - b);
   const take = recent.length >= 20 ? 8 : Math.max(1, Math.floor(recent.length / 2));
   const handicap = recent.length >= 3 ? Math.round((recent.slice(0, take).reduce((t, v) => t + v, 0) / take) * 0.96 * 10) / 10 : null;
-  let firN = 0, firY = 0, girY = 0, holes = 0, putts = 0, puttHoles = 0;
-  for (const x of full) for (const h of x.r.holes) { holes++; if (h.fir !== null) { firN++; if (h.fir) firY++; } if (h.gir) girY++; if (h.putts !== null) { putts += h.putts; puttHoles++; } }
+  let firN = 0, firY = 0, girY = 0, girN = 0, putts = 0, puttHoles = 0;
+  for (const x of full) for (const h of x.r.holes) { if (typeof h.fir === "boolean") { firN++; if (h.fir) firY++; } if (typeof h.gir === "boolean") { girN++; if (h.gir) girY++; } if (typeof h.putts === "number" && Number.isFinite(h.putts)) { putts += h.putts; puttHoles++; } }
   return {
     level: lv, xpInto: xp - (lv - 1) * XP_PER_LEVEL, xpNeed: XP_PER_LEVEL, rounds: full.length,
     best: full.length ? Math.min(...full.map((x) => x.toPar)) : null,
     avgToPar: full.length ? Math.round((full.reduce((t, x) => t + x.toPar, 0) / full.length) * 10) / 10 : null,
-    handicap, fir: firN ? Math.round((firY / firN) * 100) : null, gir: holes ? Math.round((girY / holes) * 18 * 10) / 10 : null,
+    handicap, fir: firN ? Math.round((firY / firN) * 100) : null, gir: girN ? Math.round((girY / girN) * 18 * 10) / 10 : null,
     putts: puttHoles ? Math.round((putts / puttHoles) * 18 * 10) / 10 : null,
   };
 }

@@ -3,6 +3,9 @@ import { initEngine, addXp, COURSE, mulberry, setRng, CourseRaw, DEFAULT_CLUBS, 
 import { holeCtx, freshBall, autoSetup, takeShot, reAim, Diff } from "../src/game";
 import { conditionsFor } from "../src/weather";
 import { dailyAward, dailyKey, dailyLoop, dailyResult, dailyResultText, dailyRoundId, dailyStreak, localDateKey, pinFor } from "../src/season";
+import { scorecard, shareScorecard } from "../src/scorecard";
+import { careerStrokesGained, completedRounds, fullRounds } from "../src/career";
+import { getGeos, nightGeos, dayGeos, type RoundRec as SavedRound } from "../src/engine/engine";
 declare const require: (m: string) => { readFileSync: (p: string, e: string) => string };
 declare const console: { log: (s: string) => void };
 
@@ -94,5 +97,35 @@ ok(conditionsFor(baseGeo, dailyEvent.seed, dailyEvent.startIdx).mph === 99 &&
   JSON.stringify(conditionsFor(baseGeo, dailyEvent.seed, dailyEvent.startIdx, true)) === JSON.stringify(fixedBefore),
   "Daily conditions stay fixed even while a saved live-hour forecast applies");
 COURSE.FC = forecast;
+
+const fakeDay = JSON.parse(require("fs").readFileSync("test/fake_course.json", "utf8")) as CourseRaw;
+fakeDay.H = Array.from({ length: 18 }, (_, i) => ({ ...fakeDay.H[0], n: i + 1, par: i % 2 ? 3 : 4 }));
+initEngine(fakeDay);
+const layout = dayGeos().map(g => g.hole);
+const cardRecord = (par: number) => ({ score: par, fir: true, gir: true, putts: 2,
+  sg: { ott: 0.1, app: -0.2, arg: 0.3, putt: 0, total: 0.2 } });
+const modelShots = layout.map(h => cardRecord(h.par));
+modelShots[9].score--;
+const finishedCard = scorecard(modelShots, layout);
+ok(finishedCard.complete && finishedCard.out.played === 9 && finishedCard.in?.played === 9 &&
+  finishedCard.toPar === -1 && finishedCard.highlight?.includes("10") === true && finishedCard.fir.known === 9,
+  "scorecard summarizes OUT/IN with actual pars and excludes par-3 FIR");
+ok(shareScorecard(finishedCard, 0).includes("Blue") && shareScorecard(finishedCard, 0).includes("🟢"),
+  "scorecard share includes tee and birdie mark");
+const partial = scorecard([{ score: 4, fir: null, gir: null, putts: null }, { score: NaN, fir: false, gir: false, putts: 0 }], layout);
+ok(partial.played === 1 && !partial.complete && partial.putts === null && partial.sg === null && partial.gir.known === 0,
+  "legacy missing stats and malformed scores are never zero-filled");
+const rr = (id: string, holes: SavedRound["holes"]): SavedRound => ({ id, date: "2026-03-08", player: "Player", tee: 1, holes });
+const nlayout = nightGeos().map(g => g.hole);
+const history = [rr("day-a", modelShots), rr("ev-twilight-a", modelShots.slice(0, 9)),
+  rr("night-a", nlayout.map(h => cardRecord(h.par))), rr("daily-2026-03-08", modelShots.slice(0, 3)),
+  rr("bad", modelShots.slice(0, 9)), rr("day-b", modelShots.map(h => ({ ...h, sg: undefined })))];
+const complete = completedRounds(history);
+ok(complete.length === 5 && complete[2]?.model.toPar === 0 && complete[2]?.label === "Night 9" && getGeos() === dayGeos() &&
+  complete[3]?.model.holes[0]?.n === dailyLoop("2026-03-08").startIdx + 1,
+  "completed history includes Twilight, actual Night pars without switching the active course, and Daily offsets");
+const sgCareer = careerStrokesGained(history);
+ok(fullRounds(history).length === 2 && sgCareer?.rounds === 1 && Math.abs(sgCareer.avg.total - 3.6) < 1e-9,
+  "handicap remains day 18H; career SG averages only complete comparable totals");
 
 console.log(fails ? fails + " FAILED" : "ALL PASSED"); if (fails) throw new Error("game tests failed");
