@@ -28,7 +28,7 @@ export function openTour(host,geos,index=0,tee=1,onDone=null,cup=null){
  <header><div><strong>Newport Golf Club</strong><small>HERITAGE · <span id="kind">MOTION</span></small></div><button id="skip">Skip ›</button></header>
  <div><h1></h1><small id="info"></small></div>
  <section><canvas></canvas><span class="coin" aria-hidden="true"></span><span class="badge"></span></section>
- <div class="bar"><div></div></div><p></p>
+ <div class="bar"><div></div></div><p style="padding-left:92px;text-align:left"></p><p id="mini" style="margin:0;font:italic 13px/1.35 Georgia,serif;color:#e9c182;opacity:.95"></p>
  <nav><button id="play" style="flex:1">↻ Replay flyover</button></nav>
  <div class="row">${onDone?'<button class="primary" style="width:100%" id="exit">Back to play</button>':'<button id="prev" aria-label="Previous hole">‹</button><select id="hole" aria-label="Choose hole"></select><select id="tee" aria-label="Choose tee"><option>Blue</option><option>White</option><option>Gold</option></select><button id="next" aria-label="Next hole">›</button>'}</div>
  <footer>Map © OpenStreetMap contributors · USGS 3DEP · Illustrated terrain</footer>
@@ -75,6 +75,7 @@ export function openTour(host,geos,index=0,tee=1,onDone=null,cup=null){
  $('h1').textContent=h.name
  $('#info').textContent='HOLE '+String(index+1).padStart(2,'0')+'  ·  PAR '+g.hole.par+'  ·  '+g.hole.yd[tee]+' YD  ·  '+['BLUE','WHITE','GOLD'][tee]
  $('.badge').textContent=(m.delta>0?'+':'')+m.delta+' FT  ·  EST.'
+ $('#mini').textContent=h.story
  $('p').textContent=mode==='story'?h.story:flat&&index===7?'White follows the fairway. Gold shows the direct carry.':h.read
  for(const id of ['play'])$('#'+id).setAttribute('aria-pressed',String(id===(mode==='tour'?'play':mode)))
  t=animate&&!reduce.matches?0:1
