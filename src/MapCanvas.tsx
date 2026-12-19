@@ -11,7 +11,7 @@ import { HoleCtx, Setup, lieForShot, puttTarget, Diff } from "./game";
 export interface Flight { r: ShotResult; t0: number; d1: number; d2: number; }
 interface Props {
   h: HoleCtx; ball: BallState; clubs: Club[]; s: Setup; wind: Wind; diff: Diff; shape: string; boost: boolean;
-  flight: Flight | null; onFlightDone: () => void; onAim: (p: Pt) => void; showRead: boolean;
+  flight: Flight | null; onFlightDone: () => void; onAim: (p: Pt) => void; showRead: boolean; ballColor?: string;
 }
 const THUMB_OFFSET = 64; // px the aim sits above the finger while dragging, so the thumb doesn't hide it
 
@@ -175,7 +175,7 @@ export default function MapCanvas(p: Props) {
     }
     if (!ball.holed || F) {
       if (lift > 0) { ctx.fillStyle = "rgba(0,0,0,0.3)"; ctx.beginPath(); ctx.arc(X(bp), Y(bp), 3.5, 0, Math.PI * 2); ctx.fill(); }
-      ctx.fillStyle = "#fff"; ctx.strokeStyle = "rgba(0,0,0,0.6)"; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(X(bp), Y(bp) - lift, F && !F.r.putt ? 6.5 : 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = P.ballColor || "#fff"; ctx.strokeStyle = "rgba(0,0,0,0.6)"; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(X(bp), Y(bp) - lift, F && !F.r.putt ? 6.5 : 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     }
     if (animating) request();
     else if (beadsLive) { if (!beadTimer.current) beadTimer.current = window.setTimeout(() => { beadTimer.current = 0; request(); }, 33); } // ~30 fps, only while putting

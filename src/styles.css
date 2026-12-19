@@ -111,3 +111,19 @@ textarea { width: 100%; margin-top: 8px; border-radius: 10px; border: 1px solid 
 .pb-fill { position: absolute; left: 0; right: 0; bottom: 0; border-radius: 8px; background: #2fbf71; pointer-events: none; }
 .pb-tick { position: absolute; left: -10px; right: -10px; height: 3px; background: #fff; pointer-events: none; }
 .pb-knob { position: absolute; left: -14px; width: 44px; height: 28px; border-radius: 14px; background: #fff; color: #16231a; display: flex; align-items: center; justify-content: center; font-size: 12px; box-shadow: 0 2px 6px rgba(0,0,0,.4); pointer-events: none; }
+
+/* ---- career ---- */
+.card { background: rgba(255,255,255,.06); border: 1px solid var(--line); border-radius: 14px; padding: 12px; margin: 8px 0; display: flex; flex-direction: column; gap: 6px; }
+.card-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; } .card-top span { font-size: 13px; color: var(--muted); }
+.xpbar { height: 8px; border-radius: 4px; background: rgba(255,255,255,.12); overflow: hidden; } .xpbar i { display: block; height: 100%; background: #2fbf71; }
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 4px; }
+.stats div { display: flex; flex-direction: column; align-items: center; text-align: center; } .stats b { font-size: 17px; } .stats small { font-size: 10.5px; color: var(--muted); }
+.balls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.balls button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; min-height: 64px; }
+.balls i { width: 22px; height: 22px; border-radius: 50%; border: 1px solid rgba(0,0,0,.5); display: block; }
+.balls button:disabled { opacity: .45; }
+.hist > button { width: 100%; text-align: left; margin: 3px 0; }
+.scard { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 3px; margin: 4px 0 8px; }
+.scard span { display: flex; flex-direction: column; align-items: center; font-weight: 700; font-size: 14px; background: rgba(255,255,255,.06); border-radius: 6px; padding: 2px 0; }
+.scard span small { font-size: 9px; font-weight: 400; color: var(--muted); } .scard .u { color: #7dff9a; } .scard .o { color: #ffb36b; }
+.linkish { background: none; border: 0; color: #a8ffc9; text-decoration: underline; padding: 0; min-height: 0; font: inherit; }

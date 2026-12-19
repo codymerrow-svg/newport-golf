@@ -7,6 +7,9 @@ import {
   holeXp, addXp, msXp, dailyPin, LIE_LABEL,
 } from "./engine/engine";
 
+// XP is cosmetic only: every golfer plays with neutral skills, so the shared leaderboard stays fair.
+const NEUTRAL_ATTRS = { pow: 70, acc: 70, sg: 70, putt: 70 };
+
 export type Diff = "Beginner" | "Amateur" | "Pro" | "Tour";
 export const DIFFS: Diff[] = ["Beginner", "Amateur", "Pro", "Tour"];
 
@@ -47,7 +50,7 @@ export interface ShotOutcome { r: ShotResult; ball: BallState; holed: boolean; g
 export function takeShot(x: ShotInput): ShotOutcome {
   const { h, ball: b, clubs, s, wind, diff } = x;
   const club = clubs[s.clubIdx]; const putt = club.id === "P"; const lie = lieForShot(b);
-  const am = attrMods(x.golfer.a, club, dist(b.pos, s.aim), lie);
+  const am = attrMods(NEUTRAL_ATTRS, club, dist(b.pos, s.aim), lie);
   const boostOn = x.boost && !putt;
   const mods: SwingMods = {
     pm: am.pm * (boostOn ? 1.1 : 1), ang: 0,

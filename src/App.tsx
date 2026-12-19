@@ -9,6 +9,8 @@ import MapCanvas, { Flight } from "./MapCanvas";
 import SwingMeter from "./SwingMeter";
 import { meterOutcome } from "./engine/engine";
 import { fetchTop, postScore, Score } from "./leaderboard";
+import { CareerLogin, CAREER_KEY, createCareer, loadCareer, pushCareer, playerCard, fullRounds, BALLS, titleFor, validName, validPin } from "./career";
+import { emptySave, storage } from "./engine/save";
 import { bagFromDriver, tidyBag, DRIVER_MIN, DRIVER_MAX } from "./bag";
 import { BagEntry } from "./engine/save";
 import { conditionsFor, windArrowDeg } from "./weather";
@@ -18,7 +20,7 @@ import {
 
 const PLAYER = "Player 1";
 const CREDITS = "Map data © OpenStreetMap contributors (ODbL) · Elevation: USGS 3DEP lidar · Weather: National Weather Service";
-type Sheet = null | "club" | "shot" | "menu" | "caddie" | "bag";
+type Sheet = null | "club" | "shot" | "menu" | "caddie" | "bag" | "career";
 
 export default function App() {
   const save0 = useRef<SaveV1>(loadSave()).current;
@@ -31,6 +33,35 @@ export default function App() {
   const [diff, setDiff] = useState<Diff>((DIFFS as string[]).includes(save.prefs.diff || "") ? (save.prefs.diff as Diff) : "Amateur");
   const [swingMode, setSwingMode] = useState<"Tap" | "Meter">(save.prefs.swingMode === "Meter" ? "Meter" : "Tap");
   const [taps, setTaps] = useState(0);
+  // ---- career (cloud profile by name + PIN) ----
+  const [login, setLogin] = useState<CareerLogin | null>(() => { try { const x = JSON.parse(storage().getItem(CAREER_KEY) || "null"); return x && typeof x.id === "string" && x.id.length === 64 ? x : null; } catch { return null; } });
+  const pushT = useRef(0);
+  const persist = (sv: SaveV1) => {
+    writeSave(sv);
+    if (!login) return;
+    window.clearTimeout(pushT.current);
+    pushT.current = window.setTimeout(() => { pushCareer(login, exportSave(sv)).catch(() => {}); }, 1500);
+  };
+  const [cName, setCName] = useState(""); const [cPin, setCPin] = useState(""); const [cMsg, setCMsg] = useState(""); const [cBusy, setCBusy] = useState(false);
+  const [openRound, setOpenRound] = useState<string | null>(null);
+  const [ballColor, setBallColor] = useState<string>(save.prefs.ball ?? "#ffffff");
+  const doCareer = async (mode: "create" | "signin") => {
+    const e = validName(cName) || validPin(cPin); if (e) { setCMsg(e); return; }
+    setCBusy(true); setCMsg(mode === "create" ? "Creating…" : "Signing in…");
+    try {
+      if (mode === "create") {
+        const lg = await createCareer(cName, cPin, exportSave(save));
+        storage().setItem(CAREER_KEY, JSON.stringify(lg)); setLogin(lg); setMyName(lg.name); setCMsg("Career created. Your progress now saves to the cloud.");
+      } else {
+        const r = await loadCareer(cName, cPin);
+        const merged = importSave(emptySave(), r.save, PLAYER).save; merged.prefs = { ...merged.prefs, name: r.login.name };
+        writeSave(merged); storage().setItem(CAREER_KEY, JSON.stringify(r.login));
+        window.location.reload(); return;
+      }
+    } catch (err) { setCMsg(err instanceof Error ? err.message : "Couldn't reach the server."); }
+    setCBusy(false); setCPin("");
+  };
+  const signOut = () => { storage().removeItem(CAREER_KEY); setLogin(null); setCMsg("Signed out. Progress on this phone stays here."); };
   const [myName, setMyName] = useState<string>(save.prefs.name ?? "");
   const [board, setBoard] = useState<Score[] | null | "err">(null);
   const loadBoard = () => { setBoard(null); fetchTop(3).then(setBoard).catch(() => setBoard("err")); };
@@ -61,7 +92,7 @@ export default function App() {
     setFlight(null); pending.current = null; setAdvice(null); setSheet(null);
   }, [h]);
   // keep prefs saved
-  useEffect(() => { const n = { ...save, prefs: { ...save.prefs, teeIdx, diff, gimme, swingMode, name: myName.trim() || undefined } }; setSave(n); writeSave(n); }, [teeIdx, diff, gimme, swingMode, myName]);
+  useEffect(() => { const n = { ...save, prefs: { ...save.prefs, teeIdx, diff, gimme, swingMode, name: myName.trim() || undefined, ball: ballColor } }; setSave(n); persist(n); }, [teeIdx, diff, gimme, swingMode, myName, ballColor]);
   // chip fades on its own; it never blocks play
   useEffect(() => { if (!chip) return; const t = setTimeout(() => setChip(null), 4500); return () => clearTimeout(t); }, [chip]);
 
@@ -112,7 +143,7 @@ export default function App() {
     } else {
       setS(autoSetup(h, out.ball, clubs, wind, diff));
     }
-    writeSave(save);
+    persist(save);
   };
 
   const nudge = (d: number) => setS((cur) => putt ? { ...cur, puttFt: Math.max(1, Math.min(120, cur.puttFt + d)) } : { ...cur, power: Math.max(20, Math.min(110, cur.power + d * 5)) });
@@ -150,7 +181,7 @@ export default function App() {
   const saveBag = (bag: BagEntry[]) => {
     const clean = tidyBag(bag);
     const p = profileByName(save, PLAYER); p.bag = clean;
-    const n = { ...save }; setSave(n); writeSave(n);
+    const n = { ...save }; setSave(n); persist(n);
     setS(autoSetup(h, ball, bagToClubs(clean), wind, diff));
     setDraft(clean); setSetupOpen(false); setSheet(null);
   };
@@ -172,7 +203,7 @@ export default function App() {
   return (
     <div className="app">
       <MapCanvas h={h} ball={ball} clubs={clubs} s={s} wind={wind} diff={diff} shape={shape} boost={boost}
-        flight={flight} onFlightDone={onFlightDone} onAim={onAim} showRead={showRead} />
+        flight={flight} onFlightDone={onFlightDone} onAim={onAim} showRead={showRead} ballColor={ballColor} />
 
       {/* top bar */}
       <button className="hud" onClick={() => setHudOpen(!hudOpen)} aria-expanded={hudOpen}>
@@ -272,7 +303,10 @@ export default function App() {
             <button key={i} className={i === holeIdx ? "on" : ""} onClick={() => setHoleIdx(i)}>{g.hole.n}<small>{holes[i].score ?? ""}</small></button>
           ))}</div>
           <button className="primary" onClick={() => { setHoles(emptyHoles()); roundId.current = Math.random().toString(36).slice(2); setHoleIdx(0); setBall(freshBall(holeCtx(0, teeIdx))); setSheet(null); }}>New round</button>
-          <button onClick={() => { setDraft(prof.bag.length ? prof.bag : bagFromDriver(drv)); setSheet("bag"); }}>My Bag (club distances)</button>
+          <div className="row">
+            <button onClick={() => { setCMsg(""); setSheet("career"); }}>{login ? `Career · ${login.name}` : "Career (save profile)"}</button>
+            <button onClick={() => { setDraft(prof.bag.length ? prof.bag : bagFromDriver(drv)); setSheet("bag"); }}>My Bag</button>
+          </div>
           <h3>Leaderboard: top 3</h3>
           {board === null ? <p className="muted small">Loading…</p> : board === "err" ? <p className="muted small">Couldn't load the leaderboard (offline?).</p> : board.length ? (
             <ol className="lb">{board.map((b, k) => <li key={k}><b>{b.name}</b> {fmtToPar(b.toPar)} ({b.total}) · {TEES[b.tee] ?? ""} · {b.date}</li>)}</ol>
@@ -295,13 +329,67 @@ export default function App() {
           <h3>Backup</h3>
           <div className="row">
             <button onClick={() => { setIoText(exportSave(save)); setIoMsg("Copy this text somewhere safe."); }}>Export</button>
-            <button onClick={() => { const r = importSave(save, ioText, PLAYER); setSave(r.save); writeSave(r.save); setIoMsg(r.message); }} disabled={!ioText}>Import</button>
+            <button onClick={() => { const r = importSave(save, ioText, PLAYER); setSave(r.save); persist(r.save); setIoMsg(r.message); }} disabled={!ioText}>Import</button>
           </div>
           <textarea value={ioText} onChange={(e) => setIoText(e.target.value)} rows={3} placeholder="Paste a backup here (v9 or v10)" />
           {ioMsg && <p className="muted small">{ioMsg}</p>}
           <p className="muted small">Ball flights, plays-like yardages, dispersion and strokes gained are simulated estimates, not measurements. {CREDITS}.</p>
         </div>
       )}
+      {sheet === "career" && (() => {
+        const c = playerCard(golfer.xp, save.rounds); const geos = getGeos();
+        const hist = fullRounds(save.rounds).slice().reverse().slice(0, 12);
+        const fmt = (v: number | null, suf = "") => (v === null ? "–" : v + suf);
+        return (
+          <div className="sheet tall">
+            <h3>Career</h3>
+            {!login ? (
+              <>
+                <p className="muted small">Make a name and PIN to save your profile (bag, level, rounds) online and play it from any phone. Anyone with your name and PIN can open it, so keep the PIN to yourself.</p>
+                <label className="small">Name <input value={cName} maxLength={20} onChange={(e) => setCName(e.target.value)} autoComplete="username" /></label>
+                <label className="small">PIN (4–8 digits) <input value={cPin} inputMode="numeric" type="password" maxLength={8} onChange={(e) => setCPin(e.target.value.replace(/\D/g, ""))} autoComplete="current-password" /></label>
+                <div className="row"><button className="primary" disabled={cBusy} onClick={() => doCareer("create")}>Create career</button><button disabled={cBusy} onClick={() => doCareer("signin")}>Sign in</button></div>
+              </>
+            ) : (
+              <p className="muted small">Signed in as <b>{login.name}</b>. Progress saves automatically. <button className="linkish" onClick={signOut}>Sign out</button></p>
+            )}
+            {cMsg && <p className="small">{cMsg}</p>}
+            <div className="card">
+              <div className="card-top"><b>{login?.name || myName || "Player"}</b><span>{titleFor(c.level)} · Level {c.level}</span></div>
+              <div className="xpbar" aria-label={`${c.xpInto} of ${c.xpNeed} XP to next level`}><i style={{ width: `${(c.xpInto / c.xpNeed) * 100}%` }} /></div>
+              <small className="muted">{c.xpInto}/{c.xpNeed} XP to level {c.level + 1}</small>
+              <div className="stats">
+                <div><b>{fmt(c.handicap)}</b><small>Handicap (est.)</small></div>
+                <div><b>{c.best === null ? "–" : fmtToPar(c.best)}</b><small>Best round</small></div>
+                <div><b>{c.avgToPar === null ? "–" : fmtToPar(Math.round(c.avgToPar))}</b><small>Avg to par</small></div>
+                <div><b>{c.rounds}</b><small>Rounds</small></div>
+                <div><b>{fmt(c.fir, "%")}</b><small>Fairways</small></div>
+                <div><b>{fmt(c.gir)}</b><small>Greens / rd</small></div>
+                <div><b>{fmt(c.putts)}</b><small>Putts / rd</small></div>
+              </div>
+            </div>
+            <h3>Ball</h3>
+            <div className="balls">{BALLS.map((b) => {
+              const ok = c.level >= b.level;
+              return <button key={b.color} className={ballColor === b.color ? "on" : ""} disabled={!ok} onClick={() => setBallColor(b.color)} aria-label={ok ? b.name : `${b.name}, unlocks at level ${b.level}`}>
+                <i style={{ background: b.color }} /><small>{ok ? b.name : `Lv ${b.level}`}</small></button>;
+            })}</div>
+            <h3>Round history</h3>
+            {hist.length ? hist.map(({ r, toPar, total }) => (
+              <div key={r.id} className="hist">
+                <button onClick={() => setOpenRound(openRound === r.id ? null : r.id)} aria-expanded={openRound === r.id}><b>{fmtToPar(toPar)}</b> ({total}) · {TEES[r.tee] ?? ""} · {r.date}</button>
+                {openRound === r.id && (
+                  <div className="scard">{r.holes.map((h, i) => {
+                    const d = (h.score as number) - geos[i].hole.par;
+                    return <span key={i} className={d < 0 ? "u" : d > 0 ? "o" : ""}><small>{i + 1}</small>{h.score}</span>;
+                  })}</div>
+                )}
+              </div>
+            )) : <p className="muted small">Finish an 18-hole round to start your history.</p>}
+            <p className="muted small">XP and levels unlock looks only. Everyone plays with the same skills, so the leaderboard stays fair.</p>
+          </div>
+        );
+      })()}
       {sheet === "bag" && (
         <div className="sheet tall">
           <h3>My Bag</h3>
