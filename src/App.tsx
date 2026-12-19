@@ -661,11 +661,13 @@ export default function App() {
               ))}
             </nav>
             <p className="home-tip" aria-live="polite">{homeTip}</p>
-            <div className="home-card">
+            <button type="button" className={"home-card" + (login ? "" : " signed-out")} onClick={go(() => { setCMsg(""); setSheet("career"); })}
+              aria-label={login ? `Signed in as ${login.name}. Open career` : "Sign in or create a career profile"}>
               <div><b>{login?.name || myName || "Guest golfer"}</b><small>{titleFor(c.level)} · Level {c.level}</small></div>
               <div><small>Handicap</small><b>{c.handicap ?? "–"}</b></div>
               <div><small>Best</small><b>{c.best === null ? "–" : fmtToPar(c.best)}</b></div>
-            </div>
+              <span className="home-signin">{login ? "Signed in ✓" : "Sign in ›"}</span>
+            </button>
           </div>
         );
       })()}

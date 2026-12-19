@@ -342,3 +342,9 @@ textarea { width: 100%; margin-top: 8px; border-radius: 10px; border: 1px solid 
 .setup-a .setup-card .big { font-size: 54px; }
 .setup-a .v2-ticks span { color: #a9c9b4; font-family: Inter, system-ui, sans-serif; } .setup-a .v2-ticks i { background: rgba(159,227,184,.7); }
 .setup-a .setup-seg button.on span { color: #06210f; }
+
+/* home player card doubles as the sign-in button */
+.home-card { flex-wrap: wrap; color: #fff; font: inherit; text-align: left; cursor: pointer; min-height: 44px; }
+.home-card .home-signin { flex-basis: 100%; transform: skewX(-12deg); text-align: center; padding: 8px 12px; border-radius: 10px; font: 900 italic 15px Inter, system-ui, sans-serif; letter-spacing: .04em; text-transform: uppercase; border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.08); color: #a8ffc9; }
+.home-card.signed-out .home-signin { background: linear-gradient(90deg, #5fc27e, #3d7d50); border-color: #7dffb0; color: #06210f; }
+.home-card:active { filter: brightness(1.1); }

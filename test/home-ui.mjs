@@ -11,7 +11,7 @@ try{
  await page.locator('.setup .primary').tap({timeout:9000})
  await page.reload(); await page.waitForSelector('.home'); await page.waitForTimeout(500)
  await page.screenshot({path:'home1.png'})
- await page.getByRole('button',{name:'Career'}).tap(); await page.waitForTimeout(400)
+ await page.getByRole('button',{name:'Career',exact:true}).tap(); await page.waitForTimeout(400)
  assert(await page.locator('.home').count()===0); assert(await page.getByText('Season').count()>0)
  await page.screenshot({path:'home2.png'})
  assert.deepEqual(errors,[]); console.log('home ok, no page errors')
