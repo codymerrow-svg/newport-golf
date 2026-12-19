@@ -1,7 +1,8 @@
 // Career profiles in the cloud, by name + PIN (no accounts). Firestore project "newport-golf".
 // The profile's document id is a slow hash (PBKDF2) of name + PIN, so only someone with both can find it;
 // names are reserved once in /names so two players can't share one. Rules forbid listing either collection.
-import { RoundRec, levelOf, XP_PER_LEVEL, getGeos } from "./engine/engine";
+import type { RoundRec } from "./engine/engine";
+import { levelOf, XP_PER_LEVEL, getGeos } from "./engine/engine";
 
 const BASE = "https://firestore.googleapis.com/v1/projects/newport-golf/databases/(default)/documents";
 const ROOT = "projects/newport-golf/databases/(default)/documents";

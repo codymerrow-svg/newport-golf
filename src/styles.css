@@ -127,3 +127,6 @@ textarea { width: 100%; margin-top: 8px; border-radius: 10px; border: 1px solid 
 .scard span { display: flex; flex-direction: column; align-items: center; font-weight: 700; font-size: 14px; background: rgba(255,255,255,.06); border-radius: 6px; padding: 2px 0; }
 .scard span small { font-size: 9px; font-weight: 400; color: var(--muted); } .scard .u { color: #7dff9a; } .scard .o { color: #ffb36b; }
 .linkish { background: none; border: 0; color: #a8ffc9; text-decoration: underline; padding: 0; min-height: 0; font: inherit; }
+.row .primary { background: var(--hit); color: #06210f; margin-top: 0; }
+.sheet label.small { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; font-size: 13px; }
+.sheet label.small input { font-size: 16px; padding: 10px; border-radius: 10px; border: 1px solid var(--line); background: rgba(0,0,0,.3); color: var(--text); min-height: 44px; box-sizing: border-box; }
