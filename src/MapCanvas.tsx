@@ -1,3 +1,4 @@
+import { drawRead } from './greenRead';
 // The hole map: drawn course from OSM geometry (no satellite tiles), aim, dispersion, putt read, ball flight.
 // Draws on demand only (no idle loop). Aim drags live in refs and redraw once per frame; the parent
 // hears about the aim once, on release.
@@ -59,11 +60,12 @@ export default function MapCanvas(p: Props) {
     const cv = cvRef.current; if (!cv) return; const ctx = cv.getContext("2d"); if (!ctx) return;
     const P = propsRef.current; const { w: W, h: H, dpr } = sizeRef.current; const v = viewOf();
     const X = (q: Pt) => W / 2 + (q[0] - v.cx) * v.s; const Y = (q: Pt) => H / 2 - (q[1] - v.cy) * v.s;
+    const readOn = P.showRead && P.clubs[P.s.clubIdx].id === "P" && dist(P.ball.pos,P.h.cup)<32;
     // static course layer, cached per hole + view
-    const key = `${P.h.holeIdx}|${W}x${H}|${v.cx.toFixed(1)},${v.cy.toFixed(1)},${v.s.toFixed(3)}`;
+    const key = `${readOn}|${dpr}|${P.h.holeIdx}|${W}x${H}|${v.cx.toFixed(1)},${v.cy.toFixed(1)},${v.s.toFixed(3)}`;
     if (baseRef.current.key !== key) {
       const b = baseRef.current.cv || document.createElement("canvas"); b.width = W * dpr; b.height = H * dpr;
-      const bx = b.getContext("2d"); if (bx) { bx.setTransform(dpr, 0, 0, dpr, 0, 0); drawCourse(bx, P.h.g, P.h.holeIdx, X, Y, v.s, W, H); }
+      const bx = b.getContext("2d"); if (bx) { bx.setTransform(dpr, 0, 0, dpr, 0, 0); drawCourse(bx, P.h.g, P.h.holeIdx, X, Y, v.s, W, H); if(readOn) drawRead(bx,P.h.g,X,Y); }
       baseRef.current = { key, cv: b };
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(baseRef.current.cv as HTMLCanvasElement, 0, 0);
