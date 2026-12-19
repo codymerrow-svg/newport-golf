@@ -184,7 +184,7 @@ export function dispersionInfo(g: Geo, from: Pt, aim: Pt, lie: Lie, c: Club, pow
   return { center, rx, ry, angle: Math.atan2(-right[1], right[0]), hazardPct: Math.round((haz / samples) * 100) };
 }
 
-export interface ShotResult { from: Pt; land: Pt; end: Pt; final: Pt; lie: Lie; penalty: number; holed: boolean; note: string; carry: number; total: number; putt: boolean; apex: number; path: Pt[] | null; bulge: number; }
+export interface ShotResult { from: Pt; land: Pt; end: Pt; final: Pt; lie: Lie; penalty: number; holed: boolean; note: string; carry: number; total: number; putt: boolean; apex: number; path: Pt[] | null; bulge: number; impact?: {target:Pt; fraction:number}; }
 export function waterDrop(g: Geo, entry: Pt, from: Pt): Pt { const d = norm(entry, from); let p = entry; const max = dist(entry, from); for (let k = 0; k < max; k += 1) { p = add(entry, d, k); if (lieAt(g, p) !== "water") { const q = add(p, d, 2); const l = lieAt(g, q); return l === "water" || l === "ob" ? p : q; } } return from; }
 export function cupCheck(from: Pt, stop: Pt, cup: Pt, tol: number, maxOver: number): boolean { const L = dist(from, stop); if (L < 0.01) return dist(stop, cup) < tol; const u = norm(from, stop); const along = (cup[0] - from[0]) * u[0] + (cup[1] - from[1]) * u[1]; const lat = Math.abs((cup[0] - from[0]) * u[1] - (cup[1] - from[1]) * u[0]); const over = L - along; if (along < 0 || over < -0.05) return false; return lat < (over > maxOver ? tol * 0.35 : tol); }
 
@@ -246,6 +246,21 @@ export function readPutt(g: Geo, from: Pt, cup: Pt, cap?: [number, number]): Pt 
   return at(bo, bm);
 }
 
+// Signed midpoint offset in yards, perpendicular to the landing chord.
+export function airPoint(a:Pt,b:Pt,bend:number,t:number):Pt {
+  const dx=b[0]-a[0],dy=b[1]-a[1]
+  const k=4*t*(1-t)*bend/(Math.hypot(dx,dy)||1)
+  return [a[0]+dx*t+dy*k,a[1]+dy*t-dx*k]
+}
+export function inFlight(r:ShotResult,t:number):[Pt,number] {
+  if(t>=1)return [r.land,0]
+  const hit=r.impact
+  const f=hit?.fraction??1
+  const u=hit?Math.min(f,t*f/.82):t
+  const p=airPoint(r.from,hit?.target??r.land,r.bulge,u)
+  const drop=hit?Math.max(0,(t-.82)/.18):0
+  return [[p[0]+(r.land[0]-p[0])*drop,p[1]+(r.land[1]-p[1])*drop],4*r.apex*u*(1-u)*(1-drop)]
+}
 export function simulate(g: Geo, from: Pt, lie: Lie, club: Club, power: number, aim: Pt, wind: Wind, cup: Pt, shape: string, sw?: SwingMods): ShotResult {
   const d0 = norm(from, aim); const ra = sw && club.id !== "P" ? sw.ang : 0; const d: Pt = [d0[0] * Math.cos(ra) - d0[1] * Math.sin(ra), d0[0] * Math.sin(ra) + d0[1] * Math.cos(ra)]; const right: Pt = [d[1], -d[0]];
   const swDm = sw ? sw.dm : 1;
@@ -267,22 +282,28 @@ export function simulate(g: Geo, from: Pt, lie: Lie, club: Club, power: number, 
   const apex = Math.max(6, club.apex * (0.55 + 0.45 * power / 100) * sh.apex);
   const tail = wind.v[0] * d[0] + wind.v[1] * d[1]; const cross = wind.v[0] * right[0] + wind.v[1] * right[1];
   carry *= windK(tail * sh.wind, apex) * tempK(wind.tempF);
-  lat += cross * 0.0044 * (0.75 + 0.25 * club.apex / 30) * carry * sh.wind;
+  const drift = cross * 0.0044 * (0.75 + 0.25 * club.apex / 30) * carry * sh.wind;
+  lat += drift;
   carry = Math.max(3, carry);
   let land = add(add(from, d, carry), right, lat);
   const dz = (elevHole(g, land) - elevHole(g, from)) / 3; land = add(add(from, d, Math.max(3, carry - dz)), right, lat);
   if (sw && sw.land) land = sw.land;
   // Trees are a wall up to TREE_H yds. The ball flies over them only where its arc is above the canopy,
   // so getting over a close tree line takes a high, shorter shot (High shape, more loft).
+  // Wind already contributes to landing. Delay that drift until later in flight.
+  // Small timing misses remain pushes/pulls. Severe ones also bend.
+  const miss=Math.sign(ra)*Math.max(0,Math.abs(ra)-.035)*.35
+  const bulge=Math.max(-.14*carry,Math.min(.14*carry,(sh.bulge+miss)*carry-drift*.25))
+  let impact:ShotResult['impact']
   let clipped = false;
   { const L = dist(from, land); const u = norm(from, land); const skip = lie === "trees" ? 10 : 2;
     for (let k = skip; k < L - 1; k += 1.5) {
       const t = k / L; if (4 * apex * t * (1 - t) >= TREE_H) continue;
-      const p = add(from, u, k);
-      if (lieAt(g, p) === "trees") { land = add(add(p, u, -(1 + rng() * 3)), right, gauss() * 2); carry = Math.max(1, dist(from, land)); clipped = true; break; }
+      const p = airPoint(from,land,bulge,t);
+      if (lieAt(g, p) === "trees") { impact={target:land,fraction:t}; land = add(add(p, u, -(1 + rng() * 3)), right, gauss() * 2); carry = Math.max(1, dist(from, land)); clipped = true; break; }
     } }
   const landLie = lieAt(g, land);
-  const mk = (end: Pt, final: Pt, fl: Lie, penalty: number, holed: boolean, note: string): ShotResult => ({ from, land, end, final, lie: fl, penalty, holed, note, carry, total: dist(from, end), putt: false, apex, path: null, bulge: sh.bulge * carry });
+  const mk = (end: Pt, final: Pt, fl: Lie, penalty: number, holed: boolean, note: string): ShotResult => ({ from, land, end, final, lie: fl, penalty, holed, note, carry, total: dist(from, end), putt: false, apex, path: null, bulge, impact });
   if (landLie === "ob") return mk(land, from, lie, 1, false, "Out of bounds. Stroke and distance: replay from the same spot.");
   if (landLie === "water") { const dr = waterDrop(g, land, from); return mk(land, dr, lieAt(g, dr), 1, false, "Splash! In the water. 1-stroke penalty, drop taken."); }
   const rdir = norm(from, land);

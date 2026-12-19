@@ -85,7 +85,7 @@ export default function App() {
     firing.current = true; setSheet(null);
     const out = takeShot({ h, ball, clubs, s, shape, boost, wind, diff, gimme, golfer, meter });
     pending.current = out; setBoost(false); setAdvice(null);
-    const r = out.r; const d1 = r.putt ? 0 : 0.9 + r.carry / 170; const d2 = r.putt ? 0.5 + Math.sqrt(r.total) * 0.45 : 0.25 + dist(r.land, r.end) / 35;
+    const r = out.r; const d1 = r.putt ? 0 : 0.9 + r.carry / 170; const d2 = r.putt ? 0.5 + Math.sqrt(r.total) * 0.45 : 0.65 + dist(r.land, r.end) / 35;
     setFlight({ r, t0: performance.now(), d1, d2 });
   };
 

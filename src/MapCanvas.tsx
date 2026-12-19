@@ -1,11 +1,10 @@
-import { drawRead } from './greenRead';
 // The hole map: drawn course from OSM geometry (no satellite tiles), aim, dispersion, putt read, ball flight.
 // Draws on demand only (no idle loop). Aim drags live in refs and redraw once per frame; the parent
 // hears about the aim once, on release.
 import { useEffect, useRef } from "react";
 import {
   Club, BallState, Pt, Wind, ShotResult, View, Geo,
-  computeView, decodeTrees, dispersionInfo, rollPutt, dist, PUTT_CAP,
+  inFlight, computeView, decodeTrees, dispersionInfo, rollPutt, dist, PUTT_CAP, greenZ, greenGrad,
 } from "./engine/engine";
 import { HoleCtx, Setup, lieForShot, puttTarget, Diff } from "./game";
 
@@ -24,6 +23,35 @@ function treesCanvas(g: Geo, holeIdx: number): HTMLCanvasElement {
   if (x) { const id = x.createImageData(c.width, c.height); for (let i = 0; i < g.trees.length; i++) if (g.trees[i]) { id.data[i * 4] = 38; id.data[i * 4 + 1] = 74; id.data[i * 4 + 2] = 34; id.data[i * 4 + 3] = 235; } x.putImageData(id, 0, 0); }
   treeCache.set(holeIdx, c); return c;
 }
+
+// ---- 3D putting read (from v9): elevation-warped wireframe over the green + beads drifting downhill ----
+type Proj = { X: (p: Pt) => number; SY: (p: Pt) => number; gs: number; x0: number; y0: number };
+function gridProj(g: Geo, cup: Pt, X: (p: Pt) => number, Y: (p: Pt) => number, vs: number): Proj {
+  const q = g.green; const gs = vs > 14 ? 1 : 2; const zc = greenZ(g, cup); const E = Math.min(10, vs * 0.5);
+  return { X, SY: (p: Pt) => Y(p) - (greenZ(g, p) - zc) * E, gs, x0: Math.floor(q.bb[0] / gs) * gs, y0: Math.floor(q.bb[1] / gs) * gs };
+}
+function clipGreen(ctx: CanvasRenderingContext2D, g: Geo, X: (p: Pt) => number, Y: (p: Pt) => number) {
+  ctx.beginPath(); for (const ring of g.green.rings) ring.forEach((p, i) => (i ? ctx.lineTo(X(p), Y(p)) : ctx.moveTo(X(p), Y(p)))); ctx.clip("evenodd");
+}
+function drawGrid3D(ctx: CanvasRenderingContext2D, g: Geo, pr: Proj, Y: (p: Pt) => number) {
+  const q = g.green; const { X, SY, gs, x0, y0 } = pr;
+  ctx.save(); clipGreen(ctx, g, X, Y); ctx.strokeStyle = "rgba(255,255,255,0.28)"; ctx.lineWidth = 0.8;
+  for (let x = x0; x <= q.bb[2] + gs; x += gs) { ctx.beginPath(); for (let y = y0; y <= q.bb[3] + gs; y += gs * 0.5) { const p: Pt = [x, y]; if (y === y0) ctx.moveTo(X(p), SY(p)); else ctx.lineTo(X(p), SY(p)); } ctx.stroke(); }
+  for (let y = y0; y <= q.bb[3] + gs; y += gs) { ctx.beginPath(); for (let x = x0; x <= q.bb[2] + gs; x += gs * 0.5) { const p: Pt = [x, y]; if (x === x0) ctx.moveTo(X(p), SY(p)); else ctx.lineTo(X(p), SY(p)); } ctx.stroke(); }
+  ctx.restore();
+}
+function drawBeads(ctx: CanvasRenderingContext2D, g: Geo, pr: Proj, Y: (p: Pt) => number, ph: number) {
+  const q = g.green; const { X, SY, gs, x0, y0 } = pr;
+  ctx.save(); clipGreen(ctx, g, X, Y); ctx.fillStyle = "rgba(255,255,255,0.85)";
+  for (let x = x0; x <= q.bb[2]; x += gs) for (let y = y0; y <= q.bb[3]; y += gs) {
+    const gr = greenGrad(g, [x, y]); const m = Math.hypot(gr[0], gr[1]); if (m < 0.003) continue;
+    const off = ((ph + (((x * 7 + y * 13) % 10) + 10) % 10 / 10) % 1) * gs * Math.min(1, m * 60);
+    const p: Pt = [x - (gr[0] / m) * off, y - (gr[1] / m) * off];
+    ctx.globalAlpha = 0.25 + Math.min(0.6, m * 25); ctx.beginPath(); ctx.arc(X(p), SY(p), 1.6, 0, 6.283); ctx.fill();
+  }
+  ctx.globalAlpha = 1; ctx.restore();
+}
+const reduceMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 function drawCourse(ctx: CanvasRenderingContext2D, g: Geo, holeIdx: number, X: (p: Pt) => number, Y: (p: Pt) => number, vs: number, W: number, H: number) {
   ctx.fillStyle = "#4a7a36"; ctx.fillRect(0, 0, W, H);
@@ -45,6 +73,7 @@ export default function MapCanvas(p: Props) {
   const aimRef = useRef<Pt | null>(null); // live aim while dragging
   const dragRef = useRef<{ id: number; x0: number; y0: number; moved: boolean } | null>(null);
   const rafRef = useRef(0);
+  const beadTimer = useRef(0);
   const doneRef = useRef<ShotResult | null>(null);
   const propsRef = useRef(p); propsRef.current = p;
 
@@ -60,16 +89,20 @@ export default function MapCanvas(p: Props) {
     const cv = cvRef.current; if (!cv) return; const ctx = cv.getContext("2d"); if (!ctx) return;
     const P = propsRef.current; const { w: W, h: H, dpr } = sizeRef.current; const v = viewOf();
     const X = (q: Pt) => W / 2 + (q[0] - v.cx) * v.s; const Y = (q: Pt) => H / 2 - (q[1] - v.cy) * v.s;
-    const readOn = P.showRead && P.clubs[P.s.clubIdx].id === "P" && dist(P.ball.pos,P.h.cup)<32;
+    // 3D read: putting, not on Tour, within 45 yds, ball at rest
+    const readOn = P.diff !== "Tour" && P.clubs[P.s.clubIdx].id === "P" && !P.flight && !P.ball.holed && dist(P.ball.pos, P.h.cup) < 45;
+    const pr = readOn ? gridProj(P.h.g, P.h.cup, X, Y, v.s) : null;
     // static course layer, cached per hole + view
     const key = `${readOn}|${dpr}|${P.h.holeIdx}|${W}x${H}|${v.cx.toFixed(1)},${v.cy.toFixed(1)},${v.s.toFixed(3)}`;
     if (baseRef.current.key !== key) {
       const b = baseRef.current.cv || document.createElement("canvas"); b.width = W * dpr; b.height = H * dpr;
-      const bx = b.getContext("2d"); if (bx) { bx.setTransform(dpr, 0, 0, dpr, 0, 0); drawCourse(bx, P.h.g, P.h.holeIdx, X, Y, v.s, W, H); if(readOn) drawRead(bx,P.h.g,X,Y); }
+      const bx = b.getContext("2d"); if (bx) { bx.setTransform(dpr, 0, 0, dpr, 0, 0); drawCourse(bx, P.h.g, P.h.holeIdx, X, Y, v.s, W, H); if (pr) drawGrid3D(bx, P.h.g, pr, Y); }
       baseRef.current = { key, cv: b };
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(baseRef.current.cv as HTMLCanvasElement, 0, 0);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    let beadsLive = false;
+    if (pr) { const still = reduceMotion(); drawBeads(ctx, P.h.g, pr, Y, still ? 0 : (performance.now() / 1800) % 1); beadsLive = !still && !document.hidden; }
 
     const club = P.clubs[P.s.clubIdx]; const putt = club.id === "P"; const ball = P.ball;
     // past shots this hole
@@ -111,19 +144,41 @@ export default function MapCanvas(p: Props) {
       if (r.putt && r.path) {
         const k = Math.min(1, t / F.d2); const e = 1 - Math.pow(1 - k, 2); const idx = Math.min(r.path.length - 1, Math.floor(e * (r.path.length - 1))); bp = r.path[idx];
         animating = k < 1;
-      } else if (t < F.d1) {
-        const k = t / F.d1; bp = [r.from[0] + (r.land[0] - r.from[0]) * k, r.from[1] + (r.land[1] - r.from[1]) * k]; lift = Math.sin(Math.PI * k) * Math.min(60, r.apex * 1.6) * Math.min(1.4, v.s * 0.9 + 0.4); animating = true;
-        ctx.strokeStyle = "rgba(255,255,255,0.7)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(X(r.from), Y(r.from)); ctx.lineTo(X(bp), Y(bp) - lift); ctx.stroke();
       } else {
-        const k = Math.min(1, (t - F.d1) / F.d2); const e = 1 - Math.pow(1 - k, 2); bp = [r.land[0] + (r.end[0] - r.land[0]) * e, r.land[1] + (r.end[1] - r.land[1]) * e]; animating = k < 1;
+        const still=window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        const u=still?1:Math.max(0,Math.min(1,t/F.d1))
+        const k=still?1:Math.min(1,Math.max(0,(t-F.d1)/F.d2))
+        const ease=k*(2-k)
+        const height=(p:Pt,z:number)=>Math.min(Math.max(0,Y(p)-16),z*v.s*.72,56)
+        ctx.save();ctx.setLineDash([]);ctx.lineCap='round';ctx.lineJoin='round'
+        ctx.beginPath()
+        for(let j=0;j<=48;j++){
+          const [p,z]=inFlight(r,u*j/48)
+          bp=p;lift=height(p,z)
+          if(j===0)ctx.moveTo(X(p),Y(p));else ctx.lineTo(X(p),Y(p)-lift)
+        }
+        ctx.strokeStyle='rgba(4,29,23,.65)';ctx.lineWidth=5;ctx.stroke()
+        ctx.strokeStyle='#edff87';ctx.lineWidth=2.5;ctx.stroke()
+        if(u===1){
+          const dx=r.end[0]-r.land[0],dy=r.end[1]-r.land[1]
+          bp=[r.land[0]+dx*ease,r.land[1]+dy*ease]
+          lift=k<.38?Math.sin(Math.PI*k/.38)*Math.min(8,Math.hypot(dx,dy)*v.s*.55,r.apex*.35):0
+          ctx.beginPath();ctx.arc(X(r.land),Y(r.land),7,0,2*Math.PI)
+          ctx.strokeStyle='white';ctx.lineWidth=1.6;ctx.stroke()
+          ctx.beginPath();ctx.moveTo(X(r.land),Y(r.land));ctx.lineTo(X(bp),Y(bp))
+          ctx.strokeStyle='#ffbd54';ctx.lineWidth=3;ctx.stroke()
+        }
+        ctx.restore()
+        animating=still?t<1.15:t<F.d1+F.d2+.24
       }
       if (!animating && doneRef.current !== r) { doneRef.current = r; setTimeout(() => propsRef.current.onFlightDone(), 0); }
     }
     if (!ball.holed || F) {
       if (lift > 0) { ctx.fillStyle = "rgba(0,0,0,0.3)"; ctx.beginPath(); ctx.arc(X(bp), Y(bp), 3.5, 0, Math.PI * 2); ctx.fill(); }
-      ctx.fillStyle = "#fff"; ctx.strokeStyle = "rgba(0,0,0,0.6)"; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(X(bp), Y(bp) - lift, 4.5 + lift / 40, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#fff"; ctx.strokeStyle = "rgba(0,0,0,0.6)"; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(X(bp), Y(bp) - lift, F && !F.r.putt ? 6.5 : 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     }
     if (animating) request();
+    else if (beadsLive) { if (!beadTimer.current) beadTimer.current = window.setTimeout(() => { beadTimer.current = 0; request(); }, 33); } // ~30 fps, only while putting
   };
   const request = () => { if (!rafRef.current) rafRef.current = requestAnimationFrame(draw); };
 
@@ -140,6 +195,7 @@ export default function MapCanvas(p: Props) {
   }, []);
   // redraw whenever game state changes
   useEffect(() => { aimRef.current = null; request(); }, [p.h, p.ball, p.s, p.wind, p.diff, p.shape, p.boost, p.flight, p.clubs, p.showRead]);
+  useEffect(() => () => { if (beadTimer.current) clearTimeout(beadTimer.current); if (rafRef.current) cancelAnimationFrame(rafRef.current); }, []);
 
   const toWorld = (sx: number, sy: number): Pt => { const v = viewOf(); const { w, h } = sizeRef.current; return [v.cx + (sx - w / 2) / v.s, v.cy - (sy - h / 2) / v.s]; };
   const local = (e: React.PointerEvent): [number, number] => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
