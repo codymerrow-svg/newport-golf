@@ -355,14 +355,16 @@ export default function App() {
       )}
       {sheet === "menu" && (
         <div className="sheet tall">
-          <button disabled={!!flight || night} onClick={()=>{setSheet(null);setIntro(true)}}>Heritage flyover</button>
+          <div className="row menu-top">
+            <button onClick={() => { setSheet(null); setHome(true); }}>‹ Main menu</button>
+            <button disabled={!!flight || night} onClick={()=>{setSheet(null);setIntro(true)}}>Hole flyover</button>
+          </div>
           <label className="toggle"><input type="checkbox" checked={autoIntro} onChange={e=>{setAutoIntro(e.target.checked);try{localStorage.setItem('newport-heritage-auto',e.target.checked?'on':'off')}catch{}}}/> Automatic flyovers</label>
           <h3>Hole</h3>
           <div className="grid holes">{getGeos().map((g, i) => (
             <button key={i} className={i === holeIdx ? "on" : ""} onClick={() => setHoleIdx(i)}>{g.hole.n}<small>{holes[i].score ?? ""}</small></button>
           ))}</div>
           {event && <p className="small">Playing <b>{event.name}</b> (target {fmtToPar(event.target)}). <button className="linkish" onClick={quitEvent}>Quit event</button></p>}
-          <button onClick={() => { setSheet(null); setHome(true); }}>Main menu</button>
           <button onClick={startNight} className="nightbtn">{night ? "Restart Night Nine" : "Night Nine (under the lights)"}</button>
           <button className="primary" onClick={() => { if (event) endEvent(); leaveNight(); setCourseMode(false); setHoles(emptyHoles()); roundId.current = Math.random().toString(36).slice(2); setHoleIdx(0); setBall(freshBall(holeCtx(0, teeIdx))); setSheet(null); }}>New round</button>
           <div className="row">

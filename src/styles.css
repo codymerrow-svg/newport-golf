@@ -156,3 +156,4 @@ textarea { width: 100%; margin-top: 8px; border-radius: 10px; border: 1px solid 
 .home-card { margin-top: auto; align-self: flex-end; display: flex; gap: 14px; align-items: center; background: rgba(0,0,0,.45); border: 1px solid rgba(255,255,255,.15); border-radius: 14px; padding: 10px 14px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
 .home-card div { display: flex; flex-direction: column; } .home-card small { font-size: 10.5px; color: #a9c9b4; letter-spacing: .06em; text-transform: uppercase; } .home-card b { font-size: 16px; }
 @media (prefers-reduced-motion: reduce) { .home-btn { transition: none; } }
+.menu-top { margin-bottom: 4px; } .menu-top button:first-child { background: linear-gradient(90deg, #2fbf71, rgba(47,191,113,.45)) !important; color: #06210f; font-weight: 800; border-color: #7dffb0 !important; }
