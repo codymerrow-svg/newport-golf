@@ -80,3 +80,25 @@ textarea { width: 100%; margin-top: 8px; border-radius: 10px; border: 1px solid 
   .dock { left: auto; width: 360px; }
   .side { bottom: calc(var(--safe-b) + 100px); }
 }
+
+/* ---- bag setup ---- */
+.setup { position: fixed; inset: 0; z-index: 50; background: #0d2a1a; color: #fff; display: flex; flex-direction: column; padding: calc(env(safe-area-inset-top) + 20px) 20px calc(env(safe-area-inset-bottom) + 20px); overflow-y: auto; }
+.setup h2 { margin: 0 0 4px; font-size: 26px; }
+.setup .big { font-size: 56px; font-weight: 800; text-align: center; margin: 18px 0 4px; }
+.setup input[type=range] { width: 100%; }
+.bag-list { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; margin: 14px 0; align-items: center; }
+.bag-list input { width: 76px; font-size: 16px; padding: 6px; border-radius: 8px; border: 1px solid #ccc; text-align: right; }
+.setup .bag-list input { background: #fff; color: #000; }
+
+/* ---- swing meter ---- */
+.meter { position: absolute; left: calc(var(--safe-l) + 10px); right: calc(var(--safe-r) + 10px); bottom: calc(var(--safe-b) + 104px); background: rgba(22,24,23,.82); border-radius: 12px; padding: 10px 12px 6px; color: #fff; text-align: center; pointer-events: none; }
+.meter-bar { position: relative; height: 22px; border-radius: 4px; overflow: visible; background: rgba(0,0,0,.3); }
+.meter .mz { position: absolute; top: 0; bottom: 0; }
+.meter .mz.acc { background: rgba(255,230,60,.95); top: -3px; bottom: -3px; }
+.meter .mk { position: absolute; top: -4px; bottom: -4px; width: 3px; transform: translateX(-50%); }
+.meter .mk.tgt { background: #fff; width: 2px; }
+.meter .mk.set { background: #4fc3ff; width: 4px; }
+.meter .mk.pos { background: #fff; width: 4px; box-shadow: 0 0 4px #000; }
+.meter small { font-size: 12px; opacity: .85; }
+@media (min-width: 700px) { .meter { left: auto; width: 360px; } }
+.lb { margin: 4px 0 8px; padding-left: 22px; font-size: 14px; } .lb li { margin: 3px 0; }

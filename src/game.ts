@@ -41,7 +41,7 @@ export function reAim(h: HoleCtx, b: BallState, clubs: Club[], wind: Wind, s: Se
 /** Where a putt is actually struck toward: the aim direction, at the chosen pace in feet. */
 export function puttTarget(b: BallState, s: Setup, cup: Pt): Pt { return puttAimPoint(b.pos, s.aim, s.puttFt, cup); }
 
-export interface ShotInput { h: HoleCtx; ball: BallState; clubs: Club[]; s: Setup; shape: string; boost: boolean; wind: Wind; diff: Diff; gimme: boolean; golfer: Golfer; }
+export interface ShotInput { h: HoleCtx; ball: BallState; clubs: Club[]; s: Setup; shape: string; boost: boolean; wind: Wind; diff: Diff; gimme: boolean; golfer: Golfer; meter?: { power: number; mods: SwingMods; note: string }; }
 export interface ShotOutcome { r: ShotResult; ball: BallState; holed: boolean; gimmed: boolean; note: string; chip: string; holeRec: HoleRec | null; golfer: Golfer; xp: number; }
 
 export function takeShot(x: ShotInput): ShotOutcome {
@@ -54,9 +54,13 @@ export function takeShot(x: ShotInput): ShotOutcome {
     dm: am.dm * (putt ? (PUTT_DM[diff] ?? 1) : (DIFF_DM[diff] ?? 1)) * (boostOn ? 1.6 : 1),
     cap: putt ? PUTT_CAP[diff] : undefined,
   };
+  const mt = x.meter;
+  if (mt) { mods.pm *= mt.mods.pm; mods.ang = mt.mods.ang; mods.dm *= mt.mods.dm; }
   const aimEff = putt ? puttTarget(b, s, h.cup) : s.aim;
-  const r = simulate(h.g, b.pos, lie, club, putt ? 100 : s.power, aimEff, wind, h.cup, putt ? "Straight" : x.shape, mods);
-  return finishShot(x, r);
+  const r = simulate(h.g, b.pos, lie, club, putt ? 100 : mt ? mt.power : s.power, aimEff, wind, h.cup, putt ? "Straight" : x.shape, mods);
+  const out = finishShot(x, r);
+  if (mt) out.chip += " · " + mt.note;
+  return out;
 }
 
 export function finishShot(x: ShotInput, r: ShotResult): ShotOutcome {

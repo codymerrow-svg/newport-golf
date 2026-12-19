@@ -1,10 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import {
   Club, Pt, HoleRec, Golfer, Advice, COURSE, TEES, SHAPES, getGeos, emptyHoles, playsLikeBreakdown, caddieAdvice,
   dist, norm, fmtDist,
 } from "./engine/engine";
 import { SaveV1, loadSave, writeSave, profileByName, bagToClubs, exportSave, importSave, addRound } from "./engine/save";
 import MapCanvas, { Flight } from "./MapCanvas";
+import SwingMeter from "./SwingMeter";
+import { meterOutcome } from "./engine/engine";
+import { fetchTop, postScore, Score } from "./leaderboard";
+import { bagFromDriver, tidyBag, DRIVER_MIN, DRIVER_MAX } from "./bag";
+import { BagEntry } from "./engine/save";
 import { conditionsFor, windArrowDeg } from "./weather";
 import {
   Diff, DIFFS, Setup, holeCtx, autoSetup, reAim, takeShot, freshBall, lieForShot, scoreToPar, fmtToPar, puttTarget,
@@ -12,7 +17,7 @@ import {
 
 const PLAYER = "Player 1";
 const CREDITS = "Map data © OpenStreetMap contributors (ODbL) · Elevation: USGS 3DEP lidar · Weather: National Weather Service";
-type Sheet = null | "club" | "shot" | "menu" | "caddie";
+type Sheet = null | "club" | "shot" | "menu" | "caddie" | "bag";
 
 export default function App() {
   const save0 = useRef<SaveV1>(loadSave()).current;
@@ -23,6 +28,11 @@ export default function App() {
 
   const [teeIdx, setTeeIdx] = useState<number>(save.prefs.teeIdx ?? 1);
   const [diff, setDiff] = useState<Diff>((DIFFS as string[]).includes(save.prefs.diff || "") ? (save.prefs.diff as Diff) : "Amateur");
+  const [swingMode, setSwingMode] = useState<"Tap" | "Meter">(save.prefs.swingMode === "Meter" ? "Meter" : "Tap");
+  const [taps, setTaps] = useState(0);
+  const [myName, setMyName] = useState<string>(save.prefs.name ?? "");
+  const [board, setBoard] = useState<Score[] | null | "err">(null);
+  const loadBoard = () => { setBoard(null); fetchTop(3).then(setBoard).catch(() => setBoard("err")); };
   const [gimme, setGimme] = useState<boolean>(save.prefs.gimme ?? true);
   const [holeIdx, setHoleIdx] = useState(0);
   const [holes, setHoles] = useState<HoleRec[]>(() => emptyHoles());
@@ -50,7 +60,7 @@ export default function App() {
     setFlight(null); pending.current = null; setAdvice(null); setSheet(null);
   }, [h]);
   // keep prefs saved
-  useEffect(() => { const n = { ...save, prefs: { ...save.prefs, teeIdx, diff, gimme } }; setSave(n); writeSave(n); }, [teeIdx, diff, gimme]);
+  useEffect(() => { const n = { ...save, prefs: { ...save.prefs, teeIdx, diff, gimme, swingMode, name: myName.trim() || undefined } }; setSave(n); writeSave(n); }, [teeIdx, diff, gimme, swingMode, myName]);
   // chip fades on its own; it never blocks play
   useEffect(() => { if (!chip) return; const t = setTimeout(() => setChip(null), 4500); return () => clearTimeout(t); }, [chip]);
 
@@ -63,10 +73,16 @@ export default function App() {
 
   const onAim = (p: Pt) => setS((cur) => reAim(h, ball, clubs, wind, cur, p));
 
-  const hit = () => {
+  const hitTap = () => {
+    if (flight || ball.holed || firing.current) return;
+    if (swingMode === "Meter") { setSheet(null); setTaps((t) => t + 1); return; }
+    hit();
+  };
+  const onMeter = (pPos: number, acc: number) => hit(meterOutcome(pPos, acc, diff, putt));
+  const hit = (meter?: ReturnType<typeof meterOutcome>) => {
     if (flight || ball.holed || firing.current) return; // guards double taps and taps mid-flight
     firing.current = true; setSheet(null);
-    const out = takeShot({ h, ball, clubs, s, shape, boost, wind, diff, gimme, golfer });
+    const out = takeShot({ h, ball, clubs, s, shape, boost, wind, diff, gimme, golfer, meter });
     pending.current = out; setBoost(false); setAdvice(null);
     const r = out.r; const d1 = r.putt ? 0 : 0.9 + r.carry / 170; const d2 = r.putt ? 0.5 + Math.sqrt(r.total) * 0.45 : 0.25 + dist(r.land, r.end) / 35;
     setFlight({ r, t0: performance.now(), d1, d2 });
@@ -81,7 +97,11 @@ export default function App() {
       const nh = holes.map((x, i) => (i === holeIdx ? (out.holeRec as HoleRec) : x)); setHoles(nh);
       const done = nh.every((x) => x.score !== null);
       if (done) {
-        addRound(save, { id: roundId.current, date: new Date().toISOString().slice(0, 10), player: PLAYER, tee: teeIdx, holes: nh });
+        const date = new Date().toISOString().slice(0, 10);
+        addRound(save, { id: roundId.current, date, player: PLAYER, tee: teeIdx, holes: nh });
+        let nm = myName.trim();
+        if (!nm) { nm = (window.prompt("Round done! Name for the leaderboard?") || "").trim().slice(0, 20); if (nm) setMyName(nm); }
+        if (nm) postScore(roundId.current, { name: nm, toPar: scoreToPar(nh), total: nh.reduce((t, x) => t + (x.score as number), 0), tee: teeIdx, date }).catch(() => {});
         setTimeout(() => setChip({ text: `Round complete: ${fmtToPar(scoreToPar(nh))}. Saved. Menu → New round to play again.`, key: Date.now() }), 2600);
       } else {
         // auto-advance to the next hole still to play
@@ -109,6 +129,30 @@ export default function App() {
     setTimeout(() => setAdvice({ key: caddieKey, a: caddieAdvice(h.g, ball, lieForShot(ball), clubs, wind, h.cup, shape) }), 30); // let the sheet paint first
   };
   const applyAdvice = (a: Advice) => { setS((cur) => ({ ...cur, aim: a.aim, clubIdx: a.idx, power: a.power, manualClub: true })); setSheet(null); };
+
+  // ---- My Bag: first-run setup + editing ----
+  const [setupOpen, setSetupOpen] = useState<boolean>(prof.bag.length === 0);
+  const [drv, setDrv] = useState<number>(prof.bag.find((b) => b.id === "D")?.carry ?? 230);
+  const [draft, setDraft] = useState<BagEntry[]>(() => (prof.bag.length ? prof.bag : bagFromDriver(230)));
+  const [showAll, setShowAll] = useState(false);
+  const saveBag = (bag: BagEntry[]) => {
+    const clean = tidyBag(bag);
+    const p = profileByName(save, PLAYER); p.bag = clean;
+    const n = { ...save }; setSave(n); writeSave(n);
+    setS(autoSetup(h, ball, bagToClubs(clean), wind, diff));
+    setDraft(clean); setSetupOpen(false); setSheet(null);
+  };
+  const setDriver = (v: number) => { setDrv(v); setDraft(bagFromDriver(v)); };
+  const editClub = (id: string, v: string) => setDraft((d) => d.map((b) => (b.id === id ? { ...b, carry: Math.max(30, Math.min(340, Number(v) || 0)) } : b)));
+  const clubName = (id: string) => clubs.find((c) => c.id === id)?.name ?? id;
+  const bagEditor = (
+    <div className="bag-list">
+      {draft.map((b) => (
+        <Fragment key={b.id}><span>{clubName(b.id)}</span>
+          <input type="number" inputMode="numeric" value={b.carry} onChange={(e) => editClub(b.id, e.target.value)} aria-label={clubName(b.id) + " carry yards"} /></Fragment>
+      ))}
+    </div>
+  );
 
   const [ioText, setIoText] = useState(""); const [ioMsg, setIoMsg] = useState("");
   const showRead = diff === "Beginner" || diff === "Amateur";
@@ -139,9 +183,13 @@ export default function App() {
 
       {/* side buttons */}
       <div className="side">
-        <button className="round" onClick={() => setSheet(sheet === "menu" ? null : "menu")} aria-label="Menu">☰</button>
+        <button className="round" onClick={() => { if (sheet !== "menu") loadBoard(); setSheet(sheet === "menu" ? null : "menu"); }} aria-label="Menu">☰</button>
         <button className="round" onClick={openCaddie} aria-label="Caddie" disabled={!!flight || ball.holed}>🧢</button>
       </div>
+
+      {swingMode === "Meter" && !flight && !ball.holed && (
+        <SwingMeter key={holeIdx + "-" + ball.strokes} taps={taps} diff={diff} target={s.power / 100} putt={putt} onDone={onMeter} />
+      )}
 
       {/* bottom dock: Club · HIT · Shot */}
       <div className="dock">
@@ -150,7 +198,7 @@ export default function App() {
         </button>
         <div className="dock-hit">
           <button className="nudge" onClick={() => nudge(-1)} aria-label={putt ? "Shorter putt" : "Less power"}>−</button>
-          <button className="hit" onClick={hit} disabled={!!flight || ball.holed}>
+          <button className="hit" onClick={hitTap} disabled={!!flight || ball.holed}>
             <span>{putt ? "PUTT" : "HIT"}</span><small>{putt ? `${s.puttFt} ft` : `${s.power}%`}</small>
           </button>
           <button className="nudge" onClick={() => nudge(1)} aria-label={putt ? "Longer putt" : "More power"}>+</button>
@@ -198,8 +246,22 @@ export default function App() {
             <button key={i} className={i === holeIdx ? "on" : ""} onClick={() => setHoleIdx(i)}>{g.hole.n}<small>{holes[i].score ?? ""}</small></button>
           ))}</div>
           <button className="primary" onClick={() => { setHoles(emptyHoles()); roundId.current = Math.random().toString(36).slice(2); setHoleIdx(0); setBall(freshBall(holeCtx(0, teeIdx))); setSheet(null); }}>New round</button>
+          <button onClick={() => { setDraft(prof.bag.length ? prof.bag : bagFromDriver(drv)); setSheet("bag"); }}>My Bag (club distances)</button>
+          <h3>Leaderboard: top 3</h3>
+          {board === null ? <p className="muted small">Loading…</p> : board === "err" ? <p className="muted small">Couldn't load the leaderboard (offline?).</p> : board.length ? (
+            <ol className="lb">{board.map((b, k) => <li key={k}><b>{b.name}</b> {fmtToPar(b.toPar)} ({b.total}) · {TEES[b.tee] ?? ""} · {b.date}</li>)}</ol>
+          ) : <p className="muted small">No rounds yet. Finish 18 holes to claim the top spot.</p>}
+          {(() => {
+            const geos = getGeos();
+            const best = save.rounds.filter((r) => r.holes.length === geos.length && r.holes.every((x) => x.score !== null))
+              .map((r) => r.holes.reduce((t, x, i) => t + (x.score as number) - geos[i].hole.par, 0)).sort((a, b) => a - b)[0];
+            return best !== undefined ? <p className="muted small">Your best: {fmtToPar(best)}</p> : null;
+          })()}
+          <label className="small">Leaderboard name <input value={myName} maxLength={20} onChange={(e) => setMyName(e.target.value)} placeholder="Your name" /></label>
           <h3>Tees</h3>
           <div className="seg">{TEES.map((t, i) => <button key={t} className={i === teeIdx ? "on" : ""} onClick={() => setTeeIdx(i)}>{t}</button>)}</div>
+          <h3>Swing</h3>
+          <div className="seg">{(["Tap", "Meter"] as const).map((m) => <button key={m} className={m === swingMode ? "on" : ""} onClick={() => setSwingMode(m)}>{m === "Tap" ? "One tap" : "Swing meter"}</button>)}</div>
           <h3>Difficulty</h3>
           <div className="seg">{DIFFS.map((d) => <button key={d} className={d === diff ? "on" : ""} onClick={() => setDiff(d)}>{d}</button>)}</div>
           <p className="muted small">Putts drop inside 4 / 3 / 2 / 1.25 ft by difficulty.</p>
@@ -212,6 +274,34 @@ export default function App() {
           <textarea value={ioText} onChange={(e) => setIoText(e.target.value)} rows={3} placeholder="Paste a backup here (v9 or v10)" />
           {ioMsg && <p className="muted small">{ioMsg}</p>}
           <p className="muted small">Ball flights, plays-like yardages, dispersion and strokes gained are simulated estimates, not measurements. {CREDITS}.</p>
+        </div>
+      )}
+      {sheet === "bag" && (
+        <div className="sheet tall">
+          <h3>My Bag</h3>
+          <p className="muted small">Carry distances in yards. Change the driver to recalculate everything, or edit any club.</p>
+          <label>Driver carry: <b>{drv}y</b></label>
+          <input type="range" min={DRIVER_MIN} max={DRIVER_MAX} step={5} value={drv} onChange={(e) => setDriver(Number(e.target.value))} style={{ width: "100%" }} />
+          {bagEditor}
+          <button className="primary" onClick={() => saveBag(draft)}>Save bag</button>
+        </div>
+      )}
+      {setupOpen && (
+        <div className="setup">
+          <h2>Set up your bag</h2>
+          <p>How far does your driver <b>carry</b> (in the air, before it rolls)? We'll work out the rest of your clubs from there.</p>
+          <div className="big">{drv}<small style={{ fontSize: 20 }}> yds</small></div>
+          <input type="range" min={DRIVER_MIN} max={DRIVER_MAX} step={5} value={drv} onChange={(e) => setDriver(Number(e.target.value))} aria-label="Driver carry" />
+          <div className="row"><button onClick={() => setDriver(Math.max(DRIVER_MIN, drv - 1))}>−1</button><button onClick={() => setDriver(Math.min(DRIVER_MAX, drv + 1))}>+1</button></div>
+          <button onClick={() => setShowAll(!showAll)}>{showAll ? "Hide" : "Check / edit"} the other clubs</button>
+          {showAll && bagEditor}
+          <h3 style={{ marginTop: 18 }}>Your name (for the leaderboard)</h3>
+          <input value={myName} maxLength={20} onChange={(e) => setMyName(e.target.value)} placeholder="Name" style={{ fontSize: 16, padding: 8, borderRadius: 8 }} />
+          <h3 style={{ marginTop: 18 }}>Controls</h3>
+          <div className="seg">{(["Tap", "Meter"] as const).map((m) => <button key={m} className={m === swingMode ? "on" : ""} onClick={() => setSwingMode(m)}>{m === "Tap" ? "One tap" : "Swing meter"}</button>)}</div>
+          <p className="muted small">{swingMode === "Tap" ? "Tap HIT and the shot goes at the power shown." : "3 taps: start the swing, stop at the white line for power, then hit the yellow strip for a straight shot. Early pushes right, late pulls left."}</p>
+          <button className="primary" onClick={() => saveBag(draft)}>Let's play</button>
+          <p className="muted small">You can change these any time: Menu → My Bag.</p>
         </div>
       )}
       <div className="credits">{CREDITS}</div>

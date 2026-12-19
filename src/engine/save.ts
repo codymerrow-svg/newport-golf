@@ -7,7 +7,7 @@ import { Club, Golfer, RoundRec, DEFAULT_CLUBS, GOLFER0, HoleRec } from "./engin
 export const SAVE_KEY = "newport-save";
 export const SCHEMA = 1;
 
-export interface Prefs { teeIdx?: number; swingMode?: string; diff?: string; autoFly?: boolean; gimme?: boolean; format?: string; }
+export interface Prefs { teeIdx?: number; swingMode?: string; diff?: string; autoFly?: boolean; gimme?: boolean; format?: string; name?: string; }
 /** Only the club fields a player can customize ("My Bag"). Everything else comes from DEFAULT_CLUBS. */
 export interface BagEntry { id: string; carry: number; lr: number; sb: number; sp: number; }
 export interface Profile { id: string; name: string; bag: BagEntry[]; golfer: Golfer; }
@@ -73,6 +73,7 @@ function cleanPrefs(x: unknown): Prefs {
   const p = (x && typeof x === "object" ? x : {}) as Record<string, unknown>; const o: Prefs = {};
   if (typeof p.teeIdx === "number") o.teeIdx = num(p.teeIdx, 0, 2, 1);
   for (const k of ["swingMode", "diff", "format"] as const) if (typeof p[k] === "string") o[k] = p[k] as string;
+  if (typeof p.name === "string") o.name = p.name.slice(0, 20);
   for (const k of ["autoFly", "gimme"] as const) if (typeof p[k] === "boolean") o[k] = p[k] as boolean;
   return o;
 }

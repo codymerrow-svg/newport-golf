@@ -272,21 +272,31 @@ export function simulate(g: Geo, from: Pt, lie: Lie, club: Club, power: number, 
   let land = add(add(from, d, carry), right, lat);
   const dz = (elevHole(g, land) - elevHole(g, from)) / 3; land = add(add(from, d, Math.max(3, carry - dz)), right, lat);
   if (sw && sw.land) land = sw.land;
+  // Trees are a wall up to TREE_H yds. The ball flies over them only where its arc is above the canopy,
+  // so getting over a close tree line takes a high, shorter shot (High shape, more loft).
+  let clipped = false;
+  { const L = dist(from, land); const u = norm(from, land); const skip = lie === "trees" ? 10 : 2;
+    for (let k = skip; k < L - 1; k += 1.5) {
+      const t = k / L; if (4 * apex * t * (1 - t) >= TREE_H) continue;
+      const p = add(from, u, k);
+      if (lieAt(g, p) === "trees") { land = add(add(p, u, -(1 + rng() * 3)), right, gauss() * 2); carry = Math.max(1, dist(from, land)); clipped = true; break; }
+    } }
   const landLie = lieAt(g, land);
   const mk = (end: Pt, final: Pt, fl: Lie, penalty: number, holed: boolean, note: string): ShotResult => ({ from, land, end, final, lie: fl, penalty, holed, note, carry, total: dist(from, end), putt: false, apex, path: null, bulge: sh.bulge * carry });
   if (landLie === "ob") return mk(land, from, lie, 1, false, "Out of bounds. Stroke and distance: replay from the same spot.");
   if (landLie === "water") { const dr = waterDrop(g, land, from); return mk(land, dr, lieAt(g, dr), 1, false, "Splash! In the water. 1-stroke penalty, drop taken."); }
   const rdir = norm(from, land);
   const descentK = landLie === "green" || landLie === "fringe" ? Math.max(0.38, Math.min(1.4, 1.32 - (apex / Math.max(20, carry)) * 2.3)) : 1;
-  const rollLen = carry * club.roll * sh.roll * descentK * (sw && sw.roll !== undefined ? sw.roll : 1) * rollMult(landLie) * (0.72 + 0.56 * rng()) + (landLie === "green" || landLie === "fringe" ? Math.max(0, 1.2 - apex / 26) : 0);
+  const rollLen = (clipped ? 0.1 : 1) * carry * club.roll * sh.roll * descentK * (sw && sw.roll !== undefined ? sw.roll : 1) * rollMult(landLie) * (0.72 + 0.56 * rng()) + (landLie === "green" || landLie === "fringe" ? Math.max(0, 1.2 - apex / 26) : 0);
   let end = land; let endLie: Lie = landLie;
   for (let k = 0.5; k <= rollLen; k += 0.5) { const p = add(land, rdir, k); const l = lieAt(g, p); end = p; endLie = l; if (l === "water" || l === "sand" || l === "ob" || l === "trees") break; }
   if ((landLie === "green" || landLie === "fringe" || endLie === "green") && cupCheck(land, end, cup, 0.08, 2.5)) return mk(cup, cup, "green", 0, true, "It's in! Holed from off the green.");
   if (endLie === "water") { const dr = waterDrop(g, end, from); return mk(end, dr, lieAt(g, dr), 1, false, "Rolled into the water. 1-stroke penalty, drop taken."); }
   if (endLie === "ob") return mk(end, from, lie, 1, false, "Rolled out of bounds. Stroke and distance.");
   const notes: Partial<Record<Lie, string>> = { sand: "In the bunker.", trees: "In the trees. Punch-out territory.", rough: "In the rough.", green: "On the green.", fairway: "Fairway.", fringe: "Just off the green." };
-  return mk(end, end, endLie, 0, false, notes[endLie] || "");
+  return mk(end, end, endLie, 0, false, clipped ? "Clipped the trees. " + (notes[endLie] || "") : notes[endLie] || "");
 }
+export const TREE_H = 25; // canopy height, yds (~75 ft)
 export function expCarry(c: Club, lie: Lie): number { return (c.carry + c.sb) * carryMult(lie, c) * (lie === "trees" ? 0.8 : 1); }
 export function pickClub(clubs: Club[], d: number, lie: Lie): { idx: number; power: number } {
   const P = clubs.length - 1;
