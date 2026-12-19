@@ -1,7 +1,7 @@
 import {path} from './camera.js'
-import {elevHole,treeAt,teePos,mulberry} from '../src/engine/engine.ts'
+import {elevHole,treeAt,teePos,teeSpot,mulberry} from '../src/engine/engine.ts'
 export function model(g,tee,cup){
- const h=g.hole, start=teePos(g,h.yd[tee]), end=cup||h.gc, rnd=mulberry(h.n*701)
+ const h=g.hole, start=teeSpot(g,tee), end=cup||h.gc, rnd=mulberry(h.n*701)
  const route=[start,...g.line.slice(1,-1).filter(p=>p[1]>start[1]),end]
  const low=start[1]-32,high=end[1]+39,mid=(low+high)/2,L=high-low
  const center=y=>{

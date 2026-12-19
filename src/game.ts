@@ -2,7 +2,7 @@
 // Shot bookkeeping mirrors v9's finishShot: penalties, pick-up at 10, gimmes, FIR/GIR, strokes gained, XP.
 import {
   Geo, Club, BallState, HoleRec, ShotResult, Wind, Pt, Lie, SGTotals, Golfer, SwingMods,
-  getGeos, teePos, defaultAim, pickClub, playsLikeInfo, simulate, puttSetup, puttAimPoint, attrMods,
+  getGeos, teePos, teeSpot, defaultAim, pickClub, playsLikeInfo, simulate, puttSetup, puttAimPoint, attrMods,
   PUTT_DM, DIFF_DM, PUTT_CAP, PUTT_GIMME, scoreName, fmtDist, newBall, shotSG, sgExpected, dist,
   holeXp, addXp, msXp, dailyPin, LIE_LABEL,
 } from "./engine/engine";
@@ -19,7 +19,7 @@ export interface HoleCtx { g: Geo; holeIdx: number; tee: Pt; cup: Pt; par: numbe
 export function holeCtx(holeIdx: number, teeIdx: number, pinIdx?: number): HoleCtx {
   const g = getGeos()[holeIdx];
   const pi = pinIdx ?? dailyPin(g.hole);
-  return { g, holeIdx, tee: teePos(g, g.hole.yd[teeIdx]), cup: [g.hole.pins[pi][1], g.hole.pins[pi][2]], par: g.hole.par };
+  return { g, holeIdx, tee: teeSpot(g, teeIdx), cup: [g.hole.pins[pi][1], g.hole.pins[pi][2]], par: g.hole.par };
 }
 export function lieForShot(b: BallState): Lie { return b.strokes === 0 && b.lie === "tee" ? "tee" : b.lie; }
 export function isPutter(clubs: Club[], idx: number): boolean { return clubs[idx]?.id === "P"; }

@@ -11,6 +11,7 @@ export function initEngine(course: CourseRaw, random?: () => number): void {
   COURSE = course;
   ELEV = decodeElev();
   GEOS = DAY_GEOS = COURSE.H.map(buildGeo); NIGHT_GEOS = [];
+  fixTees();
   if (random) rng = random;
 }
 export function getGeos(): Geo[] { return GEOS; }
@@ -31,7 +32,7 @@ export function toFrame(g: Geo, w: Pt): Pt { const o = g.hole.o, dx = w[0] - o[0
 
 
 export type Pt = [number, number];
-export interface HoleRaw { n: number; par: number; si: number; yd: number[]; line: Pt[]; o: Pt; a: number; g: number; pin: Pt; f: number[]; len: number; fr: number[]; tm: string; tw: number; th: number; gc: Pt; gk: number[]; pins: [string, number, number][]; graw: number; src?: number; }
+export interface HoleRaw { n: number; par: number; si: number; yd: number[]; line: Pt[]; o: Pt; a: number; g: number; pin: Pt; f: number[]; len: number; fr: number[]; tm: string; tw: number; th: number; gc: Pt; gk: number[]; pins: [string, number, number][]; graw: number; src?: number; tf?: (Pt | null)[]; }
 export interface ElevRaw { x0: number; y0: number; c: number; nx: number; ny: number; base: number; m: string; }
 export interface CourseRaw { F: [string, Pt[][]][]; R: Pt[][]; H: HoleRaw[]; B: Pt[]; E: ElevRaw; FC: number[][]; OBS: { t: string; tempF: number; mph: number; dir: number; station: string }; FCAT: string; }
 export const PPY = 3;
@@ -683,8 +684,50 @@ function buildNight(): Geo[] {
     const fr = (w: Pt): Pt => { const ex = w[0] - tee[0], ey = w[1] - tee[1]; return [ex * ca - ey * sa, ex * sa + ey * ca]; };
     const conv = (q: Pt): Pt => fr(toWorld(src, q));
     const par = L < 250 ? 3 : L < 470 ? 4 : 5;
-    const raw: HoleRaw = { ...sh, n: i + 1, par, si: i + 1, yd: [L, L, L], line: [tee, pin], o: tee, a, f: [], len: L,
+    const raw: HoleRaw = { ...sh, tf: undefined, n: i + 1, par, si: i + 1, yd: [L, L, L], line: [tee, pin], o: tee, a, f: [], len: L,
       fr: [0, 0, 0, 0], tm: "", tw: 0, th: 0, gc: conv(sh.gc), pins: sh.pins.map((p) => { const q = conv([p[1], p[2]]); return [p[0], q[0], q[1]] as [string, number, number]; }), src: r.to - 1 };
     const g = buildGeo(raw); g.trees = new Uint8Array(0); return g;
   });
 }
+
+// ---------- tee corrections ----------
+// QA (Golfr + ChatGPT, Dec 19) found these tee spots, placed by yardage along the centre line, sitting in
+// the trees. Each is moved onto the nearest mapped OpenStreetMap tee box whose distance to the green best
+// matches the card; the yardage shown becomes the real distance from that box. Hole 3 Gold uses the club
+// scorecard yardage (259; the data had 334).
+const TEE_FIXES: { hole: number; tee: number; target: number }[] = [
+  { hole: 2, tee: 0, target: 357 }, { hole: 3, tee: 2, target: 259 }, { hole: 8, tee: 0, target: 313 }, { hole: 8, tee: 2, target: 209 },
+  { hole: 10, tee: 2, target: 379 }, { hole: 13, tee: 0, target: 420 }, { hole: 16, tee: 2, target: 105 },
+];
+function fixTees(): void {
+  const g3 = DAY_GEOS[2]; if (g3 && g3.hole.yd[2] === 334) g3.hole.yd = [g3.hole.yd[0], g3.hole.yd[1], 259];
+  for (const f of TEE_FIXES) {
+    const g = DAY_GEOS[f.hole - 1]; if (!g) continue;
+    const line = teePos(g, g.hole.yd[f.tee]);
+    let best: { c: Pt; d: number; score: number } | null = null;
+    for (const q of g.polys) {
+      if (q.k !== "t") continue; const r = q.rings[0]; if (!r || !r.length) continue;
+      const c: Pt = [r.reduce((a, p) => a + p[0], 0) / r.length, r.reduce((a, p) => a + p[1], 0) / r.length];
+      if (dist(c, line) > 70 || lieAt(g, c) === "trees") continue;
+      const d = dist(c, g.center); const score = Math.abs(d - f.target);
+      if (!best || score < best.score) best = { c, d, score };
+    }
+    if (!best) {
+      // no mapped tee box nearby: find the closest grass spot (within 40 yds) with an open first 30 yds toward the fairway
+      let alt: { c: Pt; score: number } | null = null;
+      for (let r = 0; r <= 40; r += 4) for (let k = 0; k < (r ? 16 : 1); k++) {
+        const a = (k / 16) * Math.PI * 2; const c: Pt = [line[0] + Math.cos(a) * r, line[1] + Math.sin(a) * r];
+        const l = lieAt(g, c); if (l === "trees" || l === "water" || l === "ob" || l === "sand") continue;
+        const aim = defaultAim(g, c, "tee", DEFAULT_CLUBS, g.center); const u = norm(c, aim);
+        let n = 0; for (let k2 = 2; k2 <= 30; k2 += 2) if (treeAt(g, add(c, u, k2))) n++;
+        const score = n * 10 + r * 0.2; if (!alt || score < alt.score) alt = { c, score };
+      }
+      if (!alt) continue;
+      const tf = g.hole.tf || [null, null, null]; tf[f.tee] = alt.c; g.hole.tf = tf; continue;
+    }
+    const tf = g.hole.tf || [null, null, null]; tf[f.tee] = best.c; g.hole.tf = tf;
+    const yd = g.hole.yd.slice(); yd[f.tee] = Math.round(best.d); g.hole.yd = yd;
+  }
+}
+/** Where a tee shot starts: the corrected tee box if there is one, else the card yardage along the centre line. */
+export function teeSpot(g: Geo, teeIdx: number): Pt { const f = g.hole.tf?.[teeIdx]; return f ? [f[0], f[1]] : teePos(g, g.hole.yd[teeIdx]); }
