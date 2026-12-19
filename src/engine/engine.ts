@@ -300,7 +300,7 @@ export function simulate(g: Geo, from: Pt, lie: Lie, club: Club, power: number, 
     for (let k = skip; k < L - 1; k += 1.5) {
       const t = k / L; if (4 * apex * t * (1 - t) >= TREE_H) continue;
       const p = airPoint(from,land,bulge,t);
-      if (lieAt(g, p) === "trees") { impact={target:land,fraction:t}; land = add(add(p, u, -(1 + rng() * 3)), right, gauss() * 2); carry = Math.max(1, dist(from, land)); clipped = true; break; }
+      if (treeAt(g, p)) { impact={target:land,fraction:t}; land = add(add(p, u, -(1 + rng() * 3)), right, gauss() * 2); carry = Math.max(1, dist(from, land)); clipped = true; break; }
     } }
   const landLie = lieAt(g, land);
   const mk = (end: Pt, final: Pt, fl: Lie, penalty: number, holed: boolean, note: string): ShotResult => ({ from, land, end, final, lie: fl, penalty, holed, note, carry, total: dist(from, end), putt: false, apex, path: null, bulge, impact });
