@@ -350,3 +350,14 @@ textarea { width: 100%; margin-top: 8px; border-radius: 10px; border: 1px solid 
 .home-card:active { filter: brightness(1.1); }
 
 .round.zoom-btn { font: 900 italic 16px Inter, system-ui, sans-serif; color: #a8ffc9; }
+
+/* auto caddie on the bag setup */
+.setup .setup-auto { transform: skewX(-12deg); display: flex; align-items: center; justify-content: center; max-width: 360px; width: 100%; min-height: 46px; margin: 0 0 12px; border-radius: 10px; border: 1px solid #7dffb0; background: rgba(47,191,113,.16); color: #a8ffc9; }
+.setup .setup-auto span { transform: skewX(12deg); font: 900 italic 16px Inter, system-ui, sans-serif; text-transform: uppercase; letter-spacing: .04em; }
+.setup-a .auto-card { margin-bottom: 12px; padding-bottom: 12px; }
+.setup .auto-card .setup-label { margin: 6px 0 8px; }
+.setup .auto-seg { flex-wrap: wrap; } .setup .auto-seg button { flex: 1 1 40%; min-height: 44px; } .setup .auto-seg button span { font-size: 15px; }
+.setup .auto-levels { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.setup .auto-levels button { min-height: 46px; border-radius: 10px; border: 1px solid rgba(255,255,255,.2); background: rgba(0,0,0,.35); color: #fff; font: 700 14px Inter, system-ui, sans-serif; }
+.setup .auto-levels button:disabled { opacity: .45; }
+.setup .auto-note { margin: 0 0 12px; max-width: 350px; font-size: 13.5px; line-height: 1.4; color: #a8ffc9; font-weight: 600; }

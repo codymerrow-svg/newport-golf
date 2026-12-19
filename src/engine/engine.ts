@@ -37,6 +37,12 @@ export interface ElevRaw { x0: number; y0: number; c: number; nx: number; ny: nu
 export interface CourseRaw { F: [string, Pt[][]][]; R: Pt[][]; H: HoleRaw[]; B: Pt[]; E: ElevRaw; FC: number[][]; OBS: { t: string; tempF: number; mph: number; dir: number; station: string }; FCAT: string; }
 export const PPY = 3;
 export const TEES = ["Blue", "White", "Gold"];
+/** Gold is Newport's women's tee (women's rating 69.1 / slope 117), so Ladies mode plays from Gold. */
+export const teeLabel = (i: number, ladies?: boolean): string => (ladies && i === 2 ? "Ladies" : TEES[i] ?? "");
+/** Auto caddie: a typical driver carry when someone doesn't know theirs. */
+export const AUTO_CARRY: Record<string, number[]> = { Men: [170, 200, 225, 250], Ladies: [120, 140, 160, 185], Senior: [145, 170, 190, 210], Junior: [120, 145, 175, 215] };
+export const AUTO_LEVELS = ["Just starting", "Casual", "Regular", "Low handicap"];
+export function autoTee(carry: number, who: string): { tee: number; ladies: boolean } { if (who === "Ladies") return { tee: 2, ladies: true }; return { tee: carry < 175 ? 2 : carry < 230 ? 1 : 0, ladies: false }; }
 export const TEE_COLORS = ["#2f6fe0", "#f4f4f4", "#e8b83a"];
 export const RATING: [number, number][] = [[71.9, 127], [70.0, 125], [64.3, 111]];
 export const ATTRIB = "Imagery: Esri, Maxar, Earthstar Geographics, and the GIS User Community · Powered by Esri · Map data © OpenStreetMap contributors (ODbL) · Elevation: USGS 3DEP lidar · Weather: National Weather Service";

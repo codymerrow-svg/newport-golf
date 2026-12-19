@@ -4,7 +4,7 @@ import {Heritage} from './Heritage'
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
 import {
-  Club, addXp, setCourseMode, NIGHT_ROUTE, dayGeos, Pt, HoleRec, Golfer, Advice, COURSE, TEES, SHAPES, getGeos, emptyHoles, playsLikeBreakdown, caddieAdvice, shapeFx,
+  Club, addXp, setCourseMode, teeLabel, AUTO_CARRY, AUTO_LEVELS, autoTee, NIGHT_ROUTE, dayGeos, Pt, HoleRec, Golfer, Advice, COURSE, TEES, SHAPES, getGeos, emptyHoles, playsLikeBreakdown, caddieAdvice, shapeFx,
   dist, norm, fmtDist, puttElevationInfo,
 } from "./engine/engine";
 import { SaveV1, loadSave, writeSave, profileByName, bagToClubs, exportSave, importSave, addRound } from "./engine/save";
@@ -44,6 +44,8 @@ export default function App() {
   const [golfer, setGolfer] = useState<Golfer>(prof.golfer);
 
   const [teeIdx, setTeeIdx] = useState<number>(save.prefs.teeIdx ?? 1);
+  const [ladies, setLadies] = useState<boolean>(save.prefs.ladies ?? false);
+  const [acWho, setAcWho] = useState<string | null>(null); const [acOpen, setAcOpen] = useState(false); const [acNote, setAcNote] = useState("");
   const [diff, setDiff] = useState<Diff>((DIFFS as string[]).includes(save.prefs.diff || "") ? (save.prefs.diff as Diff) : "Amateur");
   const [swingMode, setSwingMode] = useState<"Tap" | "Meter">(save.prefs.swingMode === "Meter" ? "Meter" : "Tap");
   const [taps, setTaps] = useState(0);
@@ -141,9 +143,9 @@ export default function App() {
   // keep prefs saved
   useEffect(() => {
     // Tournament settings apply only to the active event, not future rounds or cloud prefs.
-    const n = { ...save, prefs: { ...save.prefs, ...(event ? {} : { teeIdx, diff, gimme }), swingMode, sfx, haptics, name: myName.trim() || undefined, ball: ballColor } };
+    const n = { ...save, prefs: { ...save.prefs, ...(event ? {} : { teeIdx, diff, gimme, ladies }), swingMode, sfx, haptics, name: myName.trim() || undefined, ball: ballColor } };
     setSave(n); persist(n);
-  }, [event, teeIdx, diff, gimme, swingMode, sfx, haptics, myName, ballColor]);
+  }, [event, teeIdx, diff, gimme, ladies, swingMode, sfx, haptics, myName, ballColor]);
   // chip fades on its own; it never blocks play
   useEffect(() => { if (!chip) return; const t = setTimeout(() => setChip(null), 4500); return () => clearTimeout(t); }, [chip]);
 
@@ -363,7 +365,7 @@ export default function App() {
       <div className="top-stack">
       {!setupOpen && <button className="hud" onClick={() => setHudOpen(!hudOpen)} aria-expanded={hudOpen}>
         <div className="hud-row">
-          <span className="hud-hole"><b>{night ? `Night ${h.g.hole.n} · ${NIGHT_ROUTE[h.g.hole.n - 1]?.name ?? ""}` : `Hole ${h.g.hole.n}`}</b><small>Par {h.par} · {h.g.hole.yd[teeIdx]}y</small></span>
+          <span className="hud-hole"><b>{night ? `Night ${h.g.hole.n} · ${NIGHT_ROUTE[h.g.hole.n - 1]?.name ?? ""}` : `Hole ${h.g.hole.n}`}</b><small>Par {h.par} · {h.g.hole.yd[teeIdx]}y{ladies && teeIdx === 2 && !night && !event ? " · Ladies" : ""}</small></span>
           <span className={elevation ? "hud-dist has-putt-read" : "hud-dist"}><b>{fmtDist(toPin, onGreen)}</b><small>{putt ? (slopeLabel ? `${slopeLabel}${guideFt !== null ? ` · ~${guideFt} ft (est.)` : ""}` : "to the cup") : `aim ${Math.round(pl.raw)} · plays ${Math.round(pl.pl)} (Est.)`}</small></span>
           <span className="hud-right"><b className="hud-score">{fmtToPar(scoreTP)}</b>
             <small className="hud-wind"><i style={{ transform: `rotate(${windArrowDeg(wind, putt ? dirToPin : norm(ball.pos, target))}deg)` }}>↑</i> {wind.mph} mph</small></span>
@@ -517,7 +519,8 @@ export default function App() {
           })()}
           <label className="small">Leaderboard name <input value={myName} maxLength={20} onChange={(e) => setMyName(e.target.value)} placeholder="Your name" /></label>
           <h3>Tees</h3>
-          <div className="seg">{TEES.map((t, i) => <button key={t} className={i === teeIdx ? "on" : ""} disabled={!!event || night} onClick={() => setTeeIdx(i)}>{t}</button>)}</div>
+          <div className="seg">{TEES.map((t, i) => <button key={t} className={i === teeIdx && !(ladies && i === 2) ? "on" : ""} disabled={!!event || night} onClick={() => { setTeeIdx(i); setLadies(false); }}>{t}</button>)}
+            <button className={ladies && teeIdx === 2 ? "on" : ""} disabled={!!event || night} onClick={() => { setTeeIdx(2); setLadies(true); }} aria-label="Ladies tees (plays from Gold, Newport's women's tee)">Ladies</button></div>
           {night && <p className="muted small">Fixed tees on Night Nine.</p>}
           <h3>Sound</h3>
           <div className="seg feedback-setting" role="group" aria-label="Sound">{[true, false].map((on) => <button key={String(on)} className={sfx === on ? "on" : ""} aria-pressed={sfx === on} onClick={() => setSfx(on)}>{on ? "On" : "Off"}</button>)}</div>
@@ -678,6 +681,19 @@ export default function App() {
           <small className="sa-kicker">Player setup</small>
           <h1 className="sa-title">Set up<br />your bag</h1>
           <p className="setup-lead">How far does your driver <b>carry</b>? We'll work out the rest of your clubs.</p>
+          <button className="setup-auto" onClick={() => setAcOpen(!acOpen)} aria-expanded={acOpen}><span>Not sure? Auto caddie</span></button>
+          {acOpen && (
+            <div className="setup-card auto-card">
+              <div className="setup-label">Who's playing?</div>
+              <div className="seg setup-seg auto-seg" role="group" aria-label="Who's playing">{Object.keys(AUTO_CARRY).map((w) => <button key={w} className={w === acWho ? "on" : ""} aria-pressed={w === acWho} onClick={() => setAcWho(w)}><span>{w}</span></button>)}</div>
+              <div className="setup-label">How often do you play?</div>
+              <div className="auto-levels" role="group" aria-label="Experience">{AUTO_LEVELS.map((lv, i) => <button key={lv} disabled={!acWho} onClick={() => {
+                const w = acWho as string; const c = AUTO_CARRY[w][i]; setDriver(c); const t = autoTee(c, w); setTeeIdx(t.tee); setLadies(t.ladies);
+                setAcNote(`Caddie's pick: ${c}-yard driver carry, ${teeLabel(t.tee, t.ladies)} tees. Fine-tune below any time.`); setAcOpen(false);
+              }}>{lv}</button>)}</div>
+            </div>
+          )}
+          {acNote && <p className="auto-note" role="status">{acNote}</p>}
           <div className="setup-card">
             <div className="sa-carry"><span className="setup-label">Driver carry</span><span className="big">{drv}<small> yds</small></span></div>
             <input type="range" min={DRIVER_MIN} max={DRIVER_MAX} step={5} value={drv} onChange={(e) => setDriver(Number(e.target.value))} aria-label="Driver carry"
