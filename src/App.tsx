@@ -670,16 +670,12 @@ export default function App() {
         );
       })()}
       {setupOpen && (
-        <div className="setup setup-v2">
-          <div className="v2-brand">
-            <small>Newport Golf Club · Player Setup</small>
-            <h1>Set up your bag</h1>
-            <div className="v2-rule" aria-hidden="true"><i /><b /><i /></div>
-          </div>
-          <p className="setup-lead">How far does your driver <b>carry</b> (in the air, before it rolls)? We'll work out the rest of your clubs from there.</p>
-          <div className="setup-card v2-card">
-            <div className="v2-kicker">Driver carry</div>
-            <div className="big">{drv}<small> yds</small></div>
+        <div className="setup setup-a">
+          <small className="sa-kicker">Player setup</small>
+          <h1 className="sa-title">Set up<br />your bag</h1>
+          <p className="setup-lead">How far does your driver <b>carry</b>? We'll work out the rest of your clubs.</p>
+          <div className="setup-card">
+            <div className="sa-carry"><span className="setup-label">Driver carry</span><span className="big">{drv}<small> yds</small></span></div>
             <input type="range" min={DRIVER_MIN} max={DRIVER_MAX} step={5} value={drv} onChange={(e) => setDriver(Number(e.target.value))} aria-label="Driver carry"
               style={{ "--pct": `${((drv - DRIVER_MIN) / (DRIVER_MAX - DRIVER_MIN)) * 100}%` } as CSSProperties} />
             <div className="v2-ticks" aria-hidden="true">
@@ -689,12 +685,12 @@ export default function App() {
             <button className="setup-link" onClick={() => setShowAll(!showAll)} aria-expanded={showAll}>{showAll ? "Hide" : "Check / edit"} the other clubs</button>
             {showAll && bagEditor}
           </div>
-          <h3 className="setup-label"><label htmlFor="setup-name">Your name (for the leaderboard)</label></h3>
-          <input id="setup-name" className="setup-name" value={myName} maxLength={20} onChange={(e) => setMyName(e.target.value)} placeholder="Name" autoComplete="nickname" />
+          <h3 className="setup-label"><label htmlFor="setup-name">Your name</label></h3>
+          <input id="setup-name" className="setup-name" value={myName} maxLength={20} onChange={(e) => setMyName(e.target.value)} placeholder="Name for the leaderboard" autoComplete="nickname" />
           <h3 className="setup-label">Controls</h3>
-          <div className="seg setup-seg v2-seg" role="group" aria-label="Controls">{(["Tap", "Meter"] as const).map((m) => <button key={m} className={m === swingMode ? "on" : ""} aria-pressed={m === swingMode} onClick={() => setSwingMode(m)}><span>{m === "Tap" ? "One tap" : "Swing meter"}</span></button>)}</div>
+          <div className="seg setup-seg" role="group" aria-label="Controls">{(["Tap", "Meter"] as const).map((m) => <button key={m} className={m === swingMode ? "on" : ""} aria-pressed={m === swingMode} onClick={() => setSwingMode(m)}><span>{m === "Tap" ? "One tap" : "Swing meter"}</span></button>)}</div>
           <p className="setup-help">{swingMode === "Tap" ? "Tap HIT and the shot goes at the power shown." : "3 taps: start the swing, stop at the white line for power, then hit the yellow strip for a straight shot. Early pushes right, late pulls left."}</p>
-          <button className="setup-cta v2-cta primary" onClick={() => saveBag(draft)}><span>Let's play</span></button>
+          <button className="setup-cta primary" onClick={() => saveBag(draft)}><span>Let's play</span></button>
           <p className="setup-foot">You can change these any time: Menu → My Bag.</p>
         </div>
       )}
