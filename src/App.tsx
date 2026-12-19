@@ -224,6 +224,8 @@ export default function App() {
   const [autoIntro,setAutoIntro]=useState(()=>{try{return localStorage.getItem('newport-heritage-auto')!=='off'}catch{return true}})
   const visited=useRef(new Set<number>())
   const [setupOpen, setSetupOpen] = useState<boolean>(prof.bag.length === 0);
+  const [home, setHome] = useState(true); // main menu on launch
+  const [homeTip, setHomeTip] = useState("Play Newport Golf Club, hole by hole.");
   const [drv, setDrv] = useState<number>(prof.bag.find((b) => b.id === "D")?.carry ?? 230);
   const [draft, setDraft] = useState<BagEntry[]>(() => (prof.bag.length ? prof.bag : bagFromDriver(230)));
   const [showAll, setShowAll] = useState(false);
@@ -232,7 +234,7 @@ export default function App() {
     const p = profileByName(save, PLAYER); p.bag = clean;
     const n = { ...save }; setSave(n); persist(n);
     setS(autoSetup(h, ball, bagToClubs(clean), wind, diff));
-    setDraft(clean); setSetupOpen(false); setSheet(null);
+    setDraft(clean); if (setupOpen) setHome(false); setSetupOpen(false); setSheet(null);
   };
   const setDriver = (v: number) => { setDrv(v); setDraft(bagFromDriver(v)); };
   const editClub = (id: string, v: string) => setDraft((d) => d.map((b) => (b.id === id ? { ...b, carry: Math.max(30, Math.min(340, Number(v) || 0)) } : b)));
@@ -250,10 +252,10 @@ export default function App() {
   const showRead = diff === "Beginner" || diff === "Amateur";
 
   useEffect(()=>{
-    if(setupOpen || flight || ball.strokes || night || visited.current.has(holeIdx))return
+    if(setupOpen || home || flight || ball.strokes || night || visited.current.has(holeIdx))return
     visited.current.add(holeIdx)
     if(autoIntro && !window.matchMedia('(prefers-reduced-motion: reduce)').matches)setIntro(true)
-  },[holeIdx,setupOpen,autoIntro,flight,ball.strokes,night])
+  },[holeIdx,setupOpen,autoIntro,flight,ball.strokes,night,home])
   return (
     <div className="app">
       {intro && !flight && !night && <Heritage hole={holeIdx} tee={teeIdx} cup={h.cup} onDone={()=>setIntro(false)}/>} 
@@ -360,6 +362,7 @@ export default function App() {
             <button key={i} className={i === holeIdx ? "on" : ""} onClick={() => setHoleIdx(i)}>{g.hole.n}<small>{holes[i].score ?? ""}</small></button>
           ))}</div>
           {event && <p className="small">Playing <b>{event.name}</b> (target {fmtToPar(event.target)}). <button className="linkish" onClick={quitEvent}>Quit event</button></p>}
+          <button onClick={() => { setSheet(null); setHome(true); }}>Main menu</button>
           <button onClick={startNight} className="nightbtn">{night ? "Restart Night Nine" : "Night Nine (under the lights)"}</button>
           <button className="primary" onClick={() => { if (event) endEvent(); leaveNight(); setCourseMode(false); setHoles(emptyHoles()); roundId.current = Math.random().toString(36).slice(2); setHoleIdx(0); setBall(freshBall(holeCtx(0, teeIdx))); setSheet(null); }}>New round</button>
           <div className="row">
@@ -471,6 +474,39 @@ export default function App() {
           <button className="primary" onClick={() => saveBag(draft)}>Save bag</button>
         </div>
       )}
+      {home && !setupOpen && (() => {
+        const c = playerCard(golfer.xp, save.rounds);
+        const inProgress = holes.some((x) => x.score !== null) || ball.strokes > 0;
+        const go = (fn: () => void) => () => { setHome(false); fn(); };
+        const items: { label: string; tip: string; act: () => void }[] = [
+          ...(inProgress ? [{ label: "Continue", tip: night ? "Back to your Night Nine round." : event ? `Back to ${event.name}.` : `Back to your round on hole ${holeIdx + 1}.`, act: go(() => setSheet(null)) }] : []),
+          { label: "Career", tip: "Take your golfer from Rookie to Newport Legend: season events, profile and unlocks.", act: go(() => { setCMsg(""); setSheet("career"); }) },
+          { label: "Quick round", tip: "Eighteen holes at Newport, your tees, your difficulty.", act: go(() => { if (event) endEvent(); leaveNight(); setCourseMode(false); setHoles(emptyHoles()); roundId.current = Math.random().toString(36).slice(2); setHoleIdx(0); setBall(freshBall(holeCtx(0, teeIdx))); setSheet(null); }) },
+          { label: "Night Nine", tip: "Nine crossover holes under the lights. Holes 2–4 are dark tonight.", act: go(startNight) },
+          { label: "Leaderboard", tip: "The top 3 rounds from everyone who plays.", act: go(() => { loadBoard(); setSheet("menu"); }) },
+          { label: "My bag", tip: "Set your driver carry and fine-tune every club.", act: go(() => { setDraft(prof.bag.length ? prof.bag : bagFromDriver(drv)); setSheet("bag"); }) },
+          { label: "Options", tip: "Tees, difficulty, swing style, flyovers and backup.", act: go(() => { loadBoard(); setSheet("menu"); }) },
+        ];
+        return (
+          <div className="home" role="dialog" aria-label="Main menu">
+            <div className="home-brand"><small>NEWPORT, NEW HAMPSHIRE</small><h1>Newport<br />Golf Club</h1></div>
+            <nav className="home-nav">
+              {items.map((it, i) => (
+                <button key={it.label} className={"home-btn" + (i === 0 ? " first" : "")} style={{ marginLeft: `${Math.abs(i - 2.5) * 10}px` }}
+                  onClick={it.act} onFocus={() => setHomeTip(it.tip)} onMouseEnter={() => setHomeTip(it.tip)} onTouchStart={() => setHomeTip(it.tip)}>
+                  <span>{it.label}</span>
+                </button>
+              ))}
+            </nav>
+            <p className="home-tip" aria-live="polite">{homeTip}</p>
+            <div className="home-card">
+              <div><b>{login?.name || myName || "Guest golfer"}</b><small>{titleFor(c.level)} · Level {c.level}</small></div>
+              <div><small>Handicap</small><b>{c.handicap ?? "–"}</b></div>
+              <div><small>Best</small><b>{c.best === null ? "–" : fmtToPar(c.best)}</b></div>
+            </div>
+          </div>
+        );
+      })()}
       {setupOpen && (
         <div className="setup">
           <h2>Set up your bag</h2>
