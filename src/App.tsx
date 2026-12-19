@@ -1,3 +1,5 @@
+import { unlockSound, playStrike, playLand, playCup, vibrate } from "./audio";
+import type { Lie } from "./engine/engine";
 import {Heritage} from './Heritage'
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
@@ -8,7 +10,7 @@ import {
 import { SaveV1, loadSave, writeSave, profileByName, bagToClubs, exportSave, importSave, addRound } from "./engine/save";
 import MapCanvas, { Flight, PuttReadMode } from "./MapCanvas";
 import SwingMeter from "./SwingMeter";
-import { meterOutcome } from "./engine/engine";
+import { meterOutcome, METER_TOL } from "./engine/engine";
 import { fetchTop, postScore, Score } from "./leaderboard";
 import { CareerLogin, CAREER_KEY, createCareer, loadCareer, pushCareer, playerCard, fullRounds, BALLS, titleFor, validName, validPin } from "./career";
 import { emptySave, storage } from "./engine/save";
@@ -44,6 +46,9 @@ export default function App() {
   const [swingMode, setSwingMode] = useState<"Tap" | "Meter">(save.prefs.swingMode === "Meter" ? "Meter" : "Tap");
   const [taps, setTaps] = useState(0);
   const [meterActive, setMeterActive] = useState(false);
+  const [meterMiss, setMeterMiss] = useState<boolean | null>(null);
+  const [sfx, setSfx] = useState(save.prefs.sfx ?? true);
+  const [haptics, setHaptics] = useState(save.prefs.haptics ?? true);
   // ---- career (cloud profile by name + PIN) ----
   const [login, setLogin] = useState<CareerLogin | null>(() => { try { const x = JSON.parse(storage().getItem(CAREER_KEY) || "null"); return x && typeof x.id === "string" && x.id.length === 64 ? x : null; } catch { return null; } });
   const pushT = useRef(0);
@@ -112,15 +117,15 @@ export default function App() {
   // new hole (or tee change): reset the ball and set up the first shot
   useEffect(() => {
     const b = freshBall(h); setBall(b); setS(autoSetup(h, b, clubs, wind, diff)); setShape("Straight"); setBoost(false);
-    setFlight(null); setMeterActive(false); pending.current = null; firing.current = false; setAdvice(null); setSheet(null);
+    setFlight(null); setMeterActive(false); setMeterMiss(null); pending.current = null; firing.current = false; setAdvice(null); setSheet(null);
     setChip((prev) => prev?.shotHole && prev.shotHole !== h ? null : prev);
   }, [h]);
   // keep prefs saved
   useEffect(() => {
     // Tournament settings apply only to the active event, not future rounds or cloud prefs.
-    const n = { ...save, prefs: { ...save.prefs, ...(event ? {} : { teeIdx, diff, gimme }), swingMode, name: myName.trim() || undefined, ball: ballColor } };
+    const n = { ...save, prefs: { ...save.prefs, ...(event ? {} : { teeIdx, diff, gimme }), swingMode, sfx, haptics, name: myName.trim() || undefined, ball: ballColor } };
     setSave(n); persist(n);
-  }, [event, teeIdx, diff, gimme, swingMode, myName, ballColor]);
+  }, [event, teeIdx, diff, gimme, swingMode, sfx, haptics, myName, ballColor]);
   // chip fades on its own; it never blocks play
   useEffect(() => { if (!chip) return; const t = setTimeout(() => setChip(null), 4500); return () => clearTimeout(t); }, [chip]);
 
@@ -137,19 +142,35 @@ export default function App() {
 
   const hitTap = () => {
     if (flight || ball.holed || firing.current) return;
+    if (!meterActive) { setMeterMiss(null); if (sfx) unlockSound(); }
     if (swingMode === "Meter") { setSheet(null); setMeterActive(true); setTaps((t) => t + 1); return; }
     hit();
   };
   const onMeter = (pPos: number, acc: number) => {
-    setMeterActive(false); hit(meterOutcome(pPos, acc, diff, putt));
+    const miss = pPos > 1 || Math.abs(acc) > (METER_TOL[diff] ?? 0.03);
+    setMeterActive(false); setMeterMiss(miss); hit(meterOutcome(pPos, acc, diff, putt), !miss);
   };
-  const hit = (meter?: ReturnType<typeof meterOutcome>) => {
+  const hit = (meter?: ReturnType<typeof meterOutcome>, good = true) => {
     if (flight || ball.holed || firing.current) return; // guards double taps and taps mid-flight
     firing.current = true; setSheet(null);
     const out = takeShot({ h, ball, clubs, s, shape, boost, wind, diff, gimme, golfer, meter, awardHoleXp: !daily });
+    if (sfx) playStrike(club.id, good);
+    if (haptics) vibrate(12);
     pending.current = out; setBoost(false); setAdvice(null);
     const r = out.r; const d1 = r.putt ? 0 : 0.9 + r.carry / 170; const d2 = r.putt ? 0.5 + Math.sqrt(r.total) * 0.45 : 0.65 + dist(r.land, r.end) / 35;
     setFlight({ r, t0: performance.now(), d1, d2 });
+  };
+
+  const onImpact = (stage: "land" | "cup", lie: Lie) => {
+    const shot = pending.current;
+    if (!shot) return;
+    if (stage === "cup") {
+      if (sfx) playCup((shot.holeRec?.score ?? h.par) - h.par);
+      if (haptics) vibrate([10, 30, 18]);
+    } else {
+      if (sfx) playLand(lie);
+      if (haptics && (lie === "water" || lie === "trees" || lie === "ob" || lie === "sand")) vibrate(25);
+    }
   };
 
   const onFlightDone = () => {
@@ -300,7 +321,7 @@ export default function App() {
     <div className={home && !setupOpen ? "app is-home" : "app"}>
       {intro && !flight && !night && <Heritage hole={courseHoleIdx} tee={teeIdx} cup={h.cup} onDone={()=>setIntro(false)}/>}
       <MapCanvas h={h} ball={ball} clubs={clubs} s={s} wind={wind} diff={diff} shape={shape} boost={boost}
-        flight={flight} onFlightDone={onFlightDone} onAim={onAim} showRead={showRead} puttReadMode={puttReadMode} ballColor={ballColor} night={night} />
+        flight={flight} onImpact={onImpact} onFlightDone={onFlightDone} onAim={onAim} showRead={showRead} puttReadMode={puttReadMode} ballColor={ballColor} night={night} />
 
       {/* Stack the result below the actual HUD height, even when expanded. */}
       <div className="top-stack">
@@ -338,6 +359,7 @@ export default function App() {
         <button className="round" onClick={openCaddie} aria-label="Caddie" disabled={!!flight || ball.holed}>🧢</button>
       </div>}
 
+      {flight && meterMiss !== null && <div className="meter meter-impact" aria-hidden="true"><div className={`meter-bar impact-pulse${meterMiss ? " is-miss" : ""}`} /></div>}
       {swingMode === "Meter" && !flight && !ball.holed && (
         <SwingMeter key={holeIdx + "-" + ball.strokes} taps={taps} diff={diff} target={s.power / 100} putt={putt} onDone={onMeter} />
       )}
@@ -441,7 +463,13 @@ export default function App() {
           })()}
           <label className="small">Leaderboard name <input value={myName} maxLength={20} onChange={(e) => setMyName(e.target.value)} placeholder="Your name" /></label>
           <h3>Tees</h3>
-          <div className="seg">{TEES.map((t, i) => <button key={t} className={i === teeIdx ? "on" : ""} disabled={!!event} onClick={() => setTeeIdx(i)}>{t}</button>)}</div>
+          <div className="seg">{TEES.map((t, i) => <button key={t} className={i === teeIdx ? "on" : ""} disabled={!!event || night} onClick={() => setTeeIdx(i)}>{t}</button>)}</div>
+          {night && <p className="muted small">Fixed tees on Night Nine.</p>}
+          <h3>Sound</h3>
+          <div className="seg feedback-setting" role="group" aria-label="Sound">{[true, false].map((on) => <button key={String(on)} className={sfx === on ? "on" : ""} aria-pressed={sfx === on} onClick={() => setSfx(on)}>{on ? "On" : "Off"}</button>)}</div>
+          <h3>Vibration</h3>
+          <div className="seg feedback-setting" role="group" aria-label="Vibration">{[true, false].map((on) => <button key={String(on)} className={haptics === on ? "on" : ""} aria-pressed={haptics === on} onClick={() => setHaptics(on)}>{on ? "On" : "Off"}</button>)}</div>
+          {typeof navigator.vibrate !== "function" && <p className="muted small">Vibration isn’t available in this browser.</p>}
           <h3>Swing</h3>
           <div className="seg">{(["Tap", "Meter"] as const).map((m) => <button key={m} className={m === swingMode ? "on" : ""} onClick={() => setSwingMode(m)}>{m === "Tap" ? "One tap" : "Swing meter"}</button>)}</div>
           <h3>Difficulty</h3>

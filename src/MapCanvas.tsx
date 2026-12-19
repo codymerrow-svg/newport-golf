@@ -3,7 +3,7 @@
 // hears about the aim once, on release.
 import { useEffect, useRef } from "react";
 import {
-  Club, BallState, Pt, Wind, ShotResult, View, Geo,
+  Club, BallState, Pt, Wind, ShotResult, View, Geo, Lie, lieAt,
   airPoint, inFlight, computeView, decodeTrees, dispersionInfo, rollPutt, dist, PUTT_CAP, greenZ, greenGrad, dayGeos, toWorld, toFrame,
 } from "./engine/engine";
 import { HoleCtx, Setup, lieForShot, puttTarget, Diff } from "./game";
@@ -14,7 +14,32 @@ export type PuttReadMode = "beads" | "contours" | "off";
 export interface Flight { r: ShotResult; t0: number; d1: number; d2: number; }
 interface Props {
   h: HoleCtx; ball: BallState; clubs: Club[]; s: Setup; wind: Wind; diff: Diff; shape: string; boost: boolean;
+  onImpact?: (stage: "land" | "cup", lie: Lie) => void;
   flight: Flight | null; onFlightDone: () => void; onAim: (p: Pt) => void; showRead: boolean; puttReadMode: PuttReadMode; ballColor?: string; night?: boolean;
+}
+type Impact = { stage: "land" | "cup"; lie: Lie; pos: Pt; at: number };
+const IMPACT_MS = 320;
+function drawImpact(ctx: CanvasRenderingContext2D, impact: Impact, x: number, y: number, elapsed: number, reduced: boolean) {
+  const p = reduced ? 0.35 : Math.max(0, Math.min(1, elapsed / IMPACT_MS));
+  const radius = 5 + p * (impact.stage === "cup" ? 20 : 14);
+  ctx.save(); ctx.globalAlpha = reduced ? 0.9 : 1 - p * 0.9;
+  ctx.lineWidth = 1.8; ctx.setLineDash([]);
+  const ring = (r: number) => { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke(); };
+  if (impact.stage === "cup") { ctx.strokeStyle = "#ffd372"; ring(radius); ring(radius + 4); }
+  else if (impact.lie === "water") { ctx.strokeStyle = "#80efff"; ring(radius); ring(radius + 4); }
+  else if (impact.lie === "sand") { ctx.strokeStyle = "#f6d6a7"; ctx.setLineDash([2.5, 2]); ring(radius); }
+  else if (impact.lie === "trees") {
+    // A pale under-stroke keeps the dark green ticks readable against the canopy.
+    ctx.beginPath();
+    for (let i = 0; i < 7; i++) {
+      const a = i * Math.PI * 2 / 7, dx = Math.cos(a), dy = Math.sin(a);
+      ctx.moveTo(x + radius * dx, y + radius * dy);
+      ctx.lineTo(x + (radius + 5) * dx, y + (radius + 5) * dy);
+    }
+    ctx.strokeStyle = "#d1ebbd"; ctx.lineWidth = 3.8; ctx.stroke();
+    ctx.strokeStyle = "#235b37"; ctx.lineWidth = 1.8; ctx.stroke();
+  } else { ctx.strokeStyle = "#fff"; ring(radius); }
+  ctx.restore();
 }
 const THUMB_OFFSET = 64; // px the aim sits above the finger while dragging, so the thumb doesn't hide it
 
@@ -90,6 +115,7 @@ export default function MapCanvas(p: Props) {
   const rafRef = useRef(0);
   const beadTimer = useRef(0);
   const doneRef = useRef<ShotResult | null>(null);
+  const impacts = useRef<{ result: ShotResult | null; seen: Set<string>; rings: Impact[] }>({ result: null, seen: new Set(), rings: [] });
   const propsRef = useRef(p); propsRef.current = p;
 
   const viewOf = (): View => {
@@ -178,15 +204,25 @@ export default function MapCanvas(p: Props) {
       ctx.beginPath(); ctx.moveTo(X(target) - 14, Y(target)); ctx.lineTo(X(target) + 14, Y(target)); ctx.moveTo(X(target), Y(target) - 14); ctx.lineTo(X(target), Y(target) + 14); ctx.stroke();
     }
 
+    // The rings are independent of shot playback; the cup cue does not defer scoring.
+    const now = performance.now(), reduceImpact = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const fx = impacts.current;
+    if (F && fx.result !== F.r) { fx.result = F.r; fx.seen.clear(); fx.rings = []; }
+    const impact = (stage: Impact["stage"], lie: Lie, pos: Pt) => {
+      if (fx.seen.has(stage)) return;
+      fx.seen.add(stage); fx.rings.push({ stage, lie, pos, at: now });
+      P.onImpact?.(stage, lie);
+    };
     // ball (in flight or at rest)
     let bp: Pt = ball.pos; let lift = 0; let animating = false;
     if (F) {
-      const t = (performance.now() - F.t0) / 1000; const r = F.r;
+      const t = (now - F.t0) / 1000; const r = F.r;
       if (r.putt && r.path) {
-        const k = Math.min(1, t / F.d2); const e = 1 - Math.pow(1 - k, 2); const idx = Math.min(r.path.length - 1, Math.floor(e * (r.path.length - 1))); bp = r.path[idx];
+        const k = reduceImpact ? 1 : Math.max(0, Math.min(1, t / F.d2)); const e = 1 - Math.pow(1 - k, 2); const idx = Math.min(r.path.length - 1, Math.floor(e * (r.path.length - 1))); bp = r.path[idx];
+        if (k === 1 && r.holed) impact("cup", "green", P.h.cup);
         animating = k < 1;
       } else {
-        const still=window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        const still=reduceImpact
         const u=still?1:Math.max(0,Math.min(1,t/F.d1))
         const k=still?1:Math.min(1,Math.max(0,(t-F.d1)/F.d2))
         const ease=k*(2-k)
@@ -204,8 +240,8 @@ export default function MapCanvas(p: Props) {
           const dx=r.end[0]-r.land[0],dy=r.end[1]-r.land[1]
           bp=[r.land[0]+dx*ease,r.land[1]+dy*ease]
           lift=k<.38?Math.sin(Math.PI*k/.38)*Math.min(8,Math.hypot(dx,dy)*v.s*.55,r.apex*.35):0
-          ctx.beginPath();ctx.arc(X(r.land),Y(r.land),7,0,2*Math.PI)
-          ctx.strokeStyle='white';ctx.lineWidth=1.6;ctx.stroke()
+          impact("land", r.impact ? "trees" : lieAt(P.h.g, r.land), r.land);
+          if (k === 1 && r.holed) impact("cup", "green", P.h.cup);
           ctx.beginPath();ctx.moveTo(X(r.land),Y(r.land));ctx.lineTo(X(bp),Y(bp))
           ctx.strokeStyle='#ffbd54';ctx.lineWidth=3;ctx.stroke()
         }
@@ -214,12 +250,14 @@ export default function MapCanvas(p: Props) {
       }
       if (!animating && doneRef.current !== r) { doneRef.current = r; setTimeout(() => propsRef.current.onFlightDone(), 0); }
     }
+    fx.rings = fx.rings.filter(f => now - f.at < IMPACT_MS);
+    for (const f of fx.rings) drawImpact(ctx, f, X(f.pos), Y(f.pos), now - f.at, reduceImpact);
     if (!ball.holed || F) {
       if (lift > 0) { ctx.fillStyle = "rgba(0,0,0,0.3)"; ctx.beginPath(); ctx.arc(X(bp), Y(bp), 3.5, 0, Math.PI * 2); ctx.fill(); }
       if (P.night) { ctx.shadowColor = P.ballColor && P.ballColor !== "#ffffff" ? P.ballColor : "#b6ff6a"; ctx.shadowBlur = 14; }
       ctx.fillStyle = P.night && (!P.ballColor || P.ballColor === "#ffffff") ? "#c8ff7a" : P.ballColor || "#fff"; ctx.strokeStyle = "rgba(0,0,0,0.6)"; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(X(bp), Y(bp) - lift, F && !F.r.putt ? 6.5 : 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.shadowBlur = 0;
     }
-    if (animating) request();
+    if (animating || fx.rings.length) request();
     else if (beadsLive) { if (!beadTimer.current) beadTimer.current = window.setTimeout(() => { beadTimer.current = 0; request(); }, 33); } // ~30 fps, only while putting
   };
   const request = () => { if (!rafRef.current) rafRef.current = requestAnimationFrame(draw); };
@@ -235,6 +273,7 @@ export default function MapCanvas(p: Props) {
     };
     upd(); const ro = new ResizeObserver(upd); ro.observe(el); return () => ro.disconnect();
   }, []);
+  useEffect(() => { impacts.current.rings = []; }, [p.h.holeIdx, p.night]);
   // redraw whenever game state changes
   useEffect(() => { aimRef.current = null; request(); }, [p.h, p.ball, p.s, p.wind, p.diff, p.shape, p.boost, p.flight, p.clubs, p.showRead, p.puttReadMode]);
   useEffect(() => () => { if (beadTimer.current) clearTimeout(beadTimer.current); if (rafRef.current) cancelAnimationFrame(rafRef.current); }, []);

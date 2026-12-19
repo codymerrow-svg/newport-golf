@@ -1,0 +1,87 @@
+// Original short cues, synthesized only after an explicitly initiated swing.
+import type { Lie } from "./engine/engine";
+
+let context: AudioContext | undefined;
+let resume: Promise<void> | undefined;
+let noise: AudioBuffer | undefined;
+
+export function unlockSound() {
+  try {
+    const Ctor = window.AudioContext ?? (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctor) return;
+    if (!context || context.state === "closed") { context = new Ctor(); noise = undefined; }
+    if (context.state !== "running" && !resume) {
+      resume = context.resume().catch(() => {}).finally(() => { resume = undefined; });
+    }
+  } catch { /* sound is an optional cue */ }
+}
+
+function play(make: (ctx: AudioContext) => void, allowPending = false) {
+  const ctx = context;
+  if (!ctx) return;
+  const safely = () => { try { if (ctx.state === "running") make(ctx); } catch { /* browser closed or interrupted */ } };
+  if (ctx.state === "running") safely();
+  else if (allowPending && resume) {
+    const now = performance.now();
+    void resume.then(() => { if (performance.now() - now < 160) safely(); });
+  }
+}
+
+function envelope(ctx: AudioContext, start: number, length: number, gain: number) {
+  const n = ctx.createGain();
+  n.gain.setValueAtTime(0.001, start);
+  n.gain.linearRampToValueAtTime(gain, start + 0.003);
+  n.gain.exponentialRampToValueAtTime(0.001, start + length);
+  n.connect(ctx.destination);
+  return n;
+}
+
+function tone(ctx: AudioContext, t: number, length: number, freq: number, end: number, gain: number, type: OscillatorType = "sine") {
+  const o = ctx.createOscillator(); o.type = type;
+  o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(end, t + length);
+  o.connect(envelope(ctx, t, length, gain)); o.start(t); o.stop(t + length);
+}
+
+function texture(ctx: AudioContext, t: number, length: number, cutoff: number, gain: number, type: BiquadFilterType = "lowpass") {
+  if (!noise) {
+    noise = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * 0.14), ctx.sampleRate);
+    const d = noise.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  const o = ctx.createBufferSource(); o.buffer = noise;
+  const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = cutoff;
+  o.connect(f).connect(envelope(ctx, t, length, gain)); o.start(t); o.stop(t + length);
+}
+
+export function playStrike(clubId: string, good: boolean) {
+  play((ctx) => {
+    const t = ctx.currentTime, g = good ? 1 : 0.78;
+    if (clubId === "P") { texture(ctx, t, 0.033, 320, 0.12 * g); tone(ctx, t, 0.045, 210, 120, 0.055 * g); }
+    else if (clubId === "D" || /^[35]W$/.test(clubId)) { texture(ctx, t, 0.053, 3100, 0.18 * g, "bandpass"); tone(ctx, t, 0.10, 1200, 770, 0.09 * g, "triangle"); }
+    else { texture(ctx, t, 0.052, 1900, 0.19 * g); tone(ctx, t, 0.055, 440, 200, 0.07 * g, "triangle"); }
+  }, true);
+}
+
+export function playLand(lie: Lie) {
+  play((ctx) => {
+    const t = ctx.currentTime;
+    if (lie === "water") { tone(ctx, t, 0.17, 490, 110, 0.12); texture(ctx, t + 0.017, 0.105, 2250, 0.12); }
+    else if (lie === "trees") { texture(ctx, t, 0.10, 2000, 0.19, "bandpass"); texture(ctx, t + 0.055, 0.063, 3900, 0.10, "bandpass"); }
+    else if (lie === "sand") texture(ctx, t, 0.095, 580, 0.19);
+    else { texture(ctx, t, 0.045, 410, 0.105); tone(ctx, t, 0.045, 115, 75, 0.028); }
+  });
+}
+
+export function playCup(toPar: number) {
+  play((ctx) => {
+    const t = ctx.currentTime;
+    tone(ctx, t, 0.037, 860, 630, 0.085, "triangle");
+    tone(ctx, t + 0.044, 0.048, 720, 420, 0.078, "triangle");
+    tone(ctx, t + 0.092, 0.090, 210, 110, 0.115);
+    if (toPar < 0) { tone(ctx, t + 0.15, 0.18, 523.25, 523.25, 0.035); tone(ctx, t + 0.225, 0.18, 659.25, 659.25, 0.035); }
+  });
+}
+
+export function vibrate(pattern: number | number[]) {
+  try { navigator.vibrate?.(pattern); } catch { /* unsupported or disabled */ }
+}

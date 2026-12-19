@@ -193,3 +193,14 @@ textarea { width: 100%; margin-top: 8px; border-radius: 10px; border: 1px solid 
 .daily-card button{min-height:44px}
 .daily-card .ev-top{flex-wrap:wrap}
 .daily-card textarea{width:100%;margin-top:6px}
+
+/* Brief strike readout; gameplay continues underneath. */
+.meter.meter-impact { pointer-events: none; background: transparent; border-color: transparent; box-shadow: none; }
+.meter-bar.impact-pulse { border: 2px solid #ffd372; animation: strikePulse 220ms ease-out both; }
+.meter-bar.impact-pulse.is-miss { border-color: #ff8c7d; }
+@keyframes strikePulse { 0%, 25% { opacity: 1 } 100% { opacity: 0 } }
+@media (prefers-reduced-motion: reduce) {
+  .meter-bar.impact-pulse { animation-timing-function: steps(1, end); }
+}
+
+.feedback-setting button { min-height: 44px; }
