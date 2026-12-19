@@ -1,3 +1,4 @@
+import {Heritage} from './Heritage'
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import {
@@ -219,6 +220,9 @@ export default function App() {
   const applyAdvice = (a: Advice) => { setS((cur) => ({ ...cur, aim: a.aim, clubIdx: a.idx, power: a.power, manualClub: true })); setSheet(null); };
 
   // ---- My Bag: first-run setup + editing ----
+  const [intro,setIntro]=useState(false)
+  const [autoIntro,setAutoIntro]=useState(()=>{try{return localStorage.getItem('newport-heritage-auto')!=='off'}catch{return true}})
+  const visited=useRef(new Set<number>())
   const [setupOpen, setSetupOpen] = useState<boolean>(prof.bag.length === 0);
   const [drv, setDrv] = useState<number>(prof.bag.find((b) => b.id === "D")?.carry ?? 230);
   const [draft, setDraft] = useState<BagEntry[]>(() => (prof.bag.length ? prof.bag : bagFromDriver(230)));
@@ -245,8 +249,14 @@ export default function App() {
   const [ioText, setIoText] = useState(""); const [ioMsg, setIoMsg] = useState("");
   const showRead = diff === "Beginner" || diff === "Amateur";
 
+  useEffect(()=>{
+    if(setupOpen || flight || ball.strokes || night || visited.current.has(holeIdx))return
+    visited.current.add(holeIdx)
+    if(autoIntro && !window.matchMedia('(prefers-reduced-motion: reduce)').matches)setIntro(true)
+  },[holeIdx,setupOpen,autoIntro,flight,ball.strokes,night])
   return (
     <div className="app">
+      {intro && !flight && !night && <Heritage hole={holeIdx} tee={teeIdx} cup={h.cup} onDone={()=>setIntro(false)}/>} 
       <MapCanvas h={h} ball={ball} clubs={clubs} s={s} wind={wind} diff={diff} shape={shape} boost={boost}
         flight={flight} onFlightDone={onFlightDone} onAim={onAim} showRead={showRead} ballColor={ballColor} night={night} />
 
@@ -343,6 +353,8 @@ export default function App() {
       )}
       {sheet === "menu" && (
         <div className="sheet tall">
+          <button disabled={!!flight || night} onClick={()=>{setSheet(null);setIntro(true)}}>Heritage flyover</button>
+          <label className="toggle"><input type="checkbox" checked={autoIntro} onChange={e=>{setAutoIntro(e.target.checked);try{localStorage.setItem('newport-heritage-auto',e.target.checked?'on':'off')}catch{}}}/> Automatic flyovers</label>
           <h3>Hole</h3>
           <div className="grid holes">{getGeos().map((g, i) => (
             <button key={i} className={i === holeIdx ? "on" : ""} onClick={() => setHoleIdx(i)}>{g.hole.n}<small>{holes[i].score ?? ""}</small></button>
