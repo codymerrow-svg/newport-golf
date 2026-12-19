@@ -63,6 +63,7 @@ export default function App() {
   const [cName, setCName] = useState(""); const [cPin, setCPin] = useState(""); const [cMsg, setCMsg] = useState(""); const [cBusy, setCBusy] = useState(false);
   const [dailyShare, setDailyShare] = useState<{ text: string; copied: boolean } | null>(null);
   const [openRound, setOpenRound] = useState<string | null>(null);
+  const [puttZoom, setPuttZoom] = useState(1);
   const [ballColor, setBallColor] = useState<string>(save.prefs.ball ?? "#ffffff");
   const doCareer = async (mode: "create" | "signin") => {
     const e = validName(cName) || validPin(cPin); if (e) { setCMsg(e); return; }
@@ -174,7 +175,7 @@ export default function App() {
     if (sfx) playStrike(club.id, good);
     if (haptics) vibrate(12);
     pending.current = out; setBoost(false); setAdvice(null);
-    const r = out.r; const d1 = r.putt ? 0 : 0.9 + r.carry / 170; const d2 = r.putt ? 0.5 + Math.sqrt(r.total) * 0.45 : 0.65 + dist(r.land, r.end) / 35;
+    const r = out.r; const d1 = r.putt ? 0 : 0.9 + r.carry / 170; const rollYd = r.roll ? r.roll.reduce((a, q, i, arr) => a + (i ? dist(arr[i - 1], q) : 0), 0) : dist(r.land, r.end); const d2 = r.putt ? 0.5 + Math.sqrt(r.total) * 0.45 : 0.65 + rollYd / 35;
     setFlight({ r, t0: performance.now(), d1, d2 });
   };
 
@@ -356,7 +357,7 @@ export default function App() {
     <div className={home && !setupOpen ? "app is-home" : "app"}>
       {intro && !flight && !night && <Heritage hole={courseHoleIdx} tee={teeIdx} cup={h.cup} onDone={()=>setIntro(false)}/>}
       <MapCanvas h={h} ball={ball} clubs={clubs} s={s} wind={wind} diff={diff} shape={shape} boost={boost}
-        flight={flight} onImpact={onImpact} onFlightDone={onFlightDone} onAim={onAim} showRead={showRead} puttReadMode={puttReadMode} ballColor={ballColor} night={night} />
+        flight={flight} onImpact={onImpact} onFlightDone={onFlightDone} onAim={onAim} showRead={showRead} puttReadMode={puttReadMode} ballColor={ballColor} night={night} zoom={putt ? puttZoom : 1} />
 
       {/* Stack the result below the actual HUD height, even when expanded. */}
       <div className="top-stack">
@@ -393,6 +394,7 @@ export default function App() {
       {!setupOpen && !meterActive && <div className="side">
         <button className="round" onClick={() => { if (sheet !== "menu") loadBoard(); setSheet(sheet === "menu" ? null : "menu"); }} aria-label="Menu">☰</button>
         <button className="round" onClick={openCaddie} aria-label="Caddie" disabled={!!flight || ball.holed}>🧢</button>
+        {putt && <button className="round zoom-btn" onClick={() => setPuttZoom((z) => z >= 3 ? 1 : z + 1)} aria-label={`Zoom: ${puttZoom}x. Tap to change`}>{puttZoom}×</button>}
       </div>}
 
       {flight && meterMiss !== null && <div className="meter meter-impact" aria-hidden="true"><div className={`meter-bar impact-pulse${meterMiss ? " is-miss" : ""}`} /></div>}

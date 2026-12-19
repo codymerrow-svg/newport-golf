@@ -217,7 +217,7 @@ export function dispersionInfo(g: Geo, from: Pt, aim: Pt, lie: Lie, c: Club, pow
   return { center, rx, ry, angle: Math.atan2(-right[1], right[0]), hazardPct: Math.round((haz / samples) * 100), bulge: shotBulge(sh.bulge, ec, drift) };
 }
 
-export interface ShotResult { from: Pt; land: Pt; end: Pt; final: Pt; lie: Lie; penalty: number; holed: boolean; note: string; carry: number; total: number; putt: boolean; apex: number; path: Pt[] | null; bulge: number; impact?: {target:Pt; fraction:number}; }
+export interface ShotResult { from: Pt; land: Pt; end: Pt; final: Pt; lie: Lie; penalty: number; holed: boolean; note: string; carry: number; total: number; putt: boolean; apex: number; path: Pt[] | null; roll?: Pt[]; bulge: number; impact?: {target:Pt; fraction:number}; }
 export function waterDrop(g: Geo, entry: Pt, from: Pt): Pt { const d = norm(entry, from); let p = entry; const max = dist(entry, from); for (let k = 0; k < max; k += 1) { p = add(entry, d, k); if (lieAt(g, p) !== "water") { const q = add(p, d, 2); const l = lieAt(g, q); return l === "water" || l === "ob" ? p : q; } } return from; }
 export function cupCheck(from: Pt, stop: Pt, cup: Pt, tol: number, maxOver: number): boolean { const L = dist(from, stop); if (L < 0.01) return dist(stop, cup) < tol; const u = norm(from, stop); const along = (cup[0] - from[0]) * u[0] + (cup[1] - from[1]) * u[1]; const lat = Math.abs((cup[0] - from[0]) * u[1] - (cup[1] - from[1]) * u[0]); const over = L - along; if (along < 0 || over < -0.05) return false; return lat < (over > maxOver ? tol * 0.35 : tol); }
 
@@ -229,6 +229,8 @@ export function puttElevationInfo(g: Geo, from: Pt, cup: Pt): { inches: number; 
   const riseFt = greenZ(g, cup) - greenZ(g, from);
   return { inches: Math.round(riseFt * 12), playsFt: Math.max(0, dist(from, cup) * 3 + (GRAV / FRICTION) * riseFt) };
 }
+// Off the green (fringe, collars, runoffs) the ball still feels the ground: lidar slope near the green.
+export function offGreenSlope(g: Geo, p: Pt): Pt { const l = lieAt(g, p); if (l !== "fringe" && l !== "fairway" && l !== "rough") return [0, 0]; const s = slopeAt(g, p); return [Math.max(-0.25, Math.min(0.25, s[0])), Math.max(-0.25, Math.min(0.25, s[1]))]; }
 export function rollPutt(g: Geo, from: Pt, aim: Pt, cup: Pt, vMul: number, angErr: number, cap?: [number, number]): { path: Pt[]; end: Pt; holed: boolean } {
   const capR = cap ? cap[0] : 1; const capV = cap ? cap[1] : 5.5;
   const D = Math.max(0.05, dist(from, aim)); const u0 = norm(from, aim);
@@ -238,7 +240,7 @@ export function rollPutt(g: Geo, from: Pt, aim: Pt, cup: Pt, vMul: number, angEr
   const path: Pt[] = [[p[0], p[1]]]; const dt = 0.01;
   for (let i = 0; i < 1500; i++) {
     const s = Math.hypot(vx, vy); const onG = inPoly(p, g.green); const k = onG ? FRICTION : FRICTION * 2.5;
-    const gr = onG ? greenGrad(g, p) : [0, 0] as Pt; const gx = -GRAV * gr[0], gy = -GRAV * gr[1];
+    const gr = onG ? greenGrad(g, p) : offGreenSlope(g, p); const gx = -GRAV * gr[0], gy = -GRAV * gr[1];
     if (s < 0.03) { if (Math.hypot(gx, gy) < k * 1.15) break; vx += gx * dt; vy += gy * dt; }
     else { vx += (gx - k * vx / s) * dt; vy += (gy - k * vy / s) * dt; if (vx * vx + vy * vy > s * s && Math.hypot(gx, gy) < k) { const f = s / Math.hypot(vx, vy); vx *= f; vy *= f; } }
     const p0: Pt = [p[0], p[1]];
@@ -351,6 +353,19 @@ export function simulate(g: Geo, from: Pt, lie: Lie, club: Club, power: number, 
   const descentK = landLie === "green" || landLie === "fringe" ? Math.max(0.38, Math.min(1.4, 1.32 - (apex / Math.max(20, carry)) * 2.3)) : 1;
   const rollLen = (clipped ? 0.1 : 1) * carry * club.roll * sh.roll * descentK * (sw && sw.roll !== undefined ? sw.roll : 1) * rollMult(landLie) * (0.72 + 0.56 * rng()) + (landLie === "green" || landLie === "fringe" ? Math.max(0, 1.2 - apex / 26) : 0);
   let end = land; let endLie: Lie = landLie;
+  // On the green or fringe the ball rolls with the slope: it breaks, and runs back down a slope it can't hold.
+  const nearGreen = landLie === "green" || landLie === "fringe" || ((landLie === "fairway" || landLie === "rough") && dist(land, cup) < 35);
+  if (!clipped && nearGreen && rollLen > 0.05) {
+    const rp = rollPutt(g, land, add(land, rdir, rollLen), cup, 1, 0, [0.07, 2.2]);
+    const ml: Lie = lieAt(g, rp.end);
+    const res = (e: Pt, fl: Lie, holed: boolean, note: string) => { const o = mk(e, e, fl, 0, holed, note); o.roll = rp.path; return o; };
+    if (rp.holed) return res(cup, "green", true, "It's in! Holed from off the green.");
+    if (ml === "water") { const dr = waterDrop(g, rp.end, from); const o = mk(rp.end, dr, lieAt(g, dr), 1, false, "Rolled into the water. 1-stroke penalty, drop taken."); o.roll = rp.path; return o; }
+    if (ml === "ob") { const o = mk(rp.end, from, lie, 1, false, "Rolled out of bounds. Stroke and distance."); o.roll = rp.path; return o; }
+    const back = dist(from, rp.end) < dist(from, land) - 1;
+    const nt: Partial<Record<Lie, string>> = { sand: "In the bunker.", rough: "In the rough.", green: "On the green.", fairway: "Fairway.", fringe: "Just off the green." };
+    return res(rp.end, ml, false, (back ? "Spun back down the slope. " : "") + (nt[ml] || ""));
+  }
   for (let k = 0.5; k <= rollLen; k += 0.5) { const p = add(land, rdir, k); const l = lieAt(g, p); end = p; endLie = l; if (l === "water" || l === "sand" || l === "ob" || l === "trees") break; }
   if ((landLie === "green" || landLie === "fringe" || endLie === "green") && cupCheck(land, end, cup, 0.08, 2.5)) return mk(cup, cup, "green", 0, true, "It's in! Holed from off the green.");
   if (endLie === "water") { const dr = waterDrop(g, end, from); return mk(end, dr, lieAt(g, dr), 1, false, "Rolled into the water. 1-stroke penalty, drop taken."); }

@@ -15,7 +15,7 @@ export interface Flight { r: ShotResult; t0: number; d1: number; d2: number; }
 interface Props {
   h: HoleCtx; ball: BallState; clubs: Club[]; s: Setup; wind: Wind; diff: Diff; shape: string; boost: boolean;
   onImpact?: (stage: "land" | "cup", lie: Lie) => void;
-  flight: Flight | null; onFlightDone: () => void; onAim: (p: Pt) => void; showRead: boolean; puttReadMode: PuttReadMode; ballColor?: string; night?: boolean;
+  flight: Flight | null; onFlightDone: () => void; onAim: (p: Pt) => void; showRead: boolean; puttReadMode: PuttReadMode; ballColor?: string; night?: boolean; zoom?: number;
 }
 type Impact = { stage: "land" | "cup"; lie: Lie; pos: Pt; at: number };
 const IMPACT_MS = 320;
@@ -122,7 +122,10 @@ export default function MapCanvas(p: Props) {
     const { h, ball } = propsRef.current; const { w, h: H } = sizeRef.current;
     const mode = dist(ball.pos, h.cup) < 32 ? "green" : "hole";
     const v = computeView(h.g, mode, ball.pos, h.tee, h.cup, w, H);
-    return mode === "hole" ? { ...v, cy: v.cy - 40 / v.s } : v; // lift the hole clear of the thumb dock
+    if (mode === "hole") return { ...v, cy: v.cy - 40 / v.s }; // lift the hole clear of the thumb dock
+    const z = propsRef.current.zoom ?? 1; if (z === 1) return v;
+    const c = ball.pos, m: Pt = [(ball.pos[0] + h.cup[0]) / 2, (ball.pos[1] + h.cup[1]) / 2]; const f = Math.min(1, 0.4 * z); // zoom toward the ball
+    return { cx: m[0] + (c[0] - m[0]) * f, cy: m[1] + (c[1] - m[1]) * f + 36 / (v.s * z), s: v.s * z };
   };
 
   const draw = () => {
@@ -238,11 +241,14 @@ export default function MapCanvas(p: Props) {
         ctx.strokeStyle='#edff87';ctx.lineWidth=2.5;ctx.stroke()
         if(u===1){
           const dx=r.end[0]-r.land[0],dy=r.end[1]-r.land[1]
-          bp=[r.land[0]+dx*ease,r.land[1]+dy*ease]
+          const rl=r.roll
+          bp=rl&&rl.length>1?rl[Math.min(rl.length-1,Math.floor(ease*(rl.length-1)))]:[r.land[0]+dx*ease,r.land[1]+dy*ease]
           lift=k<.38?Math.sin(Math.PI*k/.38)*Math.min(8,Math.hypot(dx,dy)*v.s*.55,r.apex*.35):0
           impact("land", r.impact ? "trees" : lieAt(P.h.g, r.land), r.land);
           if (k === 1 && r.holed) impact("cup", "green", P.h.cup);
-          ctx.beginPath();ctx.moveTo(X(r.land),Y(r.land));ctx.lineTo(X(bp),Y(bp))
+          ctx.beginPath();ctx.moveTo(X(r.land),Y(r.land))
+          if(rl&&rl.length>1){const n=Math.floor(ease*(rl.length-1));for(let i=1;i<=n;i++)ctx.lineTo(X(rl[i]),Y(rl[i]))}
+          ctx.lineTo(X(bp),Y(bp))
           ctx.strokeStyle='#ffbd54';ctx.lineWidth=3;ctx.stroke()
         }
         ctx.restore()
