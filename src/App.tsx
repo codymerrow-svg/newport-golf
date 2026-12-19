@@ -2,7 +2,7 @@ import {Heritage} from './Heritage'
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import {
-  Club, addXp, setCourseMode, NIGHT_ROUTE, dayGeos, Pt, HoleRec, Golfer, Advice, COURSE, TEES, SHAPES, getGeos, emptyHoles, playsLikeBreakdown, caddieAdvice,
+  Club, addXp, setCourseMode, NIGHT_ROUTE, dayGeos, Pt, HoleRec, Golfer, Advice, COURSE, TEES, SHAPES, getGeos, emptyHoles, playsLikeBreakdown, caddieAdvice, shapeFx,
   dist, norm, fmtDist, puttElevationInfo,
 } from "./engine/engine";
 import { SaveV1, loadSave, writeSave, profileByName, bagToClubs, exportSave, importSave, addRound } from "./engine/save";
@@ -87,7 +87,7 @@ export default function App() {
   const [boost, setBoost] = useState(false);
   const [flight, setFlight] = useState<Flight | null>(null);
   const pending = useRef<ReturnType<typeof takeShot> | null>(null);
-  const [chip, setChip] = useState<{ text: string; key: number } | null>(null);
+  const [chip, setChip] = useState<{ text: string; key: number; shotHole?: typeof h } | null>(null);
   const [sheet, setSheet] = useState<Sheet>(null);
   const [puttReadMode, setPuttReadMode] = useState<PuttReadMode>("beads");
   const [hudOpen, setHudOpen] = useState(false);
@@ -98,6 +98,7 @@ export default function App() {
   useEffect(() => {
     const b = freshBall(h); setBall(b); setS(autoSetup(h, b, clubs, wind, diff)); setShape("Straight"); setBoost(false);
     setFlight(null); pending.current = null; setAdvice(null); setSheet(null);
+    setChip((prev) => prev?.shotHole && prev.shotHole !== h ? null : prev);
   }, [h]);
   // keep prefs saved
   useEffect(() => { const n = { ...save, prefs: { ...save.prefs, teeIdx, diff, gimme, swingMode, name: myName.trim() || undefined, ball: ballColor } }; setSave(n); persist(n); }, [teeIdx, diff, gimme, swingMode, myName, ballColor]);
@@ -106,7 +107,9 @@ export default function App() {
 
   const club = clubs[s.clubIdx]; const putt = club.id === "P";
   const target: Pt = putt ? puttTarget(ball, s, h.cup) : s.aim;
-  const pl = playsLikeBreakdown(h.g, ball.pos, target, wind);
+  const sh = shapeFx(shape, club);
+  const shotApex = Math.max(6, club.apex * (0.55 + 0.45 * s.power / 100) * sh.apex);
+  const pl = playsLikeBreakdown(h.g, ball.pos, target, wind, putt ? 28 : shotApex, putt ? 1 : sh.wind);
   const toPin = dist(ball.pos, h.cup); const onGreen = ball.lie === "green";
   const dirToPin = norm(ball.pos, h.cup);
   const scoreTP = scoreToPar(holes);
@@ -131,7 +134,7 @@ export default function App() {
   const onFlightDone = () => {
     const out = pending.current; pending.current = null; setFlight(null); firing.current = false; if (!out) return;
     setBall(out.ball); setGolfer(out.golfer);
-    setChip({ text: out.chip + " · " + out.note, key: Date.now() });
+    setChip({ text: out.chip + " · " + out.note, key: Date.now(), shotHole: h });
     const p2 = profileByName(save, PLAYER); p2.golfer = out.golfer;
     if (out.holeRec) {
       const nh = holes.map((x, i) => (i === holeIdx ? (out.holeRec as HoleRec) : x)); setHoles(nh);
@@ -267,13 +270,14 @@ export default function App() {
       <MapCanvas h={h} ball={ball} clubs={clubs} s={s} wind={wind} diff={diff} shape={shape} boost={boost}
         flight={flight} onFlightDone={onFlightDone} onAim={onAim} showRead={showRead} puttReadMode={puttReadMode} ballColor={ballColor} night={night} />
 
-      {/* top bar */}
+      {/* Stack the result below the actual HUD height, even when expanded. */}
+      <div className="top-stack">
       <button className="hud" onClick={() => setHudOpen(!hudOpen)} aria-expanded={hudOpen}>
         <div className="hud-row">
           <span className="hud-hole"><b>{night ? `Night ${h.g.hole.n} · ${NIGHT_ROUTE[h.g.hole.n - 1]?.name ?? ""}` : `Hole ${h.g.hole.n}`}</b><small>Par {h.par} · {h.g.hole.yd[teeIdx]}y</small></span>
           <span className={elevation ? "hud-dist has-putt-read" : "hud-dist"}><b>{fmtDist(toPin, onGreen)}</b><small>{putt ? (slopeLabel ? `${slopeLabel}${guideFt !== null ? ` · ~${guideFt} ft (est.)` : ""}` : "to the cup") : `aim ${Math.round(pl.raw)} · plays ${Math.round(pl.pl)} (Est.)`}</small></span>
           <span className="hud-right"><b className="hud-score">{fmtToPar(scoreTP)}</b>
-            <small className="hud-wind"><i style={{ transform: `rotate(${windArrowDeg(wind, dirToPin)}deg)` }}>↑</i> {wind.mph} mph</small></span>
+            <small className="hud-wind"><i style={{ transform: `rotate(${windArrowDeg(wind, putt ? dirToPin : norm(ball.pos, target))}deg)` }}>↑</i> {wind.mph} mph</small></span>
         </div>
         {hudOpen && (
           <div className="hud-more">
@@ -284,7 +288,8 @@ export default function App() {
         )}
       </button>
 
-      {chip && <div className="chip" key={chip.key} role="status">{chip.text}</div>}
+      {chip && (!chip.shotHole || chip.shotHole === h) && <div className="chip" key={chip.key} role="status">{chip.text}</div>}
+      </div>
 
       {/* side buttons */}
       <div className="side">
@@ -350,8 +355,8 @@ export default function App() {
       )}
       {sheet === "shot" && (
         <div className="sheet">
-          <h3>Shot</h3>
-          <div className="seg">{SHAPES.map((x) => <button key={x} className={x === shape ? "on" : ""} onClick={() => setShape(x)}>{x}</button>)}</div>
+          <div className="shape-sheet-head"><h3>Shot</h3><button onClick={() => setSheet(null)}>Done</button></div>
+          <div className="seg shapes">{SHAPES.map((x) => <button key={x} className={x === shape ? "on" : ""} onClick={() => setShape(x)}>{x}</button>)}</div>
           <label className="toggle"><input type="checkbox" checked={boost} onChange={(e) => setBoost(e.target.checked)} /> Power boost (+10% distance, wider spread)</label>
         </div>
       )}

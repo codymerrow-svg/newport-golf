@@ -94,7 +94,7 @@ export function finishShot(x: ShotInput, r: ShotResult): ShotOutcome {
   const ball: BallState = {
     pos: r.final, lie: r.lie, strokes, putts, holed, fir, gir, sg,
     log: [{ text: `Shot ${b.strokes + 1}: ${chip}. ${r.note || LIE_LABEL[r.lie]}` }].concat(b.log).slice(0, 8),
-    trails: b.trails.concat([[r.from, r.land, r.end]]),
+    trails: b.trails.concat([r.impact ? [r.from, r.land, r.end, r.bulge, r.impact] : [r.from, r.land, r.end, r.bulge]]),
   };
   const holeRec: HoleRec | null = holed ? { score: strokes, putts, fir, gir, sg } : null;
   if (holed) note += " +" + xp + " XP.";

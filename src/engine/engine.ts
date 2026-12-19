@@ -156,14 +156,14 @@ export function windK(tail: number, apex = 28): number {
 }
 export function tempK(t: number): number { return 1 + 0.0011 * (t - 70) + 0.015; }
 export interface PlaysLikeDetail { raw: number; pl: number; dzFt: number; elevYd: number; windYd: number; tempYd: number; tailMph: number; crossMph: number; }
-export function playsLikeBreakdown(g: Geo, from: Pt, to: Pt, w: Wind, apex = 28): PlaysLikeDetail {
+export function playsLikeBreakdown(g: Geo, from: Pt, to: Pt, w: Wind, apex = 28, windMult = 1): PlaysLikeDetail {
   const raw = dist(from, to);
   const d = norm(from, to); const right: Pt = [d[1], -d[0]];
   const tailMph = w.v[0] * d[0] + w.v[1] * d[1];
   const crossMph = w.v[0] * right[0] + w.v[1] * right[1];
   const dzFt = elevHole(g, to) - elevHole(g, from);
   const elevYd = dzFt / 3;
-  const wk = windK(tailMph, apex);
+  const wk = windK(tailMph * windMult, apex);
   const tk = tempK(w.tempF);
   const pl = (raw + elevYd) / wk / tk;
   const windYd = raw * (1 / wk - 1);
@@ -174,7 +174,12 @@ export function playsLikeInfo(g: Geo, from: Pt, to: Pt, w: Wind): { pl: number; 
   const b = playsLikeBreakdown(g, from, to, w);
   return { pl: b.pl, dzFt: b.dzFt };
 }
-export interface DispEllipse { center: Pt; rx: number; ry: number; angle: number; hazardPct: number; }
+export interface DispEllipse { center: Pt; rx: number; ry: number; angle: number; hazardPct: number; bulge: number; }
+function elevatedLanding(g: Geo, from: Pt, d: Pt, right: Pt, carry: number, lat: number): Pt {
+  const provisional = add(add(from, d, carry), right, lat);
+  const dz = (elevHole(g, provisional) - elevHole(g, from)) / 3;
+  return add(add(from, d, Math.max(3, carry - dz)), right, lat);
+}
 export function dispersionInfo(g: Geo, from: Pt, aim: Pt, lie: Lie, c: Club, power: number, w: Wind, shape: string, diff: string, boostOn: boolean, accAttr = 70): DispEllipse {
   const d = norm(from, aim); const right: Pt = [d[1], -d[0]];
   const sh = shapeFx(shape, c);
@@ -183,9 +188,19 @@ export function dispersionInfo(g: Geo, from: Pt, aim: Pt, lie: Lie, c: Club, pow
   const dm = dispMult(lie, c) * sh.disp * (DIFF_DM[diff] ?? 1) * (boostOn ? 1.6 : 1) * attrK(accAttr);
   const tail = w.v[0] * d[0] + w.v[1] * d[1]; const cross = w.v[0] * right[0] + w.v[1] * right[1];
   const apex = Math.max(6, c.apex * (0.55 + 0.45 * power / 100) * sh.apex);
-  const ec = Math.max(3, (base * carryMult(lie, c) * sh.carry + c.sb * power / 100) * windK(tail * sh.wind, apex) * tempK(w.tempF));
-  const drift = cross * 0.0044 * (0.75 + 0.25 * c.apex / 30) * ec * sh.wind + c.lr * power / 100;
-  const center = add(add(from, d, ec), right, drift);
+  const un = uneven(g, from, d, lie);
+  const expectedBase = base * carryMult(lie, c) * sh.carry + c.sb * power / 100;
+  // Mean of min(carry, uniform tree cap) before modeled weather/terrain.
+  const capStart = shape === "Punch" ? 100 : 65;
+  const excess = Math.max(0, Math.min(35, expectedBase - capStart));
+  const limited = lie === "trees" ? Math.min(expectedBase, capStart + 35) - excess * excess / 70 : expectedBase;
+  const flat = limited * (1 - un.along * 0.5);
+  const rawCarry = flat * windK(tail * sh.wind, apex) * tempK(w.tempF);
+  const ec = Math.max(3, rawCarry);
+  const drift = cross * 0.0044 * (0.75 + 0.25 * c.apex / 30) * rawCarry * sh.wind;
+  const lateral = c.lr * power / 100 - un.cross * flat * 0.6 + drift;
+  // Expected unobstructed landing; the hazard sampling is not a canopy-path prediction.
+  const center = elevatedLanding(g, from, d, right, ec, lateral);
   const rx = Math.max(2.5, c.disp * base * dm * 1.45 + Math.abs(cross) * 0.0014 * ec);
   const ry = Math.max(2.5, ec * 0.045 * Math.sqrt(Math.max(0.2, dm)) * 1.45 + 2);
   let haz = 0; const samples = 12;
@@ -195,7 +210,7 @@ export function dispersionInfo(g: Geo, from: Pt, aim: Pt, lie: Lie, c: Club, pow
     const l = lieAt(g, p);
     if (l === "water" || l === "ob" || l === "sand" || l === "trees") haz++;
   }
-  return { center, rx, ry, angle: Math.atan2(-right[1], right[0]), hazardPct: Math.round((haz / samples) * 100) };
+  return { center, rx, ry, angle: Math.atan2(-right[1], right[0]), hazardPct: Math.round((haz / samples) * 100), bulge: shotBulge(sh.bulge, ec, drift) };
 }
 
 export interface ShotResult { from: Pt; land: Pt; end: Pt; final: Pt; lie: Lie; penalty: number; holed: boolean; note: string; carry: number; total: number; putt: boolean; apex: number; path: Pt[] | null; bulge: number; impact?: {target:Pt; fraction:number}; }
@@ -265,6 +280,10 @@ export function readPutt(g: Geo, from: Pt, cup: Pt, cap?: [number, number]): Pt 
   return at(bo, bm);
 }
 
+function shotBulge(shapeBulge: number, carry: number, drift: number): number {
+  return Math.max(-.14 * carry, Math.min(.14 * carry, shapeBulge * carry - drift * .25));
+}
+
 // Signed midpoint offset in yards, perpendicular to the landing chord.
 export function airPoint(a:Pt,b:Pt,bend:number,t:number):Pt {
   const dx=b[0]-a[0],dy=b[1]-a[1]
@@ -304,15 +323,14 @@ export function simulate(g: Geo, from: Pt, lie: Lie, club: Club, power: number, 
   const drift = cross * 0.0044 * (0.75 + 0.25 * club.apex / 30) * carry * sh.wind;
   lat += drift;
   carry = Math.max(3, carry);
-  let land = add(add(from, d, carry), right, lat);
-  const dz = (elevHole(g, land) - elevHole(g, from)) / 3; land = add(add(from, d, Math.max(3, carry - dz)), right, lat);
+  let land = elevatedLanding(g, from, d, right, carry, lat);
   if (sw && sw.land) land = sw.land;
   // Trees are a wall up to TREE_H yds. The ball flies over them only where its arc is above the canopy,
   // so getting over a close tree line takes a high, shorter shot (High shape, more loft).
   // Wind already contributes to landing. Delay that drift until later in flight.
   // Small timing misses remain pushes/pulls. Severe ones also bend.
   const miss=Math.sign(ra)*Math.max(0,Math.abs(ra)-.035)*.35
-  const bulge=Math.max(-.14*carry,Math.min(.14*carry,(sh.bulge+miss)*carry-drift*.25))
+  const bulge=shotBulge(sh.bulge + miss, carry, drift)
   let impact:ShotResult['impact']
   let clipped = false;
   { const L = dist(from, land); const u = norm(from, land); const skip = lie === "trees" ? 10 : 2;
@@ -322,7 +340,7 @@ export function simulate(g: Geo, from: Pt, lie: Lie, club: Club, power: number, 
       if (treeAt(g, p)) { impact={target:land,fraction:t}; land = add(add(p, u, -(1 + rng() * 3)), right, gauss() * 2); carry = Math.max(1, dist(from, land)); clipped = true; break; }
     } }
   const landLie = lieAt(g, land);
-  const mk = (end: Pt, final: Pt, fl: Lie, penalty: number, holed: boolean, note: string): ShotResult => ({ from, land, end, final, lie: fl, penalty, holed, note, carry, total: dist(from, end), putt: false, apex, path: null, bulge, impact });
+  const mk = (end: Pt, final: Pt, fl: Lie, penalty: number, holed: boolean, note: string): ShotResult => ({ from, land, end, final, lie: fl, penalty, holed, note, carry: dist(from, land), total: dist(from, end), putt: false, apex, path: null, bulge, impact });
   if (landLie === "ob") return mk(land, from, lie, 1, false, "Out of bounds. Stroke and distance: replay from the same spot.");
   if (landLie === "water") { const dr = waterDrop(g, land, from); return mk(land, dr, lieAt(g, dr), 1, false, "Splash! In the water. 1-stroke penalty, drop taken."); }
   const rdir = norm(from, land);
@@ -425,7 +443,7 @@ export function sumSG(hs: HoleRec[]): SGTotals {
 export function fmtSG(v: number): string { return (v >= 0 ? "+" : "") + v.toFixed(2); }
 export interface Prefs { teeIdx?: number; swingMode?: string; diff?: string; autoFly?: boolean; gimme?: boolean; format?: string; }
 
-export interface BallState { pos: Pt; lie: Lie; strokes: number; putts: number; holed: boolean; log: LogEntry[]; trails: [Pt, Pt, Pt][]; fir: boolean | null; gir: boolean; sg: SGTotals; }
+export interface BallState { pos: Pt; lie: Lie; strokes: number; putts: number; holed: boolean; log: LogEntry[]; trails: [Pt, Pt, Pt, number?, ShotResult["impact"]?][]; fir: boolean | null; gir: boolean; sg: SGTotals; }
 export interface HoleRec { score: number | null; putts: number | null; fir: boolean | null; gir: boolean | null; sg?: SGTotals; }
 export interface Player { name: string; color: string; clubs: Club[]; holes: HoleRec[]; ball: BallState; }
 export interface Anim { t0: number; r: ShotResult; d1: number; d2: number; args?: SimArgs; spun?: boolean; }

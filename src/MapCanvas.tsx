@@ -4,7 +4,7 @@
 import { useEffect, useRef } from "react";
 import {
   Club, BallState, Pt, Wind, ShotResult, View, Geo,
-  inFlight, computeView, decodeTrees, dispersionInfo, rollPutt, dist, PUTT_CAP, greenZ, greenGrad, dayGeos, toWorld, toFrame,
+  airPoint, inFlight, computeView, decodeTrees, dispersionInfo, rollPutt, dist, PUTT_CAP, greenZ, greenGrad, dayGeos, toWorld, toFrame,
 } from "./engine/engine";
 import { HoleCtx, Setup, lieForShot, puttTarget, Diff } from "./game";
 
@@ -131,7 +131,20 @@ export default function MapCanvas(p: Props) {
     const club = P.clubs[P.s.clubIdx]; const putt = club.id === "P"; const ball = P.ball;
     // past shots this hole
     ctx.strokeStyle = "rgba(255,255,255,0.55)"; ctx.lineWidth = 1.5; ctx.setLineDash([]);
-    for (const t of ball.trails) { ctx.beginPath(); ctx.moveTo(X(t[0]), Y(t[0])); ctx.lineTo(X(t[1]), Y(t[1])); ctx.lineTo(X(t[2]), Y(t[2])); ctx.stroke(); }
+    const traceAir = (from: Pt, land: Pt, bulge: number, until = 1) => {
+      ctx.moveTo(X(from), Y(from));
+      for (let j = 1; j <= 20; j++) {
+        const q = airPoint(from, land, bulge, j * until / 20);
+        ctx.lineTo(X(q), Y(q));
+      }
+    };
+    for (const [from, land, end, bulge = 0, impact] of ball.trails) {
+      ctx.beginPath();
+      if (bulge || impact) traceAir(from, impact?.target ?? land, bulge, impact?.fraction);
+      else { ctx.moveTo(X(from), Y(from)); ctx.lineTo(X(land), Y(land)); }
+      if (impact) ctx.lineTo(X(land), Y(land));
+      ctx.lineTo(X(end), Y(end)); ctx.stroke();
+    }
     // pin
     const cx = X(P.h.cup), cy = Y(P.h.cup);
     ctx.fillStyle = "#111"; ctx.beginPath(); ctx.arc(cx, cy, 3, 0, Math.PI * 2); ctx.fill();
@@ -150,13 +163,17 @@ export default function MapCanvas(p: Props) {
         }
       } else {
         const di = dispersionInfo(P.h.g, ball.pos, aim, lieForShot(ball), club, P.s.power, P.wind, P.shape, P.diff, P.boost);
+        ctx.save();
+        ctx.strokeStyle = "rgba(255,255,255,0.85)"; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
+        ctx.beginPath(); traceAir(ball.pos, di.center, di.bulge); ctx.stroke(); ctx.restore();
         const col = di.hazardPct >= 34 ? "255,122,110" : di.hazardPct >= 9 ? "255,196,80" : "120,230,140";
         ctx.save(); ctx.translate(X(di.center), Y(di.center)); ctx.rotate(-di.angle);
         ctx.beginPath(); ctx.ellipse(0, 0, di.rx * v.s, di.ry * v.s, 0, 0, Math.PI * 2);
         ctx.fillStyle = `rgba(${col},0.16)`; ctx.fill(); ctx.strokeStyle = `rgba(${col},0.9)`; ctx.lineWidth = 1.5; ctx.setLineDash([5, 4]); ctx.stroke(); ctx.setLineDash([]); ctx.restore();
       }
-      // aim line + reticle
-      ctx.strokeStyle = "rgba(255,255,255,0.9)"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(X(ball.pos), Y(ball.pos)); ctx.lineTo(X(target), Y(target)); ctx.stroke();
+      // Faint straight reference to the aim reticle, separate from estimated flight.
+      ctx.strokeStyle = putt ? "rgba(255,255,255,0.9)" : "rgba(255,255,255,0.35)"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(X(ball.pos), Y(ball.pos)); ctx.lineTo(X(target), Y(target)); ctx.stroke();
+      ctx.strokeStyle = "rgba(255,255,255,0.9)";
       ctx.beginPath(); ctx.arc(X(target), Y(target), 9, 0, Math.PI * 2); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(X(target) - 14, Y(target)); ctx.lineTo(X(target) + 14, Y(target)); ctx.moveTo(X(target), Y(target) - 14); ctx.lineTo(X(target), Y(target) + 14); ctx.stroke();
     }
