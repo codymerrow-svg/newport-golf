@@ -10,14 +10,25 @@ export function setRng(r: () => number): void { rng = r; }
 export function initEngine(course: CourseRaw, random?: () => number): void {
   COURSE = course;
   ELEV = decodeElev();
-  GEOS = COURSE.H.map(buildGeo);
+  GEOS = DAY_GEOS = COURSE.H.map(buildGeo); NIGHT_GEOS = [];
   if (random) rng = random;
 }
 export function getGeos(): Geo[] { return GEOS; }
+let DAY_GEOS: Geo[] = []; let NIGHT_GEOS: Geo[] = [];
+export function dayGeos(): Geo[] { return DAY_GEOS; }
+/** Night Nine swaps the active hole list; everything that reads getGeos() follows. */
+export function setCourseMode(night: boolean): void {
+  if (night && !NIGHT_GEOS.length) NIGHT_GEOS = buildNight();
+  GEOS = night ? NIGHT_GEOS : DAY_GEOS;
+}
+export const isNight = (): boolean => GEOS === NIGHT_GEOS && GEOS.length > 0;
+// world <-> hole frame
+export function toWorld(g: Geo, p: Pt): Pt { const o = g.hole.o; return [o[0] + p[0] * g.ca + p[1] * g.sa, o[1] - p[0] * g.sa + p[1] * g.ca]; }
+export function toFrame(g: Geo, w: Pt): Pt { const o = g.hole.o, dx = w[0] - o[0], dy = w[1] - o[1]; return [dx * g.ca - dy * g.sa, dx * g.sa + dy * g.ca]; }
 
 
 export type Pt = [number, number];
-export interface HoleRaw { n: number; par: number; si: number; yd: number[]; line: Pt[]; o: Pt; a: number; g: number; pin: Pt; f: number[]; len: number; fr: number[]; tm: string; tw: number; th: number; gc: Pt; gk: number[]; pins: [string, number, number][]; graw: number; }
+export interface HoleRaw { n: number; par: number; si: number; yd: number[]; line: Pt[]; o: Pt; a: number; g: number; pin: Pt; f: number[]; len: number; fr: number[]; tm: string; tw: number; th: number; gc: Pt; gk: number[]; pins: [string, number, number][]; graw: number; src?: number; }
 export interface ElevRaw { x0: number; y0: number; c: number; nx: number; ny: number; base: number; m: string; }
 export interface CourseRaw { F: [string, Pt[][]][]; R: Pt[][]; H: HoleRaw[]; B: Pt[]; E: ElevRaw; FC: number[][]; OBS: { t: string; tempF: number; mph: number; dir: number; station: string }; FCAT: string; }
 export const PPY = 3;
@@ -81,10 +92,12 @@ export function elevHole(g: Geo, p: Pt): number { const h = g.hole; return elevW
 export function slopeAt(g: Geo, p: Pt): Pt { const e = 4; return [(elevHole(g, [p[0] + e, p[1]]) - elevHole(g, [p[0] - e, p[1]])) / (2 * e * 3), (elevHole(g, [p[0], p[1] + e]) - elevHole(g, [p[0], p[1] - e])) / (2 * e * 3)]; }
 // green surface: cubic fit to smoothed lidar, scaled to a playable average slope
 export function greenZ(g: Geo, p: Pt): number {
+  if (g.hole.src !== undefined) { const o = DAY_GEOS[g.hole.src]; return greenZ(o, toFrame(o, toWorld(g, p))); }
   const k = g.hole.gk, c = g.hole.gc; const u = Math.max(-2.5, Math.min(2.5, (p[0] - c[0]) / 15)), v = Math.max(-2.5, Math.min(2.5, (p[1] - c[1]) / 15));
   return k[0] + k[1] * u + k[2] * v + k[3] * u * u + k[4] * u * v + k[5] * v * v + k[6] * u * u * u + k[7] * u * u * v + k[8] * u * v * v + k[9] * v * v * v;
 }
 export function greenGrad(g: Geo, p: Pt): Pt {
+  if (g.hole.src !== undefined) { const e = 0.5; return [(greenZ(g, [p[0] + e, p[1]]) - greenZ(g, [p[0] - e, p[1]])) / (2 * e), (greenZ(g, [p[0], p[1] + e]) - greenZ(g, [p[0], p[1] - e])) / (2 * e)]; }
   const k = g.hole.gk, c = g.hole.gc; const u = (p[0] - c[0]) / 15, v = (p[1] - c[1]) / 15;
   if (Math.abs(u) > 2.5 || Math.abs(v) > 2.5) return [0, 0];
   const du = k[1] + 2 * k[3] * u + k[4] * v + 3 * k[6] * u * u + 2 * k[7] * u * v + k[8] * v * v;
@@ -103,6 +116,7 @@ export function gauss(): number { let u = 0, v = 0; while (u === 0) u = rng(); w
 export function mulberry(seed: number): () => number { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
 export function treeAt(g: Geo, p: Pt): boolean {
+  if (g.hole.src !== undefined) { const w = toWorld(g, p); for (const o of DAY_GEOS) if (treeAt(o, toFrame(o, w))) return true; return false; }
   if (!g.trees) g.trees = decodeTrees(g.hole);
   const fr = g.hole.fr; const cx = Math.floor((p[0] - fr[0]) / 2), cy = Math.floor((fr[1] - p[1]) / 2);
   if (cx < 0 || cy < 0 || cx >= g.hole.tw || cy >= g.hole.th) return false;
@@ -413,7 +427,7 @@ export interface Anim { t0: number; r: ShotResult; d1: number; d2: number; args?
 export function scoreName(diff: number): string { const n: Record<string, string> = { "-3": "Albatross", "-2": "Eagle", "-1": "Birdie", "0": "Par", "1": "Bogey", "2": "Double bogey", "3": "Triple bogey" }; return n[String(diff)] || (diff > 0 ? "+" + diff : String(diff)); }
 export function fmtDist(y: number, onGreen: boolean): string { return onGreen && y < 30 ? Math.round(y * 3) + " ft" : Math.round(y) + " yds"; }
 export function newBall(p: Pt): BallState { return { pos: p, lie: "tee", strokes: 0, putts: 0, holed: false, log: [], trails: [], fir: null, gir: false, sg: { ...ZERO_SG } }; }
-export function emptyHoles(): HoleRec[] { return COURSE.H.map(() => ({ score: null, putts: null, fir: null, gir: null })); }
+export function emptyHoles(): HoleRec[] { return GEOS.map(() => ({ score: null, putts: null, fir: null, gir: null })); }
 export function dateSeed(): number { const d = new Date(); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); }
 export function dailyPin(h: HoleRaw): number { const r = mulberry(dateSeed() * 31 + h.n * 977); r(); return Math.floor(r() * h.pins.length); }
 
@@ -609,3 +623,42 @@ export function commentLine(r: ShotResult, o: { tee: boolean; par: number; strok
 // The kit can put more than one <img> in a picture (a tiny blurred stand-in, then the real photo); use the largest decoded one.
 // GPS-style vector map drawn from the OpenStreetMap shapes and the tree mask whenever the satellite photo is not on screen.
 
+
+// ---------- Night Nine: a 9-hole crossover loop under the lights ----------
+// Greens closest to 9 and 18 (holes 2, 3 and 4 skipped), each new hole teed off just beside the
+// previous green, played to a different green. Start by the clubhouse, finish on 9 green.
+export const NIGHT_ROUTE: { from: number | "start"; to: number; name: string }[] = [
+  { from: "start", to: 8, name: "Lantern" }, { from: 8, to: 10, name: "Firefly" }, { from: 10, to: 12, name: "Crossover" },
+  { from: 12, to: 15, name: "Moonrise" }, { from: 15, to: 16, name: "Searchlight" }, { from: 16, to: 14, name: "Short Fuse" },
+  { from: 14, to: 18, name: "Glow Stick" }, { from: 18, to: 6, name: "Long Way Home" }, { from: 6, to: 9, name: "Last Call" },
+];
+const treeWorld = (w: Pt): boolean => DAY_GEOS.some((o) => treeAt(o, toFrame(o, w)));
+function nightTee(fromHole: number | "start", target: Pt): Pt {
+  // Search around the previous green (or the 10th tee) for a spot on grass with the clearest line through the trees.
+  const dg = DAY_GEOS[0];
+  const c: Pt = fromHole === "start" ? [DAY_GEOS[9].hole.line[0][0], DAY_GEOS[9].hole.line[0][1]] : DAY_GEOS[fromHole - 1].hole.pin;
+  // only the low parts of the flight matter: a ball clears the canopy mid-flight (see TREE_H in simulate)
+  const blocked = (p: Pt): number => { const L = dist(p, target); const u = norm(p, target); let n = 0; for (let k = 2; k < L - 10; k += 3) { const t = k / L; if (t > 0.33 && t < 0.67) continue; if (treeWorld(add(p, u, k))) n += t < 0.33 ? 3 : 1; } return n; };
+  let best: Pt = c; let bestScore = 1e9;
+  for (let r = fromHole === "start" ? 0 : 20; r <= 70; r += 5) for (let k = 0; k < 24; k++) {
+    const ang = (k / 24) * Math.PI * 2; const p: Pt = [c[0] + Math.cos(ang) * r, c[1] + Math.sin(ang) * r];
+    const l = lieAt(dg, toFrame(dg, p)); if ((l !== "fairway" && l !== "rough" && l !== "tee") || treeWorld(p)) continue;
+    const score = blocked(p) * 10 + r * 0.15 + (l === "rough" ? 1 : 0);
+    if (score < bestScore) { bestScore = score; best = p; }
+    if (r === 0) break;
+  }
+  return best;
+}
+function buildNight(): Geo[] {
+  return NIGHT_ROUTE.map((r, i) => {
+    const src = DAY_GEOS[r.to - 1]; const sh = src.hole; const pin = sh.pin;
+    const tee = nightTee(r.from, pin); const dx = pin[0] - tee[0], dy = pin[1] - tee[1]; const L = Math.round(Math.hypot(dx, dy));
+    const a = Math.atan2(dx, dy); const ca = Math.cos(a), sa = Math.sin(a);
+    const fr = (w: Pt): Pt => { const ex = w[0] - tee[0], ey = w[1] - tee[1]; return [ex * ca - ey * sa, ex * sa + ey * ca]; };
+    const conv = (q: Pt): Pt => fr(toWorld(src, q));
+    const par = L < 250 ? 3 : L < 470 ? 4 : 5;
+    const raw: HoleRaw = { ...sh, n: i + 1, par, si: i + 1, yd: [L, L, L], line: [tee, pin], o: tee, a, f: [], len: L,
+      fr: [0, 0, 0, 0], tm: "", tw: 0, th: 0, gc: conv(sh.gc), pins: sh.pins.map((p) => { const q = conv([p[1], p[2]]); return [p[0], q[0], q[1]] as [string, number, number]; }), src: r.to - 1 };
+    const g = buildGeo(raw); g.trees = new Uint8Array(0); return g;
+  });
+}

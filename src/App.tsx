@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import {
-  Club, addXp, Pt, HoleRec, Golfer, Advice, COURSE, TEES, SHAPES, getGeos, emptyHoles, playsLikeBreakdown, caddieAdvice,
+  Club, addXp, setCourseMode, NIGHT_ROUTE, dayGeos, Pt, HoleRec, Golfer, Advice, COURSE, TEES, SHAPES, getGeos, emptyHoles, playsLikeBreakdown, caddieAdvice,
   dist, norm, fmtDist,
 } from "./engine/engine";
 import { SaveV1, loadSave, writeSave, profileByName, bagToClubs, exportSave, importSave, addRound } from "./engine/save";
@@ -74,9 +74,10 @@ export default function App() {
   // ---- season event in progress (fixed tees, difficulty, pins, conditions) ----
   const [event, setEvent] = useState<Event | null>(null);
   const preEvent = useRef<{ tee: number; diff: Diff; gimme: boolean } | null>(null);
+  const [night, setNight] = useState(false);
   const holesInRound = event ? event.holes : getGeos().length;
 
-  const h = useMemo(() => holeCtx(holeIdx, teeIdx, event ? pinFor(event, holeIdx, getGeos()[holeIdx].hole.pins.length) : undefined), [holeIdx, teeIdx, event]);
+  const h = useMemo(() => holeCtx(Math.min(holeIdx, getGeos().length - 1), teeIdx, event ? pinFor(event, holeIdx, getGeos()[holeIdx].hole.pins.length) : undefined), [holeIdx, teeIdx, event, night]);
   const cond = useMemo(() => conditionsFor(h.g, seed, holeIdx), [h, seed, holeIdx]);
   const wind = cond.wind;
   const [ball, setBall] = useState(() => freshBall(h));
@@ -136,7 +137,7 @@ export default function App() {
       if (done) {
         const date = new Date().toISOString().slice(0, 10);
         addRound(save, { id: roundId.current, date, player: PLAYER, tee: teeIdx, holes: nh });
-        const full18 = nh.every((x) => x.score !== null);
+        const full18 = !night && nh.length === 18 && nh.every((x) => x.score !== null);
         let nm = myName.trim();
         if (full18 && !nm) { nm = (window.prompt("Round done! Name for the leaderboard?") || "").trim().slice(0, 20); if (nm) setMyName(nm); }
         if (full18 && nm) postScore(roundId.current, { name: nm, toPar: scoreToPar(nh), total: nh.reduce((t, x) => t + (x.score as number), 0), tee: teeIdx, date }).catch(() => {});
@@ -148,6 +149,11 @@ export default function App() {
           const idx = EVENTS.indexOf(ev); const nxt = EVENTS[idx + 1];
           const msg = won ? `${ev.name}: WON at ${fmtToPar(tp)} (target ${fmtToPar(ev.target)})! +${ev.xp} XP.${nxt ? ` ${nxt.name} unlocked.` : " Season complete!"}` : `${ev.name}: ${fmtToPar(tp)}, target was ${fmtToPar(ev.target)}. Try again from Career.`;
           endEvent();
+          setTimeout(() => setChip({ text: msg, key: Date.now() }), 2600);
+        } else if (night) {
+          const best = save.rounds.filter((r) => r.id.startsWith("night-") && r.id !== roundId.current && r.holes.length === 9 && r.holes.every((x) => x.score !== null))
+            .map((r) => r.holes.reduce((t, x, i) => t + (x.score as number) - getGeos()[i].hole.par, 0)).sort((a, b) => a - b)[0];
+          const msg = `Night Nine done: ${fmtToPar(tp)}${best === undefined ? "" : tp < best ? " · new best!" : ` · best ${fmtToPar(best)}`}. Menu → Night Nine to go again, or New round for the day course.`;
           setTimeout(() => setChip({ text: msg, key: Date.now() }), 2600);
         } else {
           setTimeout(() => setChip({ text: `Round complete: ${fmtToPar(tp)}. Saved. Menu → New round to play again.`, key: Date.now() }), 2600);
@@ -163,7 +169,15 @@ export default function App() {
     persist(save);
   };
 
+  const startNight = () => {
+    if (event) endEvent();
+    setCourseMode(true); setNight(true); setSeed(Math.floor(Math.random() * 1e9)); setHoles(emptyHoles());
+    roundId.current = "night-" + Math.random().toString(36).slice(2, 8); setHoleIdx(0); setSheet(null);
+    setChip({ text: `Night Nine: 9 crossover holes under the lights, par ${getGeos().reduce((t, g) => t + g.hole.par, 0)}. Holes 2–4 are dark tonight.`, key: Date.now() });
+  };
+  const leaveNight = () => { if (!night) return; setCourseMode(false); setNight(false); };
   const startEvent = (ev: Event) => {
+    leaveNight();
     if (!preEvent.current) preEvent.current = { tee: teeIdx, diff, gimme };
     setEvent(ev); setTeeIdx(ev.tee); setDiff(ev.diff); setGimme(ev.diff === "Beginner" || ev.diff === "Amateur");
     setSeed(ev.seed); setHoles(emptyHoles()); roundId.current = roundPrefix(ev) + Math.random().toString(36).slice(2, 8);
@@ -234,12 +248,12 @@ export default function App() {
   return (
     <div className="app">
       <MapCanvas h={h} ball={ball} clubs={clubs} s={s} wind={wind} diff={diff} shape={shape} boost={boost}
-        flight={flight} onFlightDone={onFlightDone} onAim={onAim} showRead={showRead} ballColor={ballColor} />
+        flight={flight} onFlightDone={onFlightDone} onAim={onAim} showRead={showRead} ballColor={ballColor} night={night} />
 
       {/* top bar */}
       <button className="hud" onClick={() => setHudOpen(!hudOpen)} aria-expanded={hudOpen}>
         <div className="hud-row">
-          <span className="hud-hole"><b>Hole {h.g.hole.n}</b><small>Par {h.par} · {h.g.hole.yd[teeIdx]}y</small></span>
+          <span className="hud-hole"><b>{night ? `Night ${h.g.hole.n} · ${NIGHT_ROUTE[h.g.hole.n - 1]?.name ?? ""}` : `Hole ${h.g.hole.n}`}</b><small>Par {h.par} · {h.g.hole.yd[teeIdx]}y</small></span>
           <span className="hud-dist"><b>{fmtDist(toPin, onGreen)}</b><small>{putt ? "to the cup" : `aim ${Math.round(pl.raw)} · plays ${Math.round(pl.pl)} (Est.)`}</small></span>
           <span className="hud-right"><b className="hud-score">{fmtToPar(scoreTP)}</b>
             <small className="hud-wind"><i style={{ transform: `rotate(${windArrowDeg(wind, dirToPin)}deg)` }}>↑</i> {wind.mph} mph</small></span>
@@ -334,7 +348,8 @@ export default function App() {
             <button key={i} className={i === holeIdx ? "on" : ""} onClick={() => setHoleIdx(i)}>{g.hole.n}<small>{holes[i].score ?? ""}</small></button>
           ))}</div>
           {event && <p className="small">Playing <b>{event.name}</b> (target {fmtToPar(event.target)}). <button className="linkish" onClick={quitEvent}>Quit event</button></p>}
-          <button className="primary" onClick={() => { if (event) endEvent(); setHoles(emptyHoles()); roundId.current = Math.random().toString(36).slice(2); setHoleIdx(0); setBall(freshBall(holeCtx(0, teeIdx))); setSheet(null); }}>New round</button>
+          <button onClick={startNight} className="nightbtn">{night ? "Restart Night Nine" : "Night Nine (under the lights)"}</button>
+          <button className="primary" onClick={() => { if (event) endEvent(); leaveNight(); setCourseMode(false); setHoles(emptyHoles()); roundId.current = Math.random().toString(36).slice(2); setHoleIdx(0); setBall(freshBall(holeCtx(0, teeIdx))); setSheet(null); }}>New round</button>
           <div className="row">
             <button onClick={() => { setCMsg(""); setSheet("career"); }}>{login ? `Career · ${login.name}` : "Career (save profile)"}</button>
             <button onClick={() => { setDraft(prof.bag.length ? prof.bag : bagFromDriver(drv)); setSheet("bag"); }}>My Bag</button>

@@ -4,14 +4,14 @@
 import { useEffect, useRef } from "react";
 import {
   Club, BallState, Pt, Wind, ShotResult, View, Geo,
-  inFlight, computeView, decodeTrees, dispersionInfo, rollPutt, dist, PUTT_CAP, greenZ, greenGrad,
+  inFlight, computeView, decodeTrees, dispersionInfo, rollPutt, dist, PUTT_CAP, greenZ, greenGrad, dayGeos, toWorld, toFrame,
 } from "./engine/engine";
 import { HoleCtx, Setup, lieForShot, puttTarget, Diff } from "./game";
 
 export interface Flight { r: ShotResult; t0: number; d1: number; d2: number; }
 interface Props {
   h: HoleCtx; ball: BallState; clubs: Club[]; s: Setup; wind: Wind; diff: Diff; shape: string; boost: boolean;
-  flight: Flight | null; onFlightDone: () => void; onAim: (p: Pt) => void; showRead: boolean; ballColor?: string;
+  flight: Flight | null; onFlightDone: () => void; onAim: (p: Pt) => void; showRead: boolean; ballColor?: string; night?: boolean;
 }
 const THUMB_OFFSET = 64; // px the aim sits above the finger while dragging, so the thumb doesn't hide it
 
@@ -56,7 +56,16 @@ const reduceMotion = () => typeof matchMedia === "function" && matchMedia("(pref
 function drawCourse(ctx: CanvasRenderingContext2D, g: Geo, holeIdx: number, X: (p: Pt) => number, Y: (p: Pt) => number, vs: number, W: number, H: number) {
   ctx.fillStyle = "#4a7a36"; ctx.fillRect(0, 0, W, H);
   const fr = g.hole.fr;
-  ctx.imageSmoothingEnabled = true; ctx.drawImage(treesCanvas(g, holeIdx), X([fr[0], 0]), Y([0, fr[1]]), g.hole.tw * 2 * vs, g.hole.th * 2 * vs);
+  ctx.imageSmoothingEnabled = true;
+  if (g.hole.src === undefined) ctx.drawImage(treesCanvas(g, holeIdx), X([fr[0], 0]), Y([0, fr[1]]), g.hole.tw * 2 * vs, g.hole.th * 2 * vs);
+  else {
+    // a Night Nine hole: draw every real hole's tree map, each moved into this hole's frame
+    dayGeos().forEach((o, i) => {
+      const of = o.hole.fr; const S = (q: Pt): [number, number] => { const p = toFrame(g, toWorld(o, q)); return [X(p), Y(p)]; };
+      const p0 = S([of[0], of[1]]), px = S([of[0] + 2, of[1]]), py = S([of[0], of[1] - 2]);
+      ctx.save(); ctx.transform(px[0] - p0[0], px[1] - p0[1], py[0] - p0[0], py[1] - p0[1], p0[0], p0[1]); ctx.drawImage(treesCanvas(o, i), 0, 0); ctx.restore();
+    });
+  }
   const fill = (k: string, col: string, edge: string | null) => {
     for (const q of g.polys) { if (q.k !== k) continue; ctx.beginPath(); for (const r of q.rings) { r.forEach((p, i) => (i ? ctx.lineTo(X(p), Y(p)) : ctx.moveTo(X(p), Y(p)))); ctx.closePath(); } ctx.fillStyle = col; ctx.fill("evenodd"); if (edge) { ctx.strokeStyle = edge; ctx.lineWidth = 1; ctx.stroke(); } }
   };
@@ -93,10 +102,17 @@ export default function MapCanvas(p: Props) {
     const readOn = P.diff !== "Tour" && P.clubs[P.s.clubIdx].id === "P" && !P.flight && !P.ball.holed && dist(P.ball.pos, P.h.cup) < 45;
     const pr = readOn ? gridProj(P.h.g, P.h.cup, X, Y, v.s) : null;
     // static course layer, cached per hole + view
-    const key = `${readOn}|${dpr}|${P.h.holeIdx}|${W}x${H}|${v.cx.toFixed(1)},${v.cy.toFixed(1)},${v.s.toFixed(3)}`;
+    const key = `${P.night ? "n" : "d"}|${readOn}|${dpr}|${P.h.holeIdx}|${W}x${H}|${v.cx.toFixed(1)},${v.cy.toFixed(1)},${v.s.toFixed(3)}`;
     if (baseRef.current.key !== key) {
       const b = baseRef.current.cv || document.createElement("canvas"); b.width = W * dpr; b.height = H * dpr;
-      const bx = b.getContext("2d"); if (bx) { bx.setTransform(dpr, 0, 0, dpr, 0, 0); drawCourse(bx, P.h.g, P.h.holeIdx, X, Y, v.s, W, H); if (pr) drawGrid3D(bx, P.h.g, pr, Y); }
+      const bx = b.getContext("2d"); if (bx) { bx.setTransform(dpr, 0, 0, dpr, 0, 0); drawCourse(bx, P.h.g, P.h.holeIdx, X, Y, v.s, W, H);
+        if (P.night) { // under the lights: dark sky, a floodlit green
+          bx.fillStyle = "rgba(3,8,26,0.66)"; bx.fillRect(0, 0, W, H);
+          const gx = X(P.h.cup), gy = Y(P.h.cup), rr = Math.max(60, 40 * v.s);
+          const lg = bx.createRadialGradient(gx, gy, 0, gx, gy, rr); lg.addColorStop(0, "rgba(255,244,214,0.38)"); lg.addColorStop(1, "rgba(255,244,214,0)");
+          bx.globalCompositeOperation = "lighter"; bx.fillStyle = lg; bx.fillRect(gx - rr, gy - rr, rr * 2, rr * 2); bx.globalCompositeOperation = "source-over";
+        }
+        if (pr) drawGrid3D(bx, P.h.g, pr, Y); }
       baseRef.current = { key, cv: b };
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(baseRef.current.cv as HTMLCanvasElement, 0, 0);
@@ -175,7 +191,8 @@ export default function MapCanvas(p: Props) {
     }
     if (!ball.holed || F) {
       if (lift > 0) { ctx.fillStyle = "rgba(0,0,0,0.3)"; ctx.beginPath(); ctx.arc(X(bp), Y(bp), 3.5, 0, Math.PI * 2); ctx.fill(); }
-      ctx.fillStyle = P.ballColor || "#fff"; ctx.strokeStyle = "rgba(0,0,0,0.6)"; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(X(bp), Y(bp) - lift, F && !F.r.putt ? 6.5 : 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      if (P.night) { ctx.shadowColor = P.ballColor && P.ballColor !== "#ffffff" ? P.ballColor : "#b6ff6a"; ctx.shadowBlur = 14; }
+      ctx.fillStyle = P.night && (!P.ballColor || P.ballColor === "#ffffff") ? "#c8ff7a" : P.ballColor || "#fff"; ctx.strokeStyle = "rgba(0,0,0,0.6)"; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(X(bp), Y(bp) - lift, F && !F.r.putt ? 6.5 : 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.shadowBlur = 0;
     }
     if (animating) request();
     else if (beadsLive) { if (!beadTimer.current) beadTimer.current = window.setTimeout(() => { beadTimer.current = 0; request(); }, 33); } // ~30 fps, only while putting

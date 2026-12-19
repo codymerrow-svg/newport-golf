@@ -2,7 +2,7 @@
 // The profile's document id is a slow hash (PBKDF2) of name + PIN, so only someone with both can find it;
 // names are reserved once in /names so two players can't share one. Rules forbid listing either collection.
 import type { RoundRec } from "./engine/engine";
-import { levelOf, XP_PER_LEVEL, getGeos } from "./engine/engine";
+import { levelOf, XP_PER_LEVEL, dayGeos } from "./engine/engine";
 
 const BASE = "https://firestore.googleapis.com/v1/projects/newport-golf/databases/(default)/documents";
 const ROOT = "projects/newport-golf/databases/(default)/documents";
@@ -55,8 +55,8 @@ export async function pushCareer(login: CareerLogin, saveJson: string): Promise<
 // ---------- player card (all from saved rounds) ----------
 export interface Card { level: number; xpInto: number; xpNeed: number; rounds: number; best: number | null; avgToPar: number | null; handicap: number | null; fir: number | null; gir: number | null; putts: number | null; }
 export function fullRounds(rounds: RoundRec[]): { r: RoundRec; toPar: number; total: number }[] {
-  const geos = getGeos();
-  return rounds.filter((r) => r.holes.length === geos.length && r.holes.every((h) => h.score !== null))
+  const geos = dayGeos();
+  return rounds.filter((r) => !r.id.startsWith("night-") && r.holes.length === geos.length && r.holes.every((h) => h.score !== null))
     .map((r) => ({ r, total: r.holes.reduce((t, h) => t + (h.score as number), 0), toPar: r.holes.reduce((t, h, i) => t + (h.score as number) - geos[i].hole.par, 0) }));
 }
 export function playerCard(xp: number, rounds: RoundRec[]): Card {
