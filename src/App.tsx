@@ -78,7 +78,7 @@ export default function App() {
   const [cName, setCName] = useState(""); const [cPin, setCPin] = useState(""); const [cMsg, setCMsg] = useState(""); const [cBusy, setCBusy] = useState(false);
   const [dailyShare, setDailyShare] = useState<{ text: string; copied: boolean } | null>(null);
   const [openRound, setOpenRound] = useState<string | null>(null);
-  const [puttZoom, setPuttZoom] = useState(1);
+  const [puttZoom, setPuttZoom] = useState(2.5); // putting zoom steps: 2.5x (default), 3x, 5x
   const [dropArm, setDropArm] = useState(false);
   const [ballColor, setBallColor] = useState<string>(save.prefs.ball ?? "#ffffff");
   const doCareer = async (mode: "create" | "signin") => {
@@ -485,7 +485,7 @@ export default function App() {
             const ns = autoSetup(h, nb, clubs, wind, diff, true);
             setBall(nb); setS(ns); checkpoint(holeIdx, holes, nb, ns, h, cond); setChip({ text: nb.log[0].text, key: Date.now() });
           }}>{dropArm ? "+1?" : "Drop"}</button>}
-        {putt && <button className="round zoom-btn" onClick={() => setPuttZoom((z) => z >= 3 ? 1 : z + 1)} aria-label={`Zoom: ${puttZoom}x. Tap to change`}>{puttZoom}×</button>}
+        {putt && <button className="round zoom-btn" onClick={() => setPuttZoom((z) => z === 2.5 ? 3 : z === 3 ? 5 : 2.5)} aria-label={`Zoom: ${puttZoom}x. Tap to change`}>{puttZoom}×</button>}
       </div>}
 
       {flight && meterMiss !== null && <div className="meter meter-impact" aria-hidden="true"><div className={`meter-bar impact-pulse${meterMiss ? " is-miss" : ""}`} /></div>}

@@ -152,7 +152,33 @@ export default function MapCanvas(p: Props) {
   const impacts = useRef<{ result: ShotResult | null; seen: Set<string>; rings: Impact[] }>({ result: null, seen: new Set(), rings: [] });
   const propsRef = useRef(p); propsRef.current = p;
 
+  // Two-finger drag pans the map; the offset resets on a new hole, a new ball position or a zoom change.
+  const panRef = useRef<{ x: number; y: number; key: string }>({ x: 0, y: 0, key: "" });
+  const ptrs = useRef(new Map<number, [number, number]>());
+  const panning = useRef<{ mx: number; my: number } | null>(null);
   const viewOf = (): View => {
+    const v = viewBase(); const P = propsRef.current; const key = `${P.h.holeIdx}|${P.ball.pos[0].toFixed(2)},${P.ball.pos[1].toFixed(2)}|${P.zoom ?? 1}`;
+    if (panRef.current.key !== key) panRef.current = { x: 0, y: 0, key };
+    return { ...v, cx: v.cx + panRef.current.x, cy: v.cy + panRef.current.y };
+  };
+  const mid = (): [number, number] => { let x = 0, y = 0; for (const p of ptrs.current.values()) { x += p[0]; y += p[1]; } const n = ptrs.current.size || 1; return [x / n, y / n]; };
+  const pDown = (e: React.PointerEvent) => {
+    ptrs.current.set(e.pointerId, [e.clientX, e.clientY]);
+    if (ptrs.current.size >= 2) { if (dragRef.current) clearDrag(); const [mx, my] = mid(); panning.current = { mx, my }; try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* ignore */ } return; }
+    if (!panning.current) onDown(e);
+  };
+  const pMove = (e: React.PointerEvent) => {
+    if (ptrs.current.has(e.pointerId)) ptrs.current.set(e.pointerId, [e.clientX, e.clientY]);
+    if (panning.current) { if (ptrs.current.size >= 2) { const [mx, my] = mid(); const s = viewBase().s; panRef.current.x -= (mx - panning.current.mx) / s; panRef.current.y += (my - panning.current.my) / s; panning.current = { mx, my }; request(); } return; }
+    onMove(e);
+  };
+  const pUp = (e: React.PointerEvent) => {
+    ptrs.current.delete(e.pointerId);
+    if (panning.current) { if (ptrs.current.size === 0) panning.current = null; else if (ptrs.current.size === 1) { const [mx, my] = mid(); panning.current = { mx, my }; } return; }
+    onUp(e);
+  };
+  const pCancel = (e: React.PointerEvent) => { ptrs.current.delete(e.pointerId); if (panning.current) { if (ptrs.current.size === 0) panning.current = null; return; } onCancel(e); };
+  const viewBase = (): View => {
     const { h, ball } = propsRef.current; const { w, h: H } = sizeRef.current;
     const mode = dist(ball.pos, h.cup) < 32 ? "green" : "hole";
     const v = computeView(h.g, mode, ball.pos, h.tee, h.cup, w, H);
@@ -397,7 +423,7 @@ export default function MapCanvas(p: Props) {
   const onCancel = (e: React.PointerEvent) => { if (dragRef.current?.id === e.pointerId) clearDrag(); };
 
   return (
-    <div ref={wrapRef} className="map" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onCancel} onLostPointerCapture={onCancel}>
+    <div ref={wrapRef} className="map" onPointerDown={pDown} onPointerMove={pMove} onPointerUp={pUp} onPointerCancel={pCancel} onLostPointerCapture={pCancel}>
       <canvas ref={cvRef} aria-label="Hole map. Tap or drag to aim." />
     </div>
   );
