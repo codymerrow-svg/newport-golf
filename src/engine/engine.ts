@@ -11,7 +11,7 @@ export function initEngine(course: CourseRaw, random?: () => number): void {
   COURSE = course;
   ELEV = decodeElev();
   GEOS = DAY_GEOS = COURSE.H.map(buildGeo); NIGHT_GEOS = [];
-  fixTees(); fixPins();
+  fixTees(); fixPins(); clearCorridors();
   if (random) rng = random;
 }
 export function getGeos(): Geo[] { return GEOS; }
@@ -793,6 +793,24 @@ function buildFrozen(): Geo[] {
     g.green = { k: "g", rings: [ring], bb: bbox([ring]) } as Poly; g.ymax = Math.max(g.ymax, L + 10);
     return g;
   });
+}
+
+// ---------- tree corridor corrections ----------
+// The tree map is traced from imagery and runs too close to some playing lines. On the course, Hole 16's
+// left-side trees are never within 10 ft of the straight line from any tee to the green: clear canopy cells
+// within that distance (plus half a 2-yd cell) on every hole's map, so all modes agree.
+const CORRIDORS: { hole: number; clearYd: number }[] = [{ hole: 16, clearYd: 10 / 3 + 1 }];
+function clearCorridors(): void {
+  for (const c of CORRIDORS) {
+    const h = DAY_GEOS[c.hole - 1]; if (!h) continue;
+    const segs: [Pt, Pt][] = [0, 1, 2].map((t) => [toWorld(h, teeSpot(h, t)), toWorld(h, h.center)]);
+    for (const g of DAY_GEOS) {
+      if (!g.trees) g.trees = decodeTrees(g.hole); const fr = g.hole.fr, tw = g.hole.tw;
+      for (let i = 0; i < g.trees.length; i++) { if (!g.trees[i]) continue;
+        const cx = i % tw, cy = (i - cx) / tw; const w = toWorld(g, [fr[0] + cx * 2 + 1, fr[1] - cy * 2 - 1]);
+        if (segs.some(([a, b]) => distSeg(w, a, b) < c.clearYd)) g.trees[i] = 0; }
+    }
+  }
 }
 
 // ---------- hole locations (USGA course set-up guidance) ----------
