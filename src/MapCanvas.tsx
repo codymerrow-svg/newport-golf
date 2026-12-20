@@ -4,7 +4,7 @@
 import { useEffect, useRef } from "react";
 import {
   Club, BallState, Pt, Wind, ShotResult, View, Geo, Lie, lieAt,
-  airPoint, inFlight, computeView, decodeTrees, dispersionInfo, treeRisk, rollPutt, dist, PUTT_CAP, greenZ, greenGrad, dayGeos, toWorld, toFrame,
+  airPoint, treeAt, inFlight, computeView, decodeTrees, dispersionInfo, treeRisk, rollPutt, dist, PUTT_CAP, greenZ, greenGrad, dayGeos, toWorld, toFrame,
 } from "./engine/engine";
 import { HoleCtx, Setup, lieForShot, puttTarget, Diff } from "./game";
 
@@ -82,6 +82,34 @@ function drawBeads(ctx: CanvasRenderingContext2D, g: Geo, pr: Proj, Y: (p: Pt) =
   }
   ctx.globalAlpha = 1; ctx.restore();
 }
+// Frozen Open: flat, cartoon winter look (big simple shapes, soft blue shading, snowy pines).
+function drawFrozen(ctx: CanvasRenderingContext2D, g: Geo, X: (p: Pt) => number, Y: (p: Pt) => number, vs: number, W: number, H: number) {
+  ctx.fillStyle = "#f2f7fc"; ctx.fillRect(0, 0, W, H);
+  const poly = (k: string, col: string, edge: string, lw: number) => {
+    for (const q of g.polys) { if (q.k !== k) continue; ctx.beginPath(); for (const r of q.rings) { r.forEach((p, i) => (i ? ctx.lineTo(X(p), Y(p)) : ctx.moveTo(X(p), Y(p)))); ctx.closePath(); }
+      ctx.fillStyle = col; ctx.fill("evenodd"); ctx.strokeStyle = edge; ctx.lineWidth = lw; ctx.lineJoin = "round"; ctx.stroke(); }
+  };
+  poly("d", "#e8f1fa", "#cfe0f0", 1.5); poly("f", "#dde9f6", "#b9d0e8", 2.5); poly("t", "#d2e3f3", "#a9c4e0", 2);
+  ctx.lineCap = "round"; for (const r of g.rivers) { ctx.beginPath(); r.forEach((p, i) => (i ? ctx.lineTo(X(p), Y(p)) : ctx.moveTo(X(p), Y(p)))); ctx.strokeStyle = "#9fd8f2"; ctx.lineWidth = Math.max(3, 8 * vs); ctx.stroke(); }
+  poly("w", "#a8def5", "#ffffff", 3); poly("b", "#ffffff", "#c6d8ea", 2);
+  // ice green: glassy disc with a bold white rim
+  const gr = g.green.rings[0]; ctx.beginPath(); gr.forEach((q, i) => (i ? ctx.lineTo(X(q), Y(q)) : ctx.moveTo(X(q), Y(q)))); ctx.closePath();
+  ctx.fillStyle = "#bfeafc"; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = "#ffffff"; ctx.stroke(); ctx.lineWidth = 1.5; ctx.strokeStyle = "#6cb8de"; ctx.stroke();
+  // snowy pines wherever the course has trees
+  const step = Math.max(5, 16 / vs); const r = Math.max(4, Math.min(14, step * vs * 0.62));
+  const pines: [number, number][] = [];
+  for (let x = g.xmin - 260; x <= g.xmax + 260; x += step) for (let y = -120; y <= g.ymax + 160; y += step) {
+    const jx = x + ((Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1) * step * 0.4, jy = y + ((Math.sin(x * 39.34 + y * 11.13) * 24634.63) % 1) * step * 0.4;
+    const px = X([jx, jy]), py = Y([jx, jy]); if (px < -20 || px > W + 20 || py < -20 || py > H + 30) continue;
+    if (treeAt(g, [jx, jy])) pines.push([px, py]);
+  }
+  pines.sort((a, b) => a[1] - b[1]);
+  for (const [px, py] of pines) {
+    ctx.fillStyle = "rgba(90,130,170,0.18)"; ctx.beginPath(); ctx.ellipse(px + r * 0.3, py + r * 0.95, r * 0.8, r * 0.3, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#2f6b4f"; ctx.beginPath(); ctx.moveTo(px, py - r * 1.3); ctx.lineTo(px + r * 0.85, py + r * 0.8); ctx.lineTo(px - r * 0.85, py + r * 0.8); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#ffffff"; ctx.beginPath(); ctx.moveTo(px, py - r * 1.3); ctx.lineTo(px + r * 0.38, py - r * 0.4); ctx.lineTo(px, py - r * 0.55); ctx.lineTo(px - r * 0.38, py - r * 0.4); ctx.closePath(); ctx.fill();
+  }
+}
 const reduceMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 function drawCourse(ctx: CanvasRenderingContext2D, g: Geo, holeIdx: number, X: (p: Pt) => number, Y: (p: Pt) => number, vs: number, W: number, H: number) {
@@ -122,6 +150,7 @@ export default function MapCanvas(p: Props) {
     const { h, ball } = propsRef.current; const { w, h: H } = sizeRef.current;
     const mode = dist(ball.pos, h.cup) < 32 ? "green" : "hole";
     const v = computeView(h.g, mode, ball.pos, h.tee, h.cup, w, H);
+    if (mode === "hole" && propsRef.current.frozen) { const s2 = v.s * 1.55; const m: Pt = [ball.pos[0] + (h.cup[0] - ball.pos[0]) * 0.5, ball.pos[1] + (h.cup[1] - ball.pos[1]) * 0.5]; return { ...v, s: s2, cx: m[0], cy: m[1] - 40 / s2 }; }
     if (mode === "hole") return { ...v, cy: v.cy - 40 / v.s }; // lift the hole clear of the thumb dock
     const z = propsRef.current.zoom ?? 1; if (z === 1) return v;
     const c = ball.pos, m: Pt = [(ball.pos[0] + h.cup[0]) / 2, (ball.pos[1] + h.cup[1]) / 2]; const f = Math.min(1, 0.4 * z); // zoom toward the ball
@@ -141,14 +170,10 @@ export default function MapCanvas(p: Props) {
     const key = `${P.frozen ? "f" : P.night ? "n" : "d"}|${readMode}|${dpr}|${P.h.holeIdx}|${W}x${H}|${v.cx.toFixed(1)},${v.cy.toFixed(1)},${v.s.toFixed(3)}`;
     if (baseRef.current.key !== key) {
       const b = baseRef.current.cv || document.createElement("canvas"); b.width = W * dpr; b.height = H * dpr;
-      const bx = b.getContext("2d"); if (bx) { bx.setTransform(dpr, 0, 0, dpr, 0, 0); drawCourse(bx, P.h.g, P.h.holeIdx, X, Y, v.s, W, H);
-        if (P.frozen) { // Frozen Open: snow over everything, a glassy ice green
-          bx.fillStyle = "rgba(236,244,252,0.64)"; bx.fillRect(0, 0, W, H);
-          const gr = P.h.g.green.rings[0]; bx.beginPath(); gr.forEach((q, i) => (i ? bx.lineTo(X(q), Y(q)) : bx.moveTo(X(q), Y(q)))); bx.closePath();
-          const ig = bx.createRadialGradient(X(P.h.cup), Y(P.h.cup), 0, X(P.h.cup), Y(P.h.cup), Math.max(20, 12 * v.s)); ig.addColorStop(0, "#e9fbff"); ig.addColorStop(1, "#8fd3f4");
-          bx.fillStyle = ig; bx.fill(); bx.strokeStyle = "rgba(255,255,255,0.95)"; bx.lineWidth = 2; bx.stroke();
+      const bx = b.getContext("2d"); if (bx) { bx.setTransform(dpr, 0, 0, dpr, 0, 0); if (P.frozen) drawFrozen(bx, P.h.g, X, Y, v.s, W, H); else drawCourse(bx, P.h.g, P.h.holeIdx, X, Y, v.s, W, H);
+        if (P.frozen) { // light flurries
           let sd = P.h.holeIdx * 977 + 13; const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
-          bx.fillStyle = "rgba(255,255,255,0.85)"; for (let k = 0; k < 220; k++) { bx.beginPath(); bx.arc(rnd() * W, rnd() * H, 0.6 + rnd() * 1.6, 0, Math.PI * 2); bx.fill(); }
+          bx.fillStyle = "rgba(255,255,255,0.9)"; for (let k = 0; k < 70; k++) { bx.beginPath(); bx.arc(rnd() * W, rnd() * H, 1 + rnd() * 1.8, 0, Math.PI * 2); bx.fill(); }
         } else if (P.night) { // under the lights: dark sky, a floodlit green
           bx.fillStyle = "rgba(3,8,26,0.66)"; bx.fillRect(0, 0, W, H);
           const gx = X(P.h.cup), gy = Y(P.h.cup), rr = Math.max(60, 40 * v.s);
