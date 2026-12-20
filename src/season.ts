@@ -109,5 +109,8 @@ export function dailyResult(dateKey: string, rounds: RoundRec[], pars: readonly 
 export function dailyResultText(event: DailyEvent, result: { total: number; toPar: number }, streak: number): string {
   const n = event.startIdx + 1;
   const score = result.toPar === 0 ? "E" : result.toPar > 0 ? "+" + result.toPar : String(result.toPar);
-  return `Newport Daily 3 · ${event.dateKey} · Holes ${n}-${n + 1}-${n + 2} · ${score} (${result.total}) · Streak ${streak}d`;
+  return `Newport Daily 3 · ${fmtDate(event.dateKey)} · Holes ${n}-${n + 1}-${n + 2} · ${score} (${result.total}) · Streak ${streak}d`;
 }
+
+/** Display dates as MM/DD/YYYY (stored as ISO YYYY-MM-DD). */
+export function fmtDate(iso: string | undefined | null): string { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ""); return m ? `${m[2]}/${m[3]}/${m[1]}` : (iso || ""); }

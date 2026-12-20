@@ -17,7 +17,7 @@ import { scorecard, recordHole } from "./scorecard";
 import { fetchTop, postScore, Score } from "./leaderboard";
 import { CareerLogin, CAREER_KEY, createCareer, loadCareer, pushCareer, playerCard, completedRounds, careerStrokesGained, BALLS, titleFor, validName, validPin } from "./career";
 import { emptySave, storage } from "./engine/save";
-import { EVENTS, Event, unlocked, wonKey, roundPrefix, pinFor, bestIn, DailyEvent, dailyLoop, localDateKey, dailyKey, dailyRoundId, dailyResult, dailyStreak, dailyAward, dailyResultText } from "./season";
+import { EVENTS, Event, unlocked, wonKey, roundPrefix, pinFor, bestIn, DailyEvent, dailyLoop, localDateKey, dailyKey, dailyRoundId, dailyResult, dailyStreak, dailyAward, dailyResultText , fmtDate } from "./season";
 import { bagFromDriver, tidyBag, DRIVER_MIN, DRIVER_MAX } from "./bag";
 import { BagEntry } from "./engine/save";
 import { conditionsFor, frozenConditions, windArrowDeg, caddieWeatherCacheKey, WeatherMode } from "./weather";
@@ -598,7 +598,7 @@ export default function App() {
           </div>
           <h3 className="leaderboard-heading" ref={boardAnchor}>Leaderboard: top 3</h3>
           {board === null ? <p className="muted small">Loading…</p> : board === "err" ? <p className="muted small">Couldn't load the leaderboard (offline?).</p> : board.length ? (
-            <ol className="lb">{board.map((b, k) => <li key={k}><b>{b.name}</b> {fmtToPar(b.toPar)} ({b.total}) · {TEES[b.tee] ?? ""} · {b.date}</li>)}</ol>
+            <ol className="lb">{board.map((b, k) => <li key={k}><b>{b.name}</b> {fmtToPar(b.toPar)} ({b.total}) · {TEES[b.tee] ?? ""} · {fmtDate(b.date)}</li>)}</ol>
           ) : <p className="muted small">No rounds yet. Finish 18 holes to claim the top spot.</p>}
           {(() => {
             const geos = getGeos();
@@ -683,7 +683,7 @@ export default function App() {
             <h3>Season</h3>
             <div className="ev daily-card">
               <div className="ev-top"><b>Today's 3-Hole Loop</b><span>Streak: {streak.current}d · Best: {streak.best}d</span></div>
-              <small className="muted">{today} · Holes {loop.startIdx + 1}–{loop.startIdx + 3} · White tees · Amateur · Target E</small>
+              <small className="muted">{fmtDate(today)} · Holes {loop.startIdx + 1}–{loop.startIdx + 3} · White tees · Amateur · Target E</small>
               <small className="muted">Fixed pins and weather · {loop.xp} XP to finish · {loop.bonusXp} XP for par or better</small>
               {completedDaily ? <>
                 <small>Completed{result ? ` · ${fmtToPar(result.toPar)} (${result.total})` : ""}</small>
@@ -713,7 +713,7 @@ export default function App() {
             <h3>Round history</h3>
             {hist.length ? hist.map(({ r, toPar, total, label, model }) => (
               <div key={r.id} className="hist">
-                <button onClick={() => setOpenRound(openRound === r.id ? null : r.id)} aria-expanded={openRound === r.id}><b>{fmtToPar(toPar)}</b> ({total}) · {label === "Night 9" ? "Fixed tees" : TEES[r.tee] ?? "Tee not recorded"} · {r.date} · {label}</button>
+                <button onClick={() => setOpenRound(openRound === r.id ? null : r.id)} aria-expanded={openRound === r.id}><b>{fmtToPar(toPar)}</b> ({total}) · {label === "Night 9" ? "Fixed tees" : TEES[r.tee] ?? "Tee not recorded"} · {fmtDate(r.date)} · {label}</button>
                 {openRound === r.id && (
                   <ScorecardView model={model} tee={r.tee} />
                 )}
