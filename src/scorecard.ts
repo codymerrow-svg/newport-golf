@@ -2,7 +2,7 @@ import type { HoleRec, SGTotals } from "./engine/engine";
 import { TEES } from "./engine/engine";
 
 export interface HoleLayout { n: number; par: number }
-export interface ScorecardHole extends HoleLayout { score: number | null; toPar: number | null }
+export interface ScorecardHole extends HoleLayout { playedOrder?: number; score: number | null; toPar: number | null }
 export interface ScoreTotals { total: number; par: number; toPar: number; played: number }
 type KnownStat = { made: number; known: number };
 export interface ScorecardModel extends ScoreTotals {
@@ -25,11 +25,16 @@ const validSG = (x: SGTotals | undefined): x is SGTotals =>
 const section = (holes: ScorecardHole[]): ScoreTotals => holes.reduce((out, hole) =>
   hole.score === null ? out : { total: out.total + hole.score, par: out.par + hole.par,
     toPar: out.toPar + (hole.toPar ?? 0), played: out.played + 1 }, { total: 0, par: 0, toPar: 0, played: 0 });
+/** Keep the card in course order and remember the order in which holes were finished. */
+export function recordHole(records: readonly HoleRec[], index: number, result: HoleRec): HoleRec[] {
+  const playedOrder = records.reduce((n, h) => Math.max(n, h.playedOrder ?? 0), 0) + 1;
+  return records.map((h, i) => i === index ? { ...result, playedOrder } : h);
+}
 export function scorecard(records: readonly HoleRec[], layout: readonly HoleLayout[], label = "Day 18"): ScorecardModel {
   const holes = layout.map((h, i): ScorecardHole => {
     const score = records[i]?.score;
     return validScore(score) && Number.isInteger(h.par) && h.par > 0
-      ? { ...h, score, toPar: score - h.par } : { ...h, score: null, toPar: null };
+      ? { ...h, playedOrder: records[i]?.playedOrder, score, toPar: score - h.par } : { ...h, score: null, toPar: null };
   });
   const fir = { made: 0, known: 0 }, gir = { made: 0, known: 0 };
   let puttTotal = 0, puttCount = 0, sgCount = 0, best: ScorecardHole | null = null;

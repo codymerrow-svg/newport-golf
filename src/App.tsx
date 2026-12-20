@@ -13,7 +13,7 @@ import MapCanvas, { Flight, PuttReadMode } from "./MapCanvas";
 import SwingMeter from "./SwingMeter";
 import { meterOutcome, METER_TOL } from "./engine/engine";
 import { ScorecardView, SGStrip } from "./ScorecardView";
-import { scorecard } from "./scorecard";
+import { scorecard, recordHole } from "./scorecard";
 import { fetchTop, postScore, Score } from "./leaderboard";
 import { CareerLogin, CAREER_KEY, createCareer, loadCareer, pushCareer, playerCard, completedRounds, careerStrokesGained, BALLS, titleFor, validName, validPin } from "./career";
 import { emptySave, storage } from "./engine/save";
@@ -225,6 +225,7 @@ export default function App() {
     if (flight || ball.holed || firing.current) return; // guards double taps and taps mid-flight
     checkpoint(holeIdx, holes, ball, s, h, cond); // save the settled state before this animation
     firing.current = true; setSheet(null);
+    if (finishedScore) setFinishedScore(null);
     const out = takeShot({ h, ball, clubs, s, shape, boost, wind, diff, gimme, golfer, meter, awardHoleXp: !daily });
     if (sfx) playStrike(club.id, good);
     if (haptics) vibrate(12);
@@ -270,12 +271,12 @@ export default function App() {
     const p2 = profileByName(save, PLAYER); p2.golfer = out.golfer;
     let completedRound = false;
     if (out.holeRec) {
-      const nh = holes.map((x, i) => (i === holeIdx ? (out.holeRec as HoleRec) : x)); setHoles(nh);
+      const nh = recordHole(holes, holeIdx, out.holeRec); setHoles(nh);
       const done = nh.slice(0, holesInRound).every((x) => x.score !== null);
       if (done) {
         completedRound = true;
         const date = daily?.dateKey ?? new Date().toISOString().slice(0, 10);
-        addRound(save, { id: daily ? dailyRoundId(date) : roundId.current, date, player: PLAYER, tee: teeIdx, holes: nh });
+        addRound(save, { id: daily ? dailyRoundId(date) : roundId.current, date, player: PLAYER, tee: teeIdx, holes: nh.slice(0, holesInRound) });
         const full18 = !daily && !night && nh.length === 18 && nh.every((x) => x.score !== null);
         setFinishedScore({ id: roundId.current, date, tee: teeIdx, eligible: full18, model: scorecard(nh, roundLayout(), roundLabel) });
         postingRound.current = null;
@@ -292,10 +293,12 @@ export default function App() {
         } else if (event && !("dateKey" in event)) {
           const ev = event; const won = tp <= ev.target;
           let g2 = out.golfer;
-          if (won && g2.done.indexOf(wonKey(ev)) < 0) { g2 = addXp(g2, ev.xp, wonKey(ev)); setGolfer(g2); p2.golfer = g2; }
+          const firstWin = won && !g2.done.includes(wonKey(ev));
+          if (firstWin) { g2 = addXp(g2, ev.xp, wonKey(ev)); setGolfer(g2); p2.golfer = g2; }
           const idx = EVENTS.findIndex(e => e.id === ev.id); const nxt = EVENTS[idx + 1];
-          const msg = won ? `${ev.name}: WON at ${fmtToPar(tp)} (target ${fmtToPar(ev.target)})! +${ev.xp} XP.${nxt ? ` ${nxt.name} unlocked.` : " Season complete!"}` : `${ev.name}: ${fmtToPar(tp)}, target was ${fmtToPar(ev.target)}. Try again from Career.`;
-          endEvent();
+          const msg = won ? `${ev.name}: WON at ${fmtToPar(tp)} (target ${fmtToPar(ev.target)})!${firstWin ? ` +${ev.xp} XP.` : ""}${firstWin && nxt ? ` ${nxt.name} unlocked.` : !nxt ? " Season complete!" : ""}` : `${ev.name}: ${fmtToPar(tp)}, target was ${fmtToPar(ev.target)}. Try again from Career.`;
+          endEvent(); setHoleIdx(0); setHoles(emptyHoles()); visited.current.add(0);
+          roundId.current = Math.random().toString(36).slice(2);
           setTimeout(() => setChip({ text: msg, key: Date.now() }), 2600);
         } else if (night) {
           const best = save.rounds.filter((r) => r.id.startsWith(frozen ? "frozen-" : "night-") && r.id !== roundId.current && r.holes.length === 9 && r.holes.every((x) => x.score !== null))
@@ -349,7 +352,7 @@ export default function App() {
     setFinishedScore(null); leaveNight();
     if (!preEvent.current) preEvent.current = { tee: teeIdx, diff, gimme };
     setBackNine(false); setEvent(ev); setTeeIdx(ev.tee); setDiff(ev.diff); setGimme(ev.diff === "Beginner" || ev.diff === "Amateur");
-    setSeed(ev.seed); setHoles(ev.holes === 3 ? emptyHoles().slice(0, 3) : emptyHoles());
+    setSeed(ev.seed); setHoles(emptyHoles().slice(0, ev.holes));
     roundId.current = ("dateKey" in ev ? dailyRoundId(ev.dateKey) + "-" : roundPrefix(ev)) + Math.random().toString(36).slice(2, 8);
     setHoleIdx(0); setHome(false); setSheet(null);
     setChip({ text: `${ev.name}: ${ev.holes} holes, ${TEES[ev.tee]} tees, ${ev.diff}. Target ${fmtToPar(ev.target)}.`, key: Date.now() });

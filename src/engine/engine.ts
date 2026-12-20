@@ -507,7 +507,7 @@ export function fmtSG(v: number): string { return (v >= 0 ? "+" : "") + v.toFixe
 export interface Prefs { teeIdx?: number; swingMode?: string; diff?: string; autoFly?: boolean; gimme?: boolean; format?: string; }
 
 export interface BallState { pos: Pt; lie: Lie; strokes: number; putts: number; holed: boolean; log: LogEntry[]; trails: [Pt, Pt, Pt, number?, ShotResult["impact"]?][]; fir: boolean | null; gir: boolean; sg: SGTotals; }
-export interface HoleRec { score: number | null; putts: number | null; fir: boolean | null; gir: boolean | null; sg?: SGTotals; }
+export interface HoleRec { playedOrder?: number; score: number | null; putts: number | null; fir: boolean | null; gir: boolean | null; sg?: SGTotals; }
 export interface Player { name: string; color: string; clubs: Club[]; holes: HoleRec[]; ball: BallState; }
 export interface Anim { t0: number; r: ShotResult; d1: number; d2: number; args?: SimArgs; spun?: boolean; }
 export function scoreName(diff: number): string { const n: Record<string, string> = { "-3": "Albatross", "-2": "Eagle", "-1": "Birdie", "0": "Par", "1": "Bogey", "2": "Double bogey", "3": "Triple bogey" }; return n[String(diff)] || (diff > 0 ? "+" + diff : String(diff)); }

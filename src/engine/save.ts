@@ -60,7 +60,8 @@ function cleanHole(h: unknown): HoleRec {
   const x = (h && typeof h === "object" ? h : {}) as Record<string, unknown>;
   const n = (v: unknown) => (typeof v === "number" && isFinite(v) ? v : null);
   const b = (v: unknown) => (typeof v === "boolean" ? v : null);
-  return { score: n(x.score), putts: n(x.putts), fir: b(x.fir), gir: b(x.gir), ...(x.sg && typeof x.sg === "object" ? { sg: x.sg as HoleRec["sg"] } : {}) };
+  const order = n(x.playedOrder);
+  return { ...(order !== null && Number.isSafeInteger(order) && order > 0 ? { playedOrder: order } : {}), score: n(x.score), putts: n(x.putts), fir: b(x.fir), gir: b(x.gir), ...(x.sg && typeof x.sg === "object" ? { sg: x.sg as HoleRec["sg"] } : {}) };
 }
 function cleanRounds(x: unknown): RoundRec[] {
   if (!Array.isArray(x)) return [];

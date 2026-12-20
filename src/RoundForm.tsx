@@ -6,12 +6,12 @@ const bucket = (d: number) => Math.min(4, Math.max(0, d + 2));
 const sign = (d: number) => d === 0 ? "E" : d > 0 ? "+" + d : String(d);
 
 export function scoring(model: ScorecardModel) {
-  const played = model.holes.flatMap(h => h.score === null || h.toPar === null ? [] : [{ n:h.n, delta:h.toPar }]);
+  const played = [...model.holes].sort((a,b) => (a.playedOrder ?? 0) - (b.playedOrder ?? 0)).flatMap(h => h.score === null || h.toPar === null ? [] : [{ n:h.n, delta:h.toPar }]);
   const counts = groups.map(() => 0);
   for (const h of played) counts[bucket(h.delta)]++;
   const recent = played.slice(-3);
   const net = recent.reduce((sum, h) => sum + h.delta, 0);
-  const title = "Last " + recent.length + (recent.length === 1 ? " hole" : " holes");
+  const title = recent.length === 1 ? "Last hole" : "Last " + recent.length + " holes";
   const form = net < 0 ? "Under par" : net > 0 ? "Over par" : "Even par";
   return { counts, recent, title, result: form + " (" + sign(net) + ")", net };
 }

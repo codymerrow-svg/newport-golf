@@ -66,8 +66,13 @@ export interface CompletedRound { r: RoundRec; model: ScorecardModel; toPar: num
 export function completedRounds(rounds: readonly RoundRec[]): CompletedRound[] {
   const day = dayGeos().map(g => g.hole);
   const result: CompletedRound[] = [];
-  for (const r of rounds) {
-    if (!r || typeof r.id !== "string" || !Array.isArray(r.holes) || !r.holes.every(h => validScore(h?.score))) continue;
+  for (const stored of rounds) {
+    if (!stored || typeof stored.id !== "string" || !Array.isArray(stored.holes)) continue;
+    // Older Twilight saves contain nine unused slots. Do not mutate the original backup.
+    const short = EVENTS.find(e => e.holes === 9 && stored.id.startsWith(roundPrefix(e)));
+    const r = short && stored.holes.length === 18 && stored.holes.slice(9).every(h => h?.score === null)
+      ? { ...stored, holes: stored.holes.slice(0, 9) } : stored;
+    if (!r.holes.every(h => validScore(h?.score))) continue;
     let layout = day, label = "Day 18", length = 18;
     if (r.id.startsWith("frozen-")) {
       layout = frozenGeos().map(g => g.hole); label = "Frozen Open"; length = 9;

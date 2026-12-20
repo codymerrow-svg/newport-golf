@@ -3,7 +3,8 @@ import { initEngine, addXp, COURSE, mulberry, setRng, CourseRaw, DEFAULT_CLUBS, 
 import { holeCtx, freshBall, autoSetup, takeShot, reAim, scramblePutt, Diff } from "../src/game";
 import { conditionsFor } from "../src/weather";
 import { dailyAward, dailyKey, dailyLoop, dailyResult, dailyResultText, dailyRoundId, dailyStreak, localDateKey, pinFor } from "../src/season";
-import { scorecard, shareScorecard } from "../src/scorecard";
+import { emptySave, loadSave } from "../src/engine/save";
+import { recordHole, scorecard, shareScorecard } from "../src/scorecard";
 import { careerStrokesGained, completedRounds, fullRounds } from "../src/career";
 import { getGeos, nightGeos, dayGeos, type RoundRec as SavedRound } from "../src/engine/engine";
 declare const require: (m: string) => { readFileSync: (p: string, e: string) => string };
@@ -129,6 +130,22 @@ ok(f9.length === 1 && f9[0].label === "Front 9" && f9[0].model.holes.length === 
 const sgCareer = careerStrokesGained(history);
 ok(fullRounds(history).length === 2 && sgCareer?.rounds === 1 && Math.abs(sgCareer.avg.total - 3.6) < 1e-9,
   "handicap remains day 18H; career SG averages only complete comparable totals");
+
+const oldNine = rr("ev-twilight-old", [...modelShots.slice(0,9), ...modelShots.slice(9).map(h=>({...h,score:null}))]);
+ok(completedRounds([oldNine])[0]?.model.played===9 && oldNine.holes.length===18,
+  "read padded Twilight save without changing original");
+oldNine.holes[0] = { ...oldNine.holes[0], score: null };
+ok(!completedRounds([oldNine]).length,"unplayed Twilight hole stays incomplete");
+let chronological: SavedRound["holes"] = modelShots.map(h=>({...h,score:null}));
+for(const i of [17,0,8,2,0]) chronological=recordHole(chronological,i,modelShots[i]);
+const backup = emptySave();
+backup.rounds.push(rr("jump", chronological));
+
+const recovered=loadSave({getItem:()=>JSON.stringify(backup),setItem:()=>{},removeItem:()=>{},key:()=>null,length:0});
+const played=scorecard(recovered.rounds[0].holes, layout).holes;
+ok(played[0].n===1 && played[0].playedOrder===5 && played[17].playedOrder===1 && played[2].playedOrder===4,
+  "jumping and revisiting holes keeps completion order through save/load");
+
 
 console.log(fails ? fails + " FAILED" : "ALL PASSED"); if (fails) throw new Error("game tests failed");
 
