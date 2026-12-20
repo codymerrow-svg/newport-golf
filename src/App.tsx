@@ -204,7 +204,12 @@ export default function App() {
   const dirToPin = norm(ball.pos, h.cup);
   const scoreTP = toRoundPar(holes);
 
-  const onAim = (p: Pt) => setS((cur) => reAim(h, ball, clubs, wind, cur, p));
+  const [dragPace, setDragPace] = useState<number | null>(null);
+  const onAim = (p: Pt, ft?: number) => setS((cur) => {
+    if (clubs[cur.clubIdx]?.id !== "P") return reAim(h, ball, clubs, wind, cur, p);
+    // A map gesture owns both aim and pace; the pace slider continues to change only pace.
+    return { ...cur, aim: p, puttFt: ft ?? cur.puttFt };
+  });
 
   const hitTap = () => {
     if (flight || ball.holed || firing.current) return;
@@ -369,13 +374,16 @@ export default function App() {
     ? puttElevationInfo(h.g, ball.pos, h.cup, wind.greenFrictionMult ?? 1) : null;
   const slopeLabel = elevation && (elevation.inches ? `${Math.abs(elevation.inches)} in ${elevation.inches > 0 ? "uphill" : "downhill"}` : "Level");
   const guideFt = elevation && (diff === "Beginner" || diff === "Amateur") ? Math.round(elevation.playsFt) : null;
-  const barMax = Math.min(120, Math.max(20, Math.ceil(Math.max(cupFt * 1.6, guideFt ?? 0) / 10) * 10));
+  const shownPace = dragPace ?? s.puttFt;
+  const shownFeet = Math.round(shownPace);
+  const [barDragMax, setBarDragMax] = useState<number | null>(null);
+  const barMax = barDragMax ?? Math.min(120, Math.max(20, Math.ceil(Math.max(cupFt * 1.6, guideFt ?? 0, shownPace) / 10) * 10));
   const paceFromY = (el: HTMLElement, y: number) => {
     const r = el.getBoundingClientRect(); const f = 1 - (y - r.top) / r.height;
     const ft = Math.max(1, Math.min(barMax, Math.round(f * barMax)));
     setS((cur) => ({ ...cur, puttFt: Math.min(120, ft) }));
   };
-  const barDown = (e: ReactPointerEvent<HTMLDivElement>) => { e.currentTarget.setPointerCapture(e.pointerId); paceFromY(e.currentTarget, e.clientY); };
+  const barDown = (e: ReactPointerEvent<HTMLDivElement>) => { e.currentTarget.setPointerCapture(e.pointerId); setBarDragMax(barMax); paceFromY(e.currentTarget, e.clientY); };
   const barMove = (e: ReactPointerEvent<HTMLDivElement>) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) paceFromY(e.currentTarget, e.clientY); };
 
   const caddieKey = `${holeIdx}|${ball.pos[0].toFixed(1)},${ball.pos[1].toFixed(1)}|${ball.strokes}|${shape}|${caddieWeatherCacheKey(cond)}`;
@@ -429,7 +437,7 @@ export default function App() {
     <div className={(home && !setupOpen ? "app is-home" : "app") + (hudOpen ? " hud-open" : "")}>
       {intro && !flight && !night && <Heritage hole={courseHoleIdx} tee={teeIdx} cup={h.cup} onDone={()=>setIntro(false)}/>}
       <MapCanvas h={h} ball={ball} clubs={clubs} s={s} wind={wind} diff={diff} shape={shape} boost={boost}
-        flight={flight} onImpact={onImpact} onFlightDone={onFlightDone} onAim={onAim} showRead={showRead} puttReadMode={puttReadMode} ballColor={ballColor} night={night} frozen={frozen} zoom={putt ? puttZoom : 1} />
+        flight={flight} onImpact={onImpact} onFlightDone={onFlightDone} onAim={onAim} onPuttPreview={setDragPace} showRead={showRead} puttReadMode={puttReadMode} ballColor={ballColor} night={night} frozen={frozen} zoom={putt ? puttZoom : 1} />
 
       {/* Stack the result below the actual HUD height, even when expanded. */}
       <div className="top-stack">
@@ -485,15 +493,15 @@ export default function App() {
       {!setupOpen && putt && !flight && !ball.holed && (
         <div className="pacebar" aria-label="Putt distance">
           <small>{barMax} ft</small>
-          <div className="pb-track" role="slider" tabIndex={0} aria-label="Putt distance in feet" aria-valuemin={1} aria-valuemax={barMax} aria-valuenow={Math.min(s.puttFt, barMax)}
+          <div className="pb-track" role="slider" tabIndex={0} aria-label="Putt distance in feet" aria-valuemin={1} aria-valuemax={barMax} aria-valuenow={shownFeet}
             onKeyDown={(e) => { const d = e.key === "ArrowUp" ? 1 : e.key === "ArrowDown" ? -1 : 0; if (d) { e.preventDefault(); setS((cur) => ({ ...cur, puttFt: Math.max(1, Math.min(barMax, Math.min(barMax, cur.puttFt) + d)) })); } }}
-            onPointerDown={barDown} onPointerMove={barMove}>
-            <div className="pb-fill" style={{ height: `${Math.min(100, (s.puttFt / barMax) * 100)}%` }} />
+            onPointerDown={barDown} onPointerMove={barMove} onLostPointerCapture={() => setBarDragMax(null)}>
+            <div className="pb-fill" style={{ height: `${Math.min(100, (shownPace / barMax) * 100)}%` }} />
             <div className="pb-tick" style={{ bottom: `${Math.min(100, (cupFt / barMax) * 100)}%` }} />
             {guideFt !== null && guideFt >= 1 && guideFt <= barMax && Math.abs(guideFt - cupFt) >= 2 && (
             <div className="pb-tick-plays" title="Estimated flat-green pace" style={{ bottom: `${Math.min(100, (guideFt / barMax) * 100)}%` }} />
           )}
-          <div className="pb-knob" style={{ bottom: `calc(${Math.min(100, (s.puttFt / barMax) * 100)}% - 14px)` }}><b>{s.puttFt}</b></div>
+          <div className="pb-knob" style={{ bottom: `calc(${Math.min(100, (shownPace / barMax) * 100)}% - 14px)` }}><b>{shownFeet}</b></div>
           </div>
           <small>0</small>
         </div>
@@ -507,7 +515,7 @@ export default function App() {
         <div className="dock-hit">
           <button className="nudge" onClick={() => nudge(-1)} aria-label={putt ? "Shorter putt" : "Less power"}>−</button>
           <button className="hit" onClick={hitTap} disabled={!!flight || ball.holed}>
-            <span>{putt ? "PUTT" : "HIT"}</span><small>{putt ? `${s.puttFt} ft` : `${s.power}%`}</small>
+            <span>{putt ? "PUTT" : "HIT"}</span><small>{putt ? `${shownFeet} ft` : `${s.power}%`}</small>
           </button>
           <button className="nudge" onClick={() => nudge(1)} aria-label={putt ? "Longer putt" : "More power"}>+</button>
         </div>

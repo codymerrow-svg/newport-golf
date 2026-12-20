@@ -15,7 +15,7 @@ export interface Flight { r: ShotResult; t0: number; d1: number; d2: number; }
 interface Props {
   h: HoleCtx; ball: BallState; clubs: Club[]; s: Setup; wind: Wind; diff: Diff; shape: string; boost: boolean;
   onImpact?: (stage: "land" | "cup", lie: Lie) => void;
-  flight: Flight | null; onFlightDone: () => void; onAim: (p: Pt) => void; showRead: boolean; puttReadMode: PuttReadMode; ballColor?: string; night?: boolean; frozen?: boolean; zoom?: number;
+  flight: Flight | null; onFlightDone: () => void; onAim: (p: Pt, ft?: number) => void; onPuttPreview?: (ft: number | null) => void; showRead: boolean; puttReadMode: PuttReadMode; ballColor?: string; night?: boolean; frozen?: boolean; zoom?: number;
 }
 type Impact = { stage: "land" | "cup"; lie: Lie; pos: Pt; at: number };
 const IMPACT_MS = 320;
@@ -41,6 +41,8 @@ function drawImpact(ctx: CanvasRenderingContext2D, impact: Impact, x: number, y:
   } else { ctx.strokeStyle = "#fff"; ring(radius); }
   ctx.restore();
 }
+const PUTT_GRAB_RADIUS = 28; // CSS px, independent of device pixel ratio
+type PuttDrag = { x: number; y: number; grabbed: boolean };
 const THUMB_OFFSET = 64; // px the aim sits above the finger while dragging, so the thumb doesn't hide it
 
 const treeCache = new Map<number, HTMLCanvasElement>();
@@ -139,7 +141,11 @@ export default function MapCanvas(p: Props) {
   const baseRef = useRef<{ key: string; cv: HTMLCanvasElement | null }>({ key: "", cv: null });
   const sizeRef = useRef({ w: 390, h: 700, dpr: 2 });
   const aimRef = useRef<Pt | null>(null); // live aim while dragging
-  const dragRef = useRef<{ id: number; x0: number; y0: number; moved: boolean } | null>(null);
+  const paceRef = useRef<number | null>(null);
+  const dragRef = useRef<{
+    id: number; x0: number; y0: number; moved: boolean; h: HoleCtx; ball: BallState; s: Setup; zoom: number | undefined; size: typeof sizeRef.current;
+    putt: PuttDrag | null;
+  } | null>(null);
   const rafRef = useRef(0);
   const beadTimer = useRef(0);
   const doneRef = useRef<ShotResult | null>(null);
@@ -214,7 +220,7 @@ export default function MapCanvas(p: Props) {
 
     const F = P.flight;
     if (!F && !ball.holed) {
-      const aim = aimRef.current || P.s.aim; const sAim = { ...P.s, aim };
+      const aim = aimRef.current || P.s.aim; const sAim = { ...P.s, aim, puttFt: paceRef.current ?? P.s.puttFt };
       const target = putt ? puttTarget(ball, sAim, P.h.cup) : aim;
       if (putt) {
         if (P.showRead && readMode !== "off") {
@@ -251,7 +257,7 @@ export default function MapCanvas(p: Props) {
       }
       // Faint straight reference to the aim reticle, separate from estimated flight.
       ctx.strokeStyle = putt ? "rgba(255,255,255,0.9)" : "rgba(255,255,255,0.35)"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(X(ball.pos), Y(ball.pos)); ctx.lineTo(X(target), Y(target)); ctx.stroke();
-      ctx.strokeStyle = "rgba(255,255,255,0.9)";
+      ctx.strokeStyle = putt && dragRef.current?.putt && (dragRef.current.putt.grabbed || dragRef.current.moved) ? "#ffdc88" : "rgba(255,255,255,0.9)";
       ctx.beginPath(); ctx.arc(X(target), Y(target), 9, 0, Math.PI * 2); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(X(target) - 14, Y(target)); ctx.lineTo(X(target) + 14, Y(target)); ctx.moveTo(X(target), Y(target) - 14); ctx.lineTo(X(target), Y(target) + 14); ctx.stroke();
     }
@@ -330,29 +336,65 @@ export default function MapCanvas(p: Props) {
   }, []);
   useEffect(() => { impacts.current.rings = []; }, [p.h.holeIdx, p.night]);
   // redraw whenever game state changes
-  useEffect(() => { aimRef.current = null; request(); }, [p.h, p.ball, p.s, p.wind, p.diff, p.shape, p.boost, p.flight, p.clubs, p.showRead, p.puttReadMode]);
+  useEffect(() => {
+    if (!dragRef.current) { aimRef.current = null; paceRef.current = null; }
+    request();
+  }, [p.h, p.ball, p.s, p.wind, p.diff, p.shape, p.boost, p.flight, p.clubs, p.showRead, p.puttReadMode, p.zoom]);
   useEffect(() => () => { if (beadTimer.current) clearTimeout(beadTimer.current); if (rafRef.current) cancelAnimationFrame(rafRef.current); }, []);
 
   const toWorld = (sx: number, sy: number): Pt => { const v = viewOf(); const { w, h } = sizeRef.current; return [v.cx + (sx - w / 2) / v.s, v.cy - (sy - h / 2) / v.s]; };
   const local = (e: React.PointerEvent): [number, number] => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   const blocked = () => !!propsRef.current.flight || propsRef.current.ball.holed;
 
+  const validDrag = (d: NonNullable<typeof dragRef.current>) => {
+    const P = propsRef.current;
+    return !blocked() && d.h === P.h && d.ball === P.ball && d.s === P.s &&
+      d.size === sizeRef.current && d.zoom === P.zoom && !!d.putt === (P.clubs[P.s.clubIdx]?.id === "P");
+  };
   const onDown = (e: React.PointerEvent) => {
-    if (blocked() || dragRef.current) return; // one finger at a time
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    const [x, y] = local(e); dragRef.current = { id: e.pointerId, x0: x, y0: y, moved: false };
+    if (blocked() || dragRef.current || e.button !== 0) return; // one pointer at a time
+    const [x, y] = local(e), P = propsRef.current;
+    let putt: PuttDrag | null = null;
+    if (P.clubs[P.s.clubIdx]?.id === "P") {
+      const t = puttTarget(P.ball, P.s, P.h.cup), v = viewOf(), { w, h } = sizeRef.current;
+      const tx = w / 2 + (t[0] - v.cx) * v.s, ty = h / 2 - (t[1] - v.cy) * v.s;
+      putt = { x: tx, y: ty, grabbed: Math.hypot(x - tx, y - ty) <= PUTT_GRAB_RADIUS };
+    }
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dragRef.current = { id: e.pointerId, x0: x, y0: y, moved: false, h: P.h, ball: P.ball, s: P.s, zoom: P.zoom, size: sizeRef.current, putt };
+    if (putt?.grabbed) request();
+  };
+  const dragPoint = (d: NonNullable<typeof dragRef.current>, x: number, y: number): { aim: Pt; ft?: number } => {
+    if (!d.putt) return { aim: toWorld(x, d.moved ? y - THUMB_OFFSET : y) };
+    const point = d.moved ? toWorld(d.putt.x + x - d.x0, d.putt.y + y - d.y0) : toWorld(x, y);
+    const yd = dist(d.ball.pos, point);
+    // Putter and slider share bounds. At the ball itself retain the last direction, not a zero vector.
+    return { aim: yd < 0.05 ? aimRef.current ?? d.s.aim : point, ft: Math.max(1, Math.min(120, yd * 3)) };
+  };
+  const clearDrag = () => {
+    dragRef.current = null; aimRef.current = null; paceRef.current = null;
+    propsRef.current.onPuttPreview?.(null); request();
   };
   const onMove = (e: React.PointerEvent) => {
     const d = dragRef.current; if (!d || d.id !== e.pointerId) return;
-    const [x, y] = local(e); if (!d.moved && Math.hypot(x - d.x0, y - d.y0) < 8) return;
-    d.moved = true; aimRef.current = toWorld(x, y - THUMB_OFFSET); request();
+    if (!validDrag(d)) { clearDrag(); return; }
+    const [x, y] = local(e);
+    if (!d.moved && Math.hypot(x - d.x0, y - d.y0) < (d.putt?.grabbed ? 1 : 8)) return;
+    d.moved = true;
+    const { aim, ft } = dragPoint(d, x, y);
+    aimRef.current = aim; paceRef.current = ft ?? null;
+    if (ft !== undefined) propsRef.current.onPuttPreview?.(Math.round(ft));
+    request();
   };
   const onUp = (e: React.PointerEvent) => {
-    const d = dragRef.current; if (!d || d.id !== e.pointerId) return; dragRef.current = null;
-    const [x, y] = local(e); const aim = d.moved ? toWorld(x, y - THUMB_OFFSET) : toWorld(x, y); // tap = exact spot
-    aimRef.current = aim; request(); propsRef.current.onAim(aim);
+    const d = dragRef.current; if (!d || d.id !== e.pointerId) return;
+    if (!validDrag(d) || (d.putt?.grabbed && !d.moved)) { clearDrag(); return; }
+    const [x, y] = local(e); const { aim, ft } = dragPoint(d, x, y);
+    dragRef.current = null; aimRef.current = aim; paceRef.current = ft ?? null;
+    propsRef.current.onPuttPreview?.(null);
+    propsRef.current.onAim(aim, ft); request();
   };
-  const onCancel = (e: React.PointerEvent) => { if (dragRef.current?.id === e.pointerId) { dragRef.current = null; aimRef.current = null; request(); } };
+  const onCancel = (e: React.PointerEvent) => { if (dragRef.current?.id === e.pointerId) clearDrag(); };
 
   return (
     <div ref={wrapRef} className="map" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onCancel} onLostPointerCapture={onCancel}>
