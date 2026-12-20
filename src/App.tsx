@@ -36,6 +36,12 @@ const TURN_FOOD: [string, string][] = [
   ["Banana or apple", "$1"], ["Hard-boiled eggs, 2-pack", "$2"], ["Cheese & crackers pack", "$3"], ["Trail mix cup", "$3"],
   ["Bag of chips", "$2"], ["Big wrapped cookie", "$2"], ["Bottled water", "$2"], ["Sports drink", "$3"], ["Hot coffee from the urn", "$2"],
 ];
+const TURN_COMBOS: [string, string][] = [
+  ["The Turn Classic: hot dog + chips + drink", "$7"], ["Front Nine Fuel: turkey wrap + fruit cup + water", "$10"],
+  ["Early Tee Time: breakfast burrito + coffee", "$6"], ["Big Hitter: half Italian sub + chips + sports drink", "$11"],
+  ["Kids' Bag: PB&J + banana + cookie + water", "$7"], ["Light & Quick: Caesar wrap + water", "$8"],
+  ["Snack Attack: pretzel + trail mix + sports drink", "$8"], ["Stay Ready: sleeve of balls + candy bar + water", "$12"],
+];
 const TURN_EXTRAS: [string, string][] = [
   ["Sleeve of 3 golf balls", "$9"], ["Candy bar", "$2"], ["Phone charging cable for the cart (USB-C / Lightning)", "$8"],
   ["Pair of hand warmers", "$2"], ["Pack of tees + ball marker", "$3"], ["Sunscreen packet", "$2"], ["Rain poncho", "$3"],
@@ -557,6 +563,9 @@ export default function App() {
         <div className="sheet tall">
           <SheetHeader title="Grab and go · at the turn" onClose={() => setSheet(null)} />
           <p className="small muted">Ready now, no wait. Tap one to grab it and head to the next tee.</p>
+          <h4 className="turn-h">Combos</h4>
+          <div className="turn-menu">{TURN_COMBOS.map(([n, p]) => <button key={n} type="button" onClick={() => { setSheet(null); setChip({ text: `Grabbed: ${n} (${p}). On to the front nine.`, key: Date.now() }); }}><span>{n}</span><b>{p}</b></button>)}</div>
+          <h4 className="turn-h">À la carte</h4>
           <div className="turn-menu">{TURN_FOOD.map(([n, p]) => <button key={n} type="button" onClick={() => { setSheet(null); setChip({ text: `Grabbed: ${n} (${p}). On to the front nine.`, key: Date.now() }); }}><span>{n}</span><b>{p}</b></button>)}</div>
           <h4 className="turn-h">Also at the window</h4>
           <div className="turn-menu">{TURN_EXTRAS.map(([n, p]) => <button key={n} type="button" onClick={() => { setSheet(null); setChip({ text: `Grabbed: ${n} (${p}). On to the front nine.`, key: Date.now() }); }}><span>{n}</span><b>{p}</b></button>)}</div>
