@@ -826,10 +826,32 @@ export function pinSlope(g: Geo, p: Pt): number {
 export function pinLegal(g: Geo, p: Pt): boolean {
   return inPoly(p, g.green) && distRing(p, g.green.rings[0], true) >= PIN_EDGE_YD && pinSlope(g, p) <= PIN_MAX_SLOPE;
 }
+// Final pin sheet (Dec 20, 2026): 6 per green (Front, Middle, Back, Left, Right, Sunday), all within USGA set-up guidance.
+export const PIN_SHEET: Record<number, [string, number, number][]> = {
+  1: [["Middle", 0, 521], ["Front", 2, 512], ["Back", -5, 526], ["Left", -7, 520], ["Right", 7, 519], ["Sunday", 5, 525]],
+  2: [["Middle", 0, 324], ["Front", -6, 316], ["Back", -4, 329], ["Left", -9, 323], ["Right", 6, 320], ["Sunday", 1, 316]],
+  3: [["Middle", 0, 300], ["Front", 7, 301], ["Back", -5, 296], ["Left", 0, 292], ["Right", 8, 309], ["Sunday", 2, 307]],
+  4: [["Middle", 0, 202], ["Front", -4, 194], ["Back", -3, 212], ["Left", -7, 200], ["Right", 6, 206], ["Sunday", 5, 212]],
+  5: [["Middle", 0, 361], ["Front", 12, 359], ["Back", -8, 365], ["Left", 5, 357], ["Right", 7, 363], ["Sunday", -6, 359]],
+  6: [["Middle", 0, 390], ["Front", 4, 374], ["Back", 6, 386], ["Left", 0, 384], ["Right", 8, 379], ["Sunday", 0, 396]],
+  7: [["Middle", 0, 158], ["Front", 2, 149], ["Back", 2, 164], ["Left", -4, 153], ["Right", 6, 157], ["Sunday", -4, 157]],
+  8: [["Middle", 0, 257], ["Front", 12, 252], ["Back", -6, 262], ["Left", -8, 256], ["Right", 7, 257], ["Sunday", 2, 251]],
+  9: [["Middle", 0, 373], ["Front", 3, 367], ["Back", -2, 379], ["Left", -5, 375], ["Right", -2, 368], ["Sunday", 1, 377]],
+  10: [["Middle", 0, 487], ["Front", -4, 482], ["Back", 8, 493], ["Left", -6, 488], ["Right", 5, 489], ["Sunday", 1, 491]],
+  11: [["Middle", 0, 182], ["Front", 2, 174], ["Back", 3, 188], ["Left", 6, 182], ["Right", -3, 188], ["Sunday", -4, 176]],
+  12: [["Middle", 0, 392], ["Front", 3, 381], ["Back", -5, 400], ["Left", -2, 385], ["Right", 4, 387], ["Sunday", -6, 394]],
+  13: [["Middle", 0, 383], ["Front", -12, 376], ["Back", 6, 385], ["Left", -7, 380], ["Right", 1, 389], ["Sunday", 7, 380]],
+  14: [["Middle", 0, 415], ["Front", 4, 405], ["Back", 1, 422], ["Left", 5, 411], ["Right", -1, 409], ["Sunday", 5, 418]],
+  15: [["Middle", 0, 327], ["Front", -1, 319], ["Back", -6, 330], ["Left", -5, 325], ["Right", 3, 323], ["Sunday", 4, 327]],
+  16: [["Middle", 0, 180], ["Front", -3, 174], ["Back", 8, 186], ["Left", 2, 186], ["Right", 6, 180], ["Sunday", 3, 176]],
+  17: [["Middle", 0, 414], ["Front", 0, 405], ["Back", 1, 424], ["Left", 6, 412], ["Right", 7, 421], ["Sunday", -4, 411]],
+  18: [["Middle", 0, 492], ["Front", -2, 483], ["Back", 3, 502], ["Left", -5, 500], ["Right", 5, 496], ["Sunday", -6, 488]],
+};
 export let PIN_MOVES = 0;
 function fixPins(): void {
   PIN_MOVES = 0;
   for (const g of DAY_GEOS) {
+    if (DAY_GEOS.length === 18 && PIN_SHEET[g.hole.n]) g.hole.pins = PIN_SHEET[g.hole.n].map((p) => [p[0], p[1], p[2]] as [string, number, number]);
     const b = g.green.bb; const spots: { p: Pt; edge: number; sl: number }[] = [];
     for (let x = Math.ceil(b[0]); x <= b[2]; x += 1) for (let y = Math.ceil(b[1]); y <= b[3]; y += 1) {
       const p: Pt = [x, y]; if (!inPoly(p, g.green)) continue; const edge = distRing(p, g.green.rings[0], true); if (edge < PIN_EDGE_YD) continue;
