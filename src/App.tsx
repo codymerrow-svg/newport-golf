@@ -1,5 +1,6 @@
 import { unlockSound, playStrike, playLand, playCup, vibrate } from "./audio";
 import type { Lie } from "./engine/engine";
+import { checkpointEvent, readCheckpoint, writeCheckpoint, type RoundCheckpoint } from "./resume";
 import {Heritage} from './Heritage'
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
@@ -21,7 +22,7 @@ import { bagFromDriver, tidyBag, DRIVER_MIN, DRIVER_MAX } from "./bag";
 import { BagEntry } from "./engine/save";
 import { conditionsFor, frozenConditions, windArrowDeg, caddieWeatherCacheKey, WeatherMode } from "./weather";
 import { dropBall, DROP_LIES,
-  Diff, DIFFS, Setup, holeCtx, autoSetup, reAim, takeShot, freshBall, lieForShot, scoreToPar, fmtToPar, puttTarget,
+  Diff, DIFFS, Setup, holeCtx, autoSetup, reAim, takeShot, freshBall, lieForShot, fmtToPar, puttTarget,
 } from "./game";
 
 const PLAYER = "Player 1";
@@ -38,15 +39,27 @@ function SheetHeader({ title, onClose }: { title: string; onClose: () => void })
 
 export default function App() {
   const save0 = useRef<SaveV1>(loadSave()).current;
+  const [resume] = useState(() => {
+    let owner = "";
+    try { owner = JSON.parse(storage().getItem(CAREER_KEY) || "null")?.id || ""; } catch {}
+    const x = readCheckpoint(storage(), owner, save0.rounds);
+    setCourseMode(x?.mode === "frozen" ? "frozen" : x?.mode === "glow");
+    if (!x) return null;
+    const ev = checkpointEvent(x);
+    const i = x.holeIdx + (ev && "dateKey" in ev ? ev.startIdx : x.backNine ? 9 : 0);
+    if (getGeos()[i]?.hole.pins[x.pin]) return x;
+    setCourseMode(false);
+    return null;
+  });
   const [save, setSave] = useState<SaveV1>(save0);
   const prof = profileByName(save, PLAYER);
   const clubs: Club[] = useMemo(() => bagToClubs(prof.bag), [prof.bag]);
   const [golfer, setGolfer] = useState<Golfer>(prof.golfer);
 
-  const [teeIdx, setTeeIdx] = useState<number>(save.prefs.teeIdx ?? 1);
-  const [ladies, setLadies] = useState<boolean>(save.prefs.ladies ?? false);
+  const [teeIdx, setTeeIdx] = useState<number>(resume?.tee ?? save.prefs.teeIdx ?? 1);
+  const [ladies, setLadies] = useState<boolean>(resume?.ladies ?? save.prefs.ladies ?? false);
   const [acWho, setAcWho] = useState<string | null>(null); const [acOpen, setAcOpen] = useState(false); const [acNote, setAcNote] = useState("");
-  const [diff, setDiff] = useState<Diff>((DIFFS as string[]).includes(save.prefs.diff || "") ? (save.prefs.diff as Diff) : "Amateur");
+  const [diff, setDiff] = useState<Diff>(resume?.diff ?? ((DIFFS as string[]).includes(save.prefs.diff || "") ? (save.prefs.diff as Diff) : "Amateur"));
   const [swingMode, setSwingMode] = useState<"Tap" | "Meter">(save.prefs.swingMode === "Meter" ? "Meter" : "Tap");
   const [taps, setTaps] = useState(0);
   const [meterActive, setMeterActive] = useState(false);
@@ -88,32 +101,45 @@ export default function App() {
   const [myName, setMyName] = useState<string>(save.prefs.name ?? "");
   const [board, setBoard] = useState<Score[] | null | "err">(null);
   const loadBoard = () => { setBoard(null); fetchTop(3).then(setBoard).catch(() => setBoard("err")); };
-  const [gimme, setGimme] = useState<boolean>(save.prefs.gimme ?? true);
-  const [holeIdx, setHoleIdx] = useState(0);
-  const [holes, setHoles] = useState<HoleRec[]>(() => emptyHoles());
-  const roundId = useRef(Math.random().toString(36).slice(2));
-  const [seed, setSeed] = useState(() => Math.floor(Math.random() * 1e9));
-  const [weatherMode, setWeatherMode] = useState<WeatherMode>(() => { try { const v = localStorage.getItem("newport-weather-mode"); return v === "live" || v === "calm" || v === "simulated" ? v : "simulated"; } catch { return "simulated"; } });
+  const [gimme, setGimme] = useState<boolean>(resume?.gimme ?? save.prefs.gimme ?? true);
+  const [holeIdx, setHoleIdx] = useState(resume?.holeIdx ?? 0);
+  const [holes, setHoles] = useState<HoleRec[]>(() => resume?.holes ?? emptyHoles());
+  const roundId = useRef(resume?.id ?? Math.random().toString(36).slice(2));
+  const [seed, setSeed] = useState(() => resume?.seed ?? Math.floor(Math.random() * 1e9));
+  const [weatherMode, setWeatherMode] = useState<WeatherMode>(() => { if (resume) return resume.weatherMode; try { const v = localStorage.getItem("newport-weather-mode"); return v === "live" || v === "calm" || v === "simulated" ? v : "simulated"; } catch { return "simulated"; } });
   useEffect(() => { try { localStorage.setItem("newport-weather-mode", weatherMode); } catch {} }, [weatherMode]);
   // ---- season event in progress (fixed tees, difficulty, pins, conditions) ----
-  const [event, setEvent] = useState<Event | DailyEvent | null>(null);
-  const preEvent = useRef<{ tee: number; diff: Diff; gimme: boolean } | null>(null);
-  const [night, setNight] = useState(false);
-  const [frozen, setFrozen] = useState(false);
-  const [backNine, setBackNine] = useState(false); // Quick round: holes 10-18
+  const [event, setEvent] = useState<Event | DailyEvent | null>(() => resume ? checkpointEvent(resume) : null);
+  const preEvent = useRef<{ tee: number; diff: Diff; gimme: boolean } | null>(resume?.preEvent ?? null);
+  const [night, setNight] = useState(!!resume && resume.mode !== "day");
+  const [frozen, setFrozen] = useState(resume?.mode === "frozen");
+  const [backNine, setBackNine] = useState(resume?.backNine ?? false); // Quick round: holes 10-18
   const [homeMenu, setHomeMenu] = useState<"main" | "quick" | "bonus">("main"); // Frozen Open rides on the Night Nine flow (9 fixed holes)
   const daily = event && "dateKey" in event ? event : null;
   const roundStart = daily?.startIdx ?? (backNine && !night ? 9 : 0);
   const holesInRound = event ? event.holes : night ? getGeos().length : Math.min(holes.length, getGeos().length);
   const courseHoleIdx = roundStart + Math.min(holeIdx, holesInRound - 1);
-  const toRoundPar = (records: HoleRec[]) => daily ? records.reduce((sum, hole, i) =>
-    hole.score === null ? sum : sum + hole.score - dayGeos()[roundStart + i].hole.par, 0) : scoreToPar(records);
+  const toRoundPar = (records: HoleRec[]) => records.reduce((sum, hole, i) =>
+    hole.score === null ? sum : sum + hole.score - (getGeos()[roundStart + i]?.hole.par ?? 0), 0);
 
-  const h = useMemo(() => holeCtx(courseHoleIdx, teeIdx, event ? pinFor(event, courseHoleIdx, getGeos()[courseHoleIdx].hole.pins.length) : undefined), [courseHoleIdx, teeIdx, event, night, frozen]);
-  const cond = useMemo(() => frozen ? frozenConditions(h.g) : conditionsFor(h.g, daily ? daily.dateKey : event ? event.id : seed, courseHoleIdx, !!event, weatherMode), [h, seed, courseHoleIdx, daily, event, weatherMode, frozen]);
+  const resumeHole = useRef(resume);
+  const h = useMemo(() => {
+    const snap = resumeHole.current;
+    const g = getGeos()[courseHoleIdx];
+    const pin = snap && snap.tee === teeIdx && snap.id === roundId.current && snap.holeIdx === holeIdx
+      ? snap.pin : event ? pinFor(event, courseHoleIdx, g.hole.pins.length) : undefined;
+    return holeCtx(courseHoleIdx, teeIdx, pin);
+  }, [courseHoleIdx, teeIdx, event, night, frozen, roundId.current]);
+  const getConditions = (hole: typeof h, i: number) => frozen ? frozenConditions(hole.g)
+    : conditionsFor(hole.g, daily ? daily.dateKey : event ? event.id : seed, i, !!event, weatherMode);
+  const cond = useMemo(() => {
+    const snap = resumeHole.current;
+    return snap && snap.tee === teeIdx && snap.id === roundId.current && snap.holeIdx === holeIdx && snap.weatherMode === weatherMode
+      ? snap.cond : getConditions(h, courseHoleIdx);
+  }, [h, seed, courseHoleIdx, daily, event, weatherMode, frozen]);
   const wind = cond.wind;
-  const [ball, setBall] = useState(() => freshBall(h));
-  const [s, setS] = useState<Setup>(() => autoSetup(h, freshBall(h), clubs, wind, diff));
+  const [ball, setBall] = useState(() => resume?.ball ?? freshBall(h));
+  const [s, setS] = useState<Setup>(() => resume && clubs[resume.setup.clubIdx] ? resume.setup : autoSetup(h, resume?.ball ?? freshBall(h), clubs, wind, diff));
   const [shape, setShape] = useState("Straight");
   const [boost, setBoost] = useState(false);
   const [flight, setFlight] = useState<Flight | null>(null);
@@ -140,8 +166,22 @@ export default function App() {
   const [advice, setAdvice] = useState<{ key: string; a: Advice | null } | null>(null);
   const firing = useRef(false);
 
+  const initialRestoredHole = useRef(resume ? h : null);
+  const clearResume = () => { resumeHole.current = null; writeCheckpoint(storage(), null); };
+  const checkpoint = (idx: number, records: HoleRec[], settled: typeof ball, setup: Setup, hole: typeof h, conditions: typeof cond) => {
+    const pin = hole.g.hole.pins.findIndex((p) => p[1] === hole.cup[0] && p[2] === hole.cup[1]);
+    if (pin < 0 || settled.holed || records[idx]?.score !== null) return;
+    writeCheckpoint(storage(), {
+      v: 1, owner: login?.id ?? "", id: roundId.current, seed, mode: frozen ? "frozen" : night ? "glow" : "day",
+      backNine, tee: teeIdx, diff, gimme, ladies, weatherMode, seasonId: daily ? null : event?.id ?? null,
+      dailyDate: daily?.dateKey ?? null, preEvent: preEvent.current, holeIdx: idx, holes: records, pin, ball: settled, setup, cond: conditions,
+    });
+  };
   // new hole (or tee change): reset the ball and set up the first shot
   useEffect(() => {
+    if (initialRestoredHole.current === h) return;
+    initialRestoredHole.current = null;
+    resumeHole.current = null;
     const b = freshBall(h); setBall(b); setS(autoSetup(h, b, clubs, wind, diff)); setShape("Straight"); setBoost(false);
     setFlight(null); setMeterActive(false); setMeterMiss(null); pending.current = null; firing.current = false; setAdvice(null); setSheet((prev) => prev === "scorecard" ? prev : null);
     setChip((prev) => prev?.shotHole && prev.shotHole !== h ? null : prev);
@@ -178,6 +218,7 @@ export default function App() {
   };
   const hit = (meter?: ReturnType<typeof meterOutcome>, good = true) => {
     if (flight || ball.holed || firing.current) return; // guards double taps and taps mid-flight
+    checkpoint(holeIdx, holes, ball, s, h, cond); // save the settled state before this animation
     firing.current = true; setSheet(null);
     const out = takeShot({ h, ball, clubs, s, shape, boost, wind, diff, gimme, golfer, meter, awardHoleXp: !daily });
     if (sfx) playStrike(club.id, good);
@@ -222,10 +263,12 @@ export default function App() {
     setBall(out.ball); setGolfer(out.golfer);
     setChip({ text: out.chip + " · " + out.note, key: Date.now(), shotHole: h });
     const p2 = profileByName(save, PLAYER); p2.golfer = out.golfer;
+    let completedRound = false;
     if (out.holeRec) {
       const nh = holes.map((x, i) => (i === holeIdx ? (out.holeRec as HoleRec) : x)); setHoles(nh);
       const done = nh.slice(0, holesInRound).every((x) => x.score !== null);
       if (done) {
+        completedRound = true;
         const date = daily?.dateKey ?? new Date().toISOString().slice(0, 10);
         addRound(save, { id: daily ? dailyRoundId(date) : roundId.current, date, player: PLAYER, tee: teeIdx, holes: nh });
         const full18 = !daily && !night && nh.length === 18 && nh.every((x) => x.score !== null);
@@ -245,7 +288,7 @@ export default function App() {
           const ev = event; const won = tp <= ev.target;
           let g2 = out.golfer;
           if (won && g2.done.indexOf(wonKey(ev)) < 0) { g2 = addXp(g2, ev.xp, wonKey(ev)); setGolfer(g2); p2.golfer = g2; }
-          const idx = EVENTS.indexOf(ev); const nxt = EVENTS[idx + 1];
+          const idx = EVENTS.findIndex(e => e.id === ev.id); const nxt = EVENTS[idx + 1];
           const msg = won ? `${ev.name}: WON at ${fmtToPar(tp)} (target ${fmtToPar(ev.target)})! +${ev.xp} XP.${nxt ? ` ${nxt.name} unlocked.` : " Season complete!"}` : `${ev.name}: ${fmtToPar(tp)}, target was ${fmtToPar(ev.target)}. Try again from Career.`;
           endEvent();
           setTimeout(() => setChip({ text: msg, key: Date.now() }), 2600);
@@ -260,16 +303,24 @@ export default function App() {
       } else {
         // auto-advance to the next hole still to play
         const n = holesInRound; let next = (holeIdx + 1) % n; while (nh[next].score !== null && next !== holeIdx) next = (next + 1) % n;
+        const nextCourse = roundStart + next;
+        const nextGeo = getGeos()[nextCourse];
+        const nextHole = holeCtx(nextCourse, teeIdx, event ? pinFor(event, nextCourse, nextGeo.hole.pins.length) : undefined);
+        const nextBall = freshBall(nextHole), nextCond = getConditions(nextHole, nextCourse);
+        checkpoint(next, nh, nextBall, autoSetup(nextHole, nextBall, clubs, nextCond.wind, diff), nextHole, nextCond);
         const advancingRound = roundId.current;
         setTimeout(() => { if (roundId.current === advancingRound) setHoleIdx(next); }, 2600);
       }
     } else {
-      setS(autoSetup(h, out.ball, clubs, wind, diff, true));
+      const nextSetup = autoSetup(h, out.ball, clubs, wind, diff, true);
+      setS(nextSetup); checkpoint(holeIdx, holes, out.ball, nextSetup, h, cond);
     }
     persist(save);
+    if (completedRound) clearResume();
   };
 
   const startNight = () => {
+    clearResume();
     if (event) endEvent();
     setFinishedScore(null); setFrozen(false); setBackNine(false); setCourseMode(true); setNight(true); setSeed(Math.floor(Math.random() * 1e9)); setHoles(emptyHoles());
     roundId.current = "night-" + Math.random().toString(36).slice(2, 8); setHoleIdx(0); setSheet(null);
@@ -277,6 +328,7 @@ export default function App() {
   };
   const leaveNight = () => { if (!night) return; setCourseMode(false); setNight(false); setFrozen(false); setChip(null); };
   const startQuick = (n: 9 | 18, back: boolean) => {
+    clearResume();
     if (event) endEvent(); leaveNight(); setChip(null); setFinishedScore(null); setCourseMode(false); setBackNine(back); setHomeMenu("main");
     setHoles(n === 9 ? emptyHoles().slice(0, 9) : emptyHoles()); roundId.current = (n === 9 ? (back ? "back9-" : "front9-") : "") + Math.random().toString(36).slice(2);
     setHoleIdx(0); setBall(freshBall(holeCtx(back ? 9 : 0, teeIdx))); setSheet(null);
@@ -288,6 +340,7 @@ export default function App() {
   };
   const startEvent = (ev: Event | DailyEvent) => {
     if ("dateKey" in ev && golfer.done.includes(dailyKey(ev.dateKey))) return;
+    clearResume();
     setFinishedScore(null); leaveNight();
     if (!preEvent.current) preEvent.current = { tee: teeIdx, diff, gimme };
     setBackNine(false); setEvent(ev); setTeeIdx(ev.tee); setDiff(ev.diff); setGimme(ev.diff === "Beginner" || ev.diff === "Amateur");
@@ -301,7 +354,7 @@ export default function App() {
     if (pe) { setTeeIdx(pe.tee); setDiff(pe.diff); setGimme(pe.gimme); }
     setSeed(Math.floor(Math.random() * 1e9));
   }
-  const quitEvent = () => { endEvent(); setHoles(emptyHoles()); roundId.current = Math.random().toString(36).slice(2); setHoleIdx(0); setSheet(null); };
+  const quitEvent = () => { clearResume(); endEvent(); setHoles(emptyHoles()); roundId.current = Math.random().toString(36).slice(2); setHoleIdx(0); setSheet(null); };
 
   const nudge = (d: number) => setS((cur) => putt ? { ...cur, puttFt: Math.max(1, Math.min(120, cur.puttFt + d)) } : { ...cur, power: Math.max(20, Math.min(110, cur.power + d * 5)) });
   const pickClubManual = (i: number | null) => {
@@ -337,7 +390,7 @@ export default function App() {
   // ---- My Bag: first-run setup + editing ----
   const [intro,setIntro]=useState(false)
   const [autoIntro,setAutoIntro]=useState(()=>{try{return localStorage.getItem('newport-heritage-auto')!=='off'}catch{return true}})
-  const visited=useRef(new Set<number>())
+  const visited=useRef(new Set<number>(resume ? [courseHoleIdx] : []))
   const [setupOpen, setSetupOpen] = useState<boolean>(false); // bag setup waits until the player leaves the main menu
   const [home, setHome] = useState(true); // main menu on launch
   useEffect(() => { if (!home && prof.bag.length === 0) setSetupOpen(true); }, [home, prof.bag.length]);
@@ -418,7 +471,8 @@ export default function App() {
             if (!dropArm) { setDropArm(true); setChip({ text: "Drop in the fairway, no nearer the hole, for 1 penalty stroke? Tap Drop again to confirm.", key: Date.now() }); window.setTimeout(() => setDropArm(false), 4000); return; }
             setDropArm(false); const nb = dropBall(h, ball);
             if (!nb) { setChip({ text: "No fairway spot no nearer the hole within reach. Play it as it lies.", key: Date.now() }); return; }
-            setBall(nb); setS(autoSetup(h, nb, clubs, wind, diff, true)); setChip({ text: nb.log[0].text, key: Date.now() });
+            const ns = autoSetup(h, nb, clubs, wind, diff, true);
+            setBall(nb); setS(ns); checkpoint(holeIdx, holes, nb, ns, h, cond); setChip({ text: nb.log[0].text, key: Date.now() });
           }}>{dropArm ? "+1?" : "Drop"}</button>}
         {putt && <button className="round zoom-btn" onClick={() => setPuttZoom((z) => z >= 3 ? 1 : z + 1)} aria-label={`Zoom: ${puttZoom}x. Tap to change`}>{puttZoom}×</button>}
       </div>}
@@ -526,7 +580,7 @@ export default function App() {
           ))}</div>
           {event && <p className="small">Playing <b>{event.name}</b> (target {fmtToPar(event.target)}). <button className="linkish" onClick={quitEvent}>Quit event</button></p>}
           <button onClick={startNight} className="nightbtn">{night ? "Restart Night Nine" : "Night Nine (under the lights)"}</button>
-          <button className="primary" onClick={() => { if (event) endEvent(); leaveNight(); setFinishedScore(null); setCourseMode(false); setHoles(emptyHoles()); roundId.current = Math.random().toString(36).slice(2); setHoleIdx(0); setBall(freshBall(holeCtx(0, teeIdx))); setSheet(null); }}>New round</button>
+          <button className="primary" onClick={() => startQuick(18, false)}>New round</button>
           <div className="row">
             <button onClick={() => { setCMsg(""); setSheet("career"); }}>{login ? `Career · ${login.name}` : "Career (save profile)"}</button>
             <button onClick={() => { setDraft(prof.bag.length ? prof.bag : bagFromDriver(drv)); setSheet("bag"); }}>My Bag</button>
@@ -670,10 +724,10 @@ export default function App() {
       )}
       {home && !setupOpen && (() => {
         const c = playerCard(golfer.xp, save.rounds);
-        const inProgress = !finishedScore && (holes.some((x) => x.score !== null) || ball.strokes > 0);
+        const inProgress = !finishedScore && (!!resumeHole.current || holes.some((x) => x.score !== null) || ball.strokes > 0);
         const go = (fn: () => void) => () => { setHome(false); fn(); };
         const items: { label: string; tip: string; act: () => void }[] = [
-          ...(inProgress ? [{ label: "Continue", tip: night ? "Back to your Night Nine round." : event ? `Back to ${event.name}.` : `Back to your round on hole ${holeIdx + 1}.`, act: go(() => setSheet(null)) }] : []),
+          ...(inProgress ? [{ label: resumeHole.current ? "Resume round" : "Continue", tip: night ? "Back to your Night Nine round." : event ? `Back to ${event.name}.` : `Back to your round on hole ${holeIdx + 1}.`, act: go(() => setSheet(null)) }] : []),
           ...(homeMenu === "quick" ? [
             { label: "18 holes", tip: "All eighteen holes at Newport, your tees, your difficulty.", act: go(() => startQuick(18, false)) },
             { label: "Front 9", tip: "Holes 1–9.", act: go(() => startQuick(9, false)) },

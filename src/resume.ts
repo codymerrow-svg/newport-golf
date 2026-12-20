@@ -1,0 +1,53 @@
+import type { BallState, HoleRec, Pt } from "./engine/engine";
+type KV = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+import type { Diff, Setup } from "./game";
+import { dailyLoop, dailyRoundId, EVENTS } from "./season";
+import type { Conditions, WeatherMode } from "./weather";
+
+export const RESUME_KEY = "newport-resume-round-v1";
+export interface RoundCheckpoint {
+  v: 1; owner: string; id: string; seed: number; mode: "day" | "glow" | "frozen";
+  backNine: boolean; tee: number; diff: Diff; gimme: boolean; ladies: boolean;
+  weatherMode: WeatherMode; seasonId: string | null; dailyDate: string | null;
+  preEvent: { tee: number; diff: Diff; gimme: boolean } | null;
+  holeIdx: number; holes: HoleRec[]; pin: number; ball: BallState; setup: Setup; cond: Conditions;
+}
+const diffs = ["Beginner", "Amateur", "Pro", "Tour"];
+const lies = ["tee", "fairway", "rough", "sand", "water", "green", "fringe", "trees", "ob"];
+const finite = (n: unknown): n is number => Number.isFinite(n);
+const int = (n: unknown, lo: number, hi: number) => finite(n) && Number.isInteger(n) && n >= lo && n <= hi;
+const pt = (p: unknown): p is Pt => Array.isArray(p) && p.length === 2 && p.every(finite);
+export const checkpointEvent = (x: RoundCheckpoint) => x.dailyDate ? dailyLoop(x.dailyDate) : EVENTS.find(e => e.id === x.seasonId) ?? null;
+export const checkpointCompletedId = (x: RoundCheckpoint) => x.dailyDate ? dailyRoundId(x.dailyDate) : x.id;
+export function readCheckpoint(st: KV, owner: string, completed: readonly { id: string }[]): RoundCheckpoint | null {
+  try {
+    const raw = st.getItem(RESUME_KEY);
+    if (!raw || raw.length > 100_000) return null;
+    const x = JSON.parse(raw) as RoundCheckpoint;
+    if (!x || x.v !== 1 || x.owner !== owner || !/^[a-zA-Z0-9-]{1,80}$/.test(x.id) || !finite(x.seed)
+        || !["day", "glow", "frozen"].includes(x.mode) || !int(x.tee, 0, 2) || !diffs.includes(x.diff)
+        || !["live", "calm", "simulated"].includes(x.weatherMode) || !int(x.pin, 0, 100)
+        || ![x.ladies, x.gimme, x.backNine].every(y => typeof y === "boolean")
+        || completed.some(r => r.id === checkpointCompletedId(x))) return null;
+    const ev = checkpointEvent(x);
+    if ((x.seasonId || x.dailyDate) && (!ev || !x.preEvent || !int(x.preEvent.tee, 0, 2) || !diffs.includes(x.preEvent.diff) || typeof x.preEvent.gimme !== "boolean" || x.mode !== "day" || x.backNine)) return null;
+    if (!Array.isArray(x.holes) || ![3, 9, 18].includes(x.holes.length)
+        || !x.holes.every(h => h && (h.score === null || int(h.score, 1, 20)))
+        || (x.backNine && (x.mode !== "day" || x.holes.length !== 9))) return null;
+    const n = ev ? ev.holes : x.mode !== "day" ? 9 : x.holes.length;
+    if ((n === 3 && !x.dailyDate) || x.holes.length < n || !int(x.holeIdx, 0, n - 1)
+        || x.holes[x.holeIdx].score !== null) return null;
+    const b = x.ball, s = x.setup, c = x.cond, w = c?.wind;
+    if (!b || !pt(b.pos) || !lies.includes(b.lie) || b.holed !== false || !int(b.strokes, 0, 20) || !int(b.putts, 0, 20)
+        || !Array.isArray(b.log) || !b.log.every(l => l && typeof l.text === "string")
+        || !Array.isArray(b.trails) || !b.trails.every(t => Array.isArray(t) && pt(t[0]) && pt(t[1]) && pt(t[2]) && (t[3] == null || finite(t[3])) && (t[4] == null || (pt(t[4].target) && finite(t[4].fraction))))
+        || !b.sg || !["ott","app","arg","putt","total"].every(k => finite(b.sg[k as keyof BallState["sg"]]))
+        || !s || !pt(s.aim) || !int(s.clubIdx, 0, 30) || !finite(s.power) || !finite(s.puttFt) || typeof s.manualClub !== "boolean"
+        || !w || !pt(w.v) || !finite(w.mph) || !finite(w.tempF)
+        || !finite(c.mph) || !finite(c.tempF) || typeof c.label !== "string" || typeof c.hudShort !== "string") return null;
+    return x;
+  } catch { return null; }
+}
+export function writeCheckpoint(st: KV, x: RoundCheckpoint | null): void {
+  try { if (x) st.setItem(RESUME_KEY, JSON.stringify(x)); else st.removeItem(RESUME_KEY); } catch { /* storage is optional */ }
+}
