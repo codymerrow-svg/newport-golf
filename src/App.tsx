@@ -736,7 +736,7 @@ export default function App() {
       {home && !setupOpen && (() => {
         const c = playerCard(golfer.xp, save.rounds);
         const inProgress = !finishedScore && (!!resumeHole.current || holes.some((x) => x.score !== null) || ball.strokes > 0);
-        const go = (fn: () => void) => () => { setHome(false); fn(); };
+        const go = (fn: () => void) => () => { setHome(false); setHomeMenu("main"); fn(); };
         const items: { label: string; tip: string; act: () => void }[] = [
           ...(inProgress ? [{ label: resumeHole.current ? "Resume round" : "Continue", tip: night ? "Back to your Night Nine round." : event ? `Back to ${event.name}.` : `Back to your round on hole ${holeIdx + 1}.`, act: go(() => setSheet(null)) }] : []),
           ...(homeMenu === "quick" ? [
@@ -753,7 +753,6 @@ export default function App() {
             { label: "Quick round", tip: "Front 9, Back 9 or all 18 at Newport.", act: () => setHomeMenu("quick") },
             { label: "Career", tip: "Take your golfer from Rookie to Newport Legend: season events, profile and unlocks.", act: () => { setCMsg(""); setSheet("career"); } },
             { label: "Bonus", tip: "Glow Golf, the Frozen Open and the Daily 3.", act: () => setHomeMenu("bonus") },
-            { label: "Frozen Open", tip: "2027 Newport Winter Carnival: 9 snowy holes by the clubhouse, ice greens, neon balls.", act: go(startFrozen) },
           { label: "Leaderboard", tip: "The top 3 rounds from everyone who plays.", act: () => { setGoToBoard(true); loadBoard(); setSheet("menu"); } },
             { label: "My bag", tip: "Set your driver carry and fine-tune every club.", act: () => { setDraft(prof.bag.length ? prof.bag : bagFromDriver(drv)); setSheet("bag"); } },
             { label: "Options", tip: "Tees, difficulty, swing style, flyovers and backup.", act: () => { loadBoard(); setSheet("menu"); } },
