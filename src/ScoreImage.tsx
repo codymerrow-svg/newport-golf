@@ -1,5 +1,5 @@
 import { scoring } from "./RoundForm";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ScorecardModel } from "./scorecard";
 
 function draw(m: ScorecardModel, tee: string) {
@@ -83,6 +83,29 @@ export function ScoreImage({model,tee}:{model:ScorecardModel;tee:string}){
   const [pic,setPic]=useState<{file:File;url:string}|null>(null);
   const [msg,setMsg]=useState("");
   const data=JSON.stringify(model);
+  const preview=useRef<HTMLDivElement>(null);
+  const toggle=useRef<HTMLButtonElement>(null);
+  useLayoutEffect(()=>{
+    if(!open || !pic || !window.matchMedia("(max-width: 420px)").matches) return;
+    const vp=window.visualViewport;
+    const viewHeight=Math.min(window.innerHeight,vp?.height??window.innerHeight);
+    if(viewHeight>700) return;
+    const root=preview.current, panel=root?.closest<HTMLElement>(".sheet");
+    const button=toggle.current, actions=root?.querySelector(".score-png-actions"), image=root?.querySelector("img");
+    if(!panel||!button||!actions||!image) return;
+    const bounds=panel.getBoundingClientRect();
+    const viewTop=vp?.offsetTop??0;
+    const top=Math.max(viewTop,bounds.top,panel.querySelector(".sheet-header")?.getBoundingClientRect().bottom??0);
+    const bottom=Math.min(viewTop+viewHeight,bounds.bottom);
+    const trigger=button.getBoundingClientRect();
+    // Don’t chase a preview if the player scrolled away while the PNG encoded.
+    if(trigger.bottom<=top||trigger.top>=bottom||bottom<=top) return;
+    const action=actions.getBoundingClientRect(), picture=image.getBoundingClientRect();
+    const shownEnd=Math.min(picture.bottom,picture.top+144);
+    const gap=8;
+    const delta=Math.min(Math.max(0,shownEnd+gap-bottom),Math.max(0,action.top-top-gap));
+    if(delta>1) panel.scrollTop+=Math.ceil(delta);
+  },[open,pic]);
   useEffect(()=>{
     if(!open)return;
     let dead=false,url="";
@@ -113,8 +136,8 @@ export function ScoreImage({model,tee}:{model:ScorecardModel;tee:string}){
       setMsg((copy?"Copy":"Sharing")+" unavailable. Save PNG or press and hold the image.");
     }
   }
-  return <div style={{marginBlock:12}}>
-    <button type="button" className="primary" style={{width:"100%",minHeight:48}} aria-expanded={open}
+  return <div ref={preview} style={{marginBlock:12}}>
+    <button ref={toggle} type="button" className="primary" style={{width:"100%",minHeight:48}} aria-expanded={open}
       onClick={()=>{setPic(null);setMsg("");setOpen(!open);}}>{open?"Close preview":"Share score as PNG"}</button>
     {open && (pic?<>
       <div className="score-png-actions">
@@ -123,7 +146,7 @@ export function ScoreImage({model,tee}:{model:ScorecardModel;tee:string}){
         <a href={pic.url} download={pic.file.name}>Save PNG</a>
       </div>
       {msg && <p role="status" className="small">{msg}</p>}
-      <img style={{width:"100%",userSelect:"auto",display:"block",borderRadius:12}} src={pic.url} alt={model.label+" scorecard, "+model.total+" strokes"} />
+      <img width={1080} height={model.holes.length>9?1250:1020} style={{width:"100%",height:"auto",userSelect:"auto",display:"block",borderRadius:12}} src={pic.url} alt={model.label+" scorecard, "+model.total+" strokes"} />
     </>:<p role="status">{msg||"Creating PNG…"}</p>)}
   </div>;
 }

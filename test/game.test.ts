@@ -1,6 +1,6 @@
 // Rules smoke test on a synthetic course: npm test (after python test/fake_course.py)
 import { initEngine, addXp, COURSE, mulberry, setRng, CourseRaw, DEFAULT_CLUBS, GOLFER0, Golfer, dist, PUTT_CAP, puttElevationInfo } from "../src/engine/engine";
-import { holeCtx, freshBall, autoSetup, takeShot, reAim, Diff } from "../src/game";
+import { holeCtx, freshBall, autoSetup, takeShot, reAim, scramblePutt, Diff } from "../src/game";
 import { conditionsFor } from "../src/weather";
 import { dailyAward, dailyKey, dailyLoop, dailyResult, dailyResultText, dailyRoundId, dailyStreak, localDateKey, pinFor } from "../src/season";
 import { scorecard, shareScorecard } from "../src/scorecard";
@@ -131,3 +131,11 @@ ok(fullRounds(history).length === 2 && sgCareer?.rounds === 1 && Math.abs(sgCare
   "handicap remains day 18H; career SG averages only complete comparable totals");
 
 console.log(fails ? fails + " FAILED" : "ALL PASSED"); if (fails) throw new Error("game tests failed");
+
+// Isolate the aim hint: no actual shot dispersion, pace or cup thresholds change.
+for (const [yards, offset] of [[1, 0.2], [2, 0.24], [2.5, 0.35], [3, 0.5], [10, 1.2]]) {
+  const random = [0.25, 0.5, 0.25, 0.5];
+  const p = scramblePutt([0, 0], { aim: [yards, 0], ft: 12 }, () => random.shift()!);
+  if (Math.abs(p.aim[1] - offset) > 1e-9 || Math.abs(p.ft - 9.48) > 1e-9) throw new Error("Unexpected putt aim/pace at " + yards + " yd");
+}
+console.log("PASS short putt aim floor tapers, original 9+ ft challenge and pace preserved");
