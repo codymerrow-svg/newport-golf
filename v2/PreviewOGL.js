@@ -1,3 +1,4 @@
+import {tourQuality} from './quality.js'
 import {createGL} from './relief.js'
 import {model} from './terrain.js'
 import {medal} from '../medals.js'
@@ -35,7 +36,7 @@ export function openTour(host,geos,index=0,tee=1,onDone=null,cup=null){
  <footer>Map © OpenStreetMap contributors · USGS 3DEP · Illustrated terrain</footer>
  </article></main>`
  const $=q=>s.querySelector(q),cv=$('canvas'),ctx=cv.getContext('2d')
- let gpu=null
+ let gpu=null, sample, cap=2
  const surface=document.createElement('canvas')
  surface.style.pointerEvents='none'
  cv.after(surface)
@@ -53,8 +54,8 @@ export function openTour(host,geos,index=0,tee=1,onDone=null,cup=null){
  surface.hidden=!gpu||mode==='map'
  cv.hidden=false
  if(gpu && mode!=='map'){
-  try{gpu.draw(m,w,h,t);ctx.clearRect(0,0,w,h);surface.style.opacity=mode==='story'?'.16':t<.09?'.34':'1'}
-  catch{gpu=null;surface.hidden=true;$('#kind').textContent='2D fallback'}
+  try{gpu.draw(m,w,h,t,cap);ctx.clearRect(0,0,w,h);surface.style.opacity=mode==='story'?'.16':t<.09?'.34':'1'}
+  catch{try{gpu.dispose()}catch{} gpu=null;surface.hidden=true;$('#kind').textContent='2D fallback'}
  }
  if(!gpu||mode==='map')m.draw(ctx,w,h,t,mode==='map')
  $('.bar div').style.transform='scaleX('+t+')'
@@ -63,6 +64,7 @@ export function openTour(host,geos,index=0,tee=1,onDone=null,cup=null){
  }
  function tick(now){
  if(closed)return
+ if(gpu)cap=sample(now,document.hidden)
  t=Math.max(0,Math.min(1,(now-started)/8000)) // flyover length: 8 s (was 5 s)
  paint()
  if(t<1)frame=requestAnimationFrame(tick)
@@ -70,7 +72,7 @@ export function openTour(host,geos,index=0,tee=1,onDone=null,cup=null){
  else $('#skip').style.visibility='hidden'
  }
  function show(next='tour',animate=false){
- stop();mode=next
+ stop();mode=next;sample=tourQuality();cap=2
  const h=holes[index],g=geos[index],flat=mode==='map'
  $('main').classList.toggle('flat',flat)
  $('h1').textContent=h.name

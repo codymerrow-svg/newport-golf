@@ -99,7 +99,7 @@ export function createGL(canvas){
  function clear(){
    if(mesh){mesh.geometry.remove();gl.deleteTexture(uniforms.grass.value.texture);mesh=null}
  }
- function draw(d,w,h,t){
+ function draw(d,w,h,t,cap=2){
   if(gl.isContextLost())throw Error('Lost context')
   if(current!==d){
    clear()
@@ -107,7 +107,7 @@ export function createGL(canvas){
    mesh=new Mesh(gl,{geometry:new Geometry(gl,buffers(d)),program,frustumCulled:false})
    current=d
   }
-  const ratio=Math.min(2,devicePixelRatio||1)
+  const ratio=Math.min(cap,devicePixelRatio||1)
   if(canvas.width!==Math.round(w*ratio)||canvas.height!==Math.round(h*ratio)){
     renderer.setSize(Math.round(w*ratio),Math.round(h*ratio));canvas.style.width='100%';canvas.style.height='100%'
   }

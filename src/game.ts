@@ -29,7 +29,7 @@ export function autoSetup(h: HoleCtx, b: BallState, clubs: Club[], wind: Wind, d
   const lie = lieForShot(b);
   const aim = defaultAim(h.g, b.pos, lie, clubs, h.cup);
   const pk = pickClub(clubs, playsLikeInfo(h.g, b.pos, aim, wind).pl, lie);
-  if (clubs[pk.idx].id === "P") { const read = puttSetup(h.g, b.pos, h.cup, diff), ps = scramble ? scramblePutt(b.pos, read) : read; return { clubIdx: pk.idx, power: 100, aim: ps.aim, puttFt: Math.max(1, Math.round(ps.ft)), manualClub: false }; }
+  if (clubs[pk.idx].id === "P") { const read = puttSetup(h.g, b.pos, h.cup, diff, wind.greenFrictionMult ?? 1), ps = scramble ? scramblePutt(b.pos, read) : read; return { clubIdx: pk.idx, power: 100, aim: ps.aim, puttFt: Math.max(1, Math.round(ps.ft)), manualClub: false }; }
   return { clubIdx: pk.idx, power: pk.power, aim, puttFt: 15, manualClub: false };
 }
 

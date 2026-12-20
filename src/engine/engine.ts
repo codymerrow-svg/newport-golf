@@ -634,9 +634,9 @@ export const PUTT_GIMME = 1; // yds = 3 ft
 export const PUTT_SCALE = 0.8;
 // A putt = a direction (the aim point) plus a roll length in feet on the putt control; the break is applied by the green itself.
 export function puttAimPoint(pos: Pt, aim: Pt, ft: number, cup: Pt): Pt { const d = dist(pos, aim) < 0.05 ? norm(pos, cup) : norm(pos, aim); return add(pos, d, Math.max(0.2, ft / 3)); }
-export function puttSetup(g: Geo, pos: Pt, cup: Pt, diff: string): { aim: Pt; ft: number } {
-  { const a = readPutt(g, pos, cup, PUTT_CAP[diff]); return { aim: a, ft: dist(pos, a) * 3 }; }
-  return { aim: cup, ft: dist(pos, cup) * 3 + 1 };
+export function puttSetup(g: Geo, pos: Pt, cup: Pt, diff: string, frictionMult = 1): { aim: Pt; ft: number } {
+  const a = readPutt(g, pos, cup, PUTT_CAP[diff], frictionMult);
+  return { aim: a, ft: dist(pos, a) * 3 };
 } // on the meter and the swing pad, the aimed putt distance sits at 80%
 export const PAD_FULL = 0.42; // fraction of the swing pad's height that equals a full (100%) backswing
 export function snapPace(raw: number, diff: string): number { const t = PUTT_SNAP[diff] ?? 0.06; const e = raw - 1; return Math.abs(e) <= t ? 1 : 1 + e - Math.sign(e) * t; }
