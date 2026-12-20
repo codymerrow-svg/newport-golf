@@ -186,7 +186,10 @@ export default function MapCanvas(p: Props) {
     if (mode === "hole") return { ...v, cy: v.cy - 40 / v.s }; // lift the hole clear of the thumb dock
     const z = propsRef.current.zoom ?? 1; if (z === 1) return v;
     const c = ball.pos, m: Pt = [(ball.pos[0] + h.cup[0]) / 2, (ball.pos[1] + h.cup[1]) / 2]; const f = Math.min(1, 0.4 * z); // zoom toward the ball
-    return { cx: m[0] + (c[0] - m[0]) * f, cy: m[1] + (c[1] - m[1]) * f + 36 / (v.s * z), s: v.s * z };
+    // Zoom in, but never so far that the hole leaves the screen: fit ball and cup with a margin (dock + HUD).
+    const fx = Math.abs(h.cup[0] - ball.pos[0]) / 2 + 3, fy = Math.abs(h.cup[1] - ball.pos[1]) / 2 + 3; const sFit = Math.min((w / 2 - 34) / fx, (H / 2 - 120) / fy);
+    const sz = Math.max(v.s, Math.min(v.s * z, sFit)); const ff = 0; void f; // centre between ball and cup so both stay on screen
+    return { cx: m[0] + (c[0] - m[0]) * ff, cy: m[1] + (c[1] - m[1]) * ff + 36 / sz, s: sz };
   };
 
   const draw = () => {
