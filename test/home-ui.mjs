@@ -8,7 +8,7 @@ try{
  const errors=[]; page.on('pageerror',e=>errors.push(String(e))); page.on('dialog',d=>d.dismiss())
  await page.route('**/*',r=>r.request().url().startsWith('http://127.0.0.1:4192/')?r.continue():r.abort())
  await page.goto('http://127.0.0.1:4192/')
- await page.locator('.home-btn',{hasText:'Quick round'}).tap({timeout:9000}); await page.locator('.setup .primary').tap({timeout:9000})
+ await page.locator('.home-btn',{hasText:'Quick round'}).tap({timeout:9000}); await page.locator('.home-btn',{hasText:'18 holes'}).tap({timeout:9000}); await page.locator('.setup .primary').tap({timeout:9000})
  await page.reload(); await page.waitForSelector('.home'); await page.waitForTimeout(500)
  await page.screenshot({path:'home1.png'})
  await page.getByRole('button',{name:'Career',exact:true}).tap(); await page.waitForTimeout(400)

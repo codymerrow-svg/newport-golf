@@ -14,7 +14,7 @@ try{
  await page.route('**/*',r=>r.request().url().startsWith('http://127.0.0.1:4189/')?r.continue():r.abort())
  await page.addInitScript(()=>{let n=1234;Math.random=()=>((n=Math.imul(1664525,n)+1013904223>>>0)/4294967296)})
  await page.goto('http://127.0.0.1:4189/')
- await page.locator('.home-btn',{hasText:'Quick round'}).tap({timeout:9000}); await page.locator('.setup .primary').tap({timeout:9000})
+ await page.locator('.home-btn',{hasText:'Quick round'}).tap({timeout:9000}); await page.locator('.home-btn',{hasText:'18 holes'}).tap({timeout:9000}); await page.locator('.setup .primary').tap({timeout:9000})
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth && document.documentElement.scrollHeight<=innerHeight))
  const shot=page.locator('.hit')
  

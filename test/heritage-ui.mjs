@@ -8,7 +8,7 @@ try{
  const errors=[]; page.on('pageerror',e=>errors.push(String(e))); page.on('dialog',d=>d.dismiss())
  await page.route('**/*',r=>r.request().url().startsWith('http://127.0.0.1:4191/')?r.continue():r.abort())
  await page.goto('http://127.0.0.1:4191/')
- await page.locator('.home-btn',{hasText:'Quick round'}).tap({timeout:9000}); await page.locator('.setup .primary').tap({timeout:9000})
+ await page.locator('.home-btn',{hasText:'Quick round'}).tap({timeout:9000}); await page.locator('.home-btn',{hasText:'18 holes'}).tap({timeout:9000}); await page.locator('.setup .primary').tap({timeout:9000})
  await page.waitForTimeout(2500); await page.screenshot({path:'heritage1.png'})
  const txt=await page.evaluate(()=>[...document.querySelectorAll('*')].filter(e=>e.shadowRoot).map(e=>e.shadowRoot.textContent.replace(/\s+/g,' ').slice(0,300)).join(' | '))
  console.log('overlay:',txt.slice(0,300))

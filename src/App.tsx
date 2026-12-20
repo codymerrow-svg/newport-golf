@@ -99,9 +99,11 @@ export default function App() {
   const [event, setEvent] = useState<Event | DailyEvent | null>(null);
   const preEvent = useRef<{ tee: number; diff: Diff; gimme: boolean } | null>(null);
   const [night, setNight] = useState(false);
-  const [frozen, setFrozen] = useState(false); // Frozen Open rides on the Night Nine flow (9 fixed holes)
+  const [frozen, setFrozen] = useState(false);
+  const [backNine, setBackNine] = useState(false); // Quick round: holes 10-18
+  const [homeMenu, setHomeMenu] = useState<"main" | "quick" | "bonus">("main"); // Frozen Open rides on the Night Nine flow (9 fixed holes)
   const daily = event && "dateKey" in event ? event : null;
-  const roundStart = daily?.startIdx ?? 0;
+  const roundStart = daily?.startIdx ?? (backNine && !night ? 9 : 0);
   const holesInRound = event ? event.holes : night ? getGeos().length : Math.min(holes.length, getGeos().length);
   const courseHoleIdx = roundStart + Math.min(holeIdx, holesInRound - 1);
   const toRoundPar = (records: HoleRec[]) => daily ? records.reduce((sum, hole, i) =>
@@ -198,7 +200,7 @@ export default function App() {
   };
 
   const roundLayout = () => getGeos().slice(roundStart, roundStart + holesInRound).map(({ hole }) => ({ n: hole.n, par: hole.par }));
-  const roundLabel = night ? (frozen ? "Frozen Open" : "Night 9") : event?.name ?? (holesInRound === 9 ? "Front 9" : "Day 18");
+  const roundLabel = night ? (frozen ? "Frozen Open" : "Night 9") : event?.name ?? (holesInRound === 9 ? (backNine ? "Back 9" : "Front 9") : "Day 18");
   const openScorecard = () => { setHudOpen(false); setSheet("scorecard"); };
   const submitFinished = async () => {
     const entry = finishedScore;
@@ -269,11 +271,16 @@ export default function App() {
 
   const startNight = () => {
     if (event) endEvent();
-    setFinishedScore(null); setFrozen(false); setCourseMode(true); setNight(true); setSeed(Math.floor(Math.random() * 1e9)); setHoles(emptyHoles());
+    setFinishedScore(null); setFrozen(false); setBackNine(false); setCourseMode(true); setNight(true); setSeed(Math.floor(Math.random() * 1e9)); setHoles(emptyHoles());
     roundId.current = "night-" + Math.random().toString(36).slice(2, 8); setHoleIdx(0); setSheet(null);
     setChip({ text: `Night Nine: 9 crossover holes under the lights, par ${getGeos().reduce((t, g) => t + g.hole.par, 0)}. Holes 2–4 are dark tonight.`, key: Date.now() });
   };
   const leaveNight = () => { if (!night) return; setCourseMode(false); setNight(false); setFrozen(false); setChip(null); };
+  const startQuick = (n: 9 | 18, back: boolean) => {
+    if (event) endEvent(); leaveNight(); setChip(null); setFinishedScore(null); setCourseMode(false); setBackNine(back); setHomeMenu("main");
+    setHoles(n === 9 ? emptyHoles().slice(0, 9) : emptyHoles()); roundId.current = (n === 9 ? (back ? "back9-" : "front9-") : "") + Math.random().toString(36).slice(2);
+    setHoleIdx(0); setBall(freshBall(holeCtx(back ? 9 : 0, teeIdx))); setSheet(null);
+  };
   const startFrozen = () => {
     startNight(); setFrozen(true); setCourseMode("frozen");
     roundId.current = "frozen-" + Math.random().toString(36).slice(2, 8);
@@ -283,7 +290,7 @@ export default function App() {
     if ("dateKey" in ev && golfer.done.includes(dailyKey(ev.dateKey))) return;
     setFinishedScore(null); leaveNight();
     if (!preEvent.current) preEvent.current = { tee: teeIdx, diff, gimme };
-    setEvent(ev); setTeeIdx(ev.tee); setDiff(ev.diff); setGimme(ev.diff === "Beginner" || ev.diff === "Amateur");
+    setBackNine(false); setEvent(ev); setTeeIdx(ev.tee); setDiff(ev.diff); setGimme(ev.diff === "Beginner" || ev.diff === "Amateur");
     setSeed(ev.seed); setHoles(ev.holes === 3 ? emptyHoles().slice(0, 3) : emptyHoles());
     roundId.current = ("dateKey" in ev ? dailyRoundId(ev.dateKey) + "-" : roundPrefix(ev)) + Math.random().toString(36).slice(2, 8);
     setHoleIdx(0); setHome(false); setSheet(null);
@@ -667,14 +674,25 @@ export default function App() {
         const go = (fn: () => void) => () => { setHome(false); fn(); };
         const items: { label: string; tip: string; act: () => void }[] = [
           ...(inProgress ? [{ label: "Continue", tip: night ? "Back to your Night Nine round." : event ? `Back to ${event.name}.` : `Back to your round on hole ${holeIdx + 1}.`, act: go(() => setSheet(null)) }] : []),
-          { label: "Career", tip: "Take your golfer from Rookie to Newport Legend: season events, profile and unlocks.", act: () => { setCMsg(""); setSheet("career"); } },
-          { label: "Quick round", tip: "All eighteen holes at Newport, your tees, your difficulty.", act: go(() => { if (event) endEvent(); leaveNight(); setChip(null); setFinishedScore(null); setCourseMode(false); setHoles(emptyHoles()); roundId.current = Math.random().toString(36).slice(2); setHoleIdx(0); setBall(freshBall(holeCtx(0, teeIdx))); setSheet(null); }) },
-{ label: "Front nine", tip: "Holes 1–9 at Newport, your tees, your difficulty.", act: go(() => { if (event) endEvent(); leaveNight(); setChip(null); setFinishedScore(null); setCourseMode(false); setHoles(emptyHoles().slice(0, 9)); roundId.current = "front9-" + Math.random().toString(36).slice(2); setHoleIdx(0); setBall(freshBall(holeCtx(0, teeIdx))); setSheet(null); }) },
-          { label: "Night Nine", tip: "Nine crossover holes under the lights. Holes 2–4 are dark tonight.", act: go(startNight) },
-          { label: "Frozen Open", tip: "2027 Newport Winter Carnival: 9 snowy holes by the clubhouse, ice greens, neon balls.", act: go(startFrozen) },
+          ...(homeMenu === "quick" ? [
+            { label: "18 holes", tip: "All eighteen holes at Newport, your tees, your difficulty.", act: go(() => startQuick(18, false)) },
+            { label: "Front 9", tip: "Holes 1–9.", act: go(() => startQuick(9, false)) },
+            { label: "Back 9", tip: "Holes 10–18.", act: go(() => startQuick(9, true)) },
+            { label: "‹ Back", tip: "Main menu.", act: () => setHomeMenu("main") },
+          ] : homeMenu === "bonus" ? [
+            { label: "Glow Golf", tip: "Nine crossover holes under the lights. Holes 2–4 are dark tonight.", act: go(startNight) },
+            { label: "Frozen Open", tip: "2027 Newport Winter Carnival: 9 snowy holes by the clubhouse, ice greens, neon balls.", act: go(startFrozen) },
+            { label: "Daily 3", tip: "Today's three-hole challenge. Same pins and weather for everyone.", act: go(() => startEvent(dailyLoop(localDateKey()))) },
+            { label: "‹ Back", tip: "Main menu.", act: () => setHomeMenu("main") },
+          ] : [
+            { label: "Quick round", tip: "Front 9, Back 9 or all 18 at Newport.", act: () => setHomeMenu("quick") },
+            { label: "Career", tip: "Take your golfer from Rookie to Newport Legend: season events, profile and unlocks.", act: () => { setCMsg(""); setSheet("career"); } },
+            { label: "Bonus", tip: "Glow Golf, the Frozen Open and the Daily 3.", act: () => setHomeMenu("bonus") },
+            { label: "Frozen Open", tip: "2027 Newport Winter Carnival: 9 snowy holes by the clubhouse, ice greens, neon balls.", act: go(startFrozen) },
           { label: "Leaderboard", tip: "The top 3 rounds from everyone who plays.", act: () => { setGoToBoard(true); loadBoard(); setSheet("menu"); } },
-          { label: "My bag", tip: "Set your driver carry and fine-tune every club.", act: () => { setDraft(prof.bag.length ? prof.bag : bagFromDriver(drv)); setSheet("bag"); } },
-          { label: "Options", tip: "Tees, difficulty, swing style, flyovers and backup.", act: () => { loadBoard(); setSheet("menu"); } },
+            { label: "My bag", tip: "Set your driver carry and fine-tune every club.", act: () => { setDraft(prof.bag.length ? prof.bag : bagFromDriver(drv)); setSheet("bag"); } },
+            { label: "Options", tip: "Tees, difficulty, swing style, flyovers and backup.", act: () => { loadBoard(); setSheet("menu"); } },
+          ]),
         ];
         return (
           <div className="home" role="dialog" aria-label="Main menu">
