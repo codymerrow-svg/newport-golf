@@ -4,7 +4,7 @@ import {Heritage} from './Heritage'
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
 import {
-  Club, addXp, setCourseMode, teeLabel, AUTO_CARRY, AUTO_LEVELS, autoTee, NIGHT_ROUTE, dayGeos, Pt, HoleRec, Golfer, Advice, COURSE, TEES, SHAPES, getGeos, emptyHoles, playsLikeBreakdown, caddieAdvice, shapeFx,
+  Club, addXp, setCourseMode, teeLabel, AUTO_CARRY, AUTO_LEVELS, autoTee, NIGHT_ROUTE, FROZEN_NAMES, frozenGeos, dayGeos, Pt, HoleRec, Golfer, Advice, COURSE, TEES, SHAPES, getGeos, emptyHoles, playsLikeBreakdown, caddieAdvice, shapeFx,
   dist, norm, fmtDist, puttElevationInfo,
 } from "./engine/engine";
 import { SaveV1, loadSave, writeSave, profileByName, bagToClubs, exportSave, importSave, addRound } from "./engine/save";
@@ -19,7 +19,7 @@ import { emptySave, storage } from "./engine/save";
 import { EVENTS, Event, unlocked, wonKey, roundPrefix, pinFor, bestIn, DailyEvent, dailyLoop, localDateKey, dailyKey, dailyRoundId, dailyResult, dailyStreak, dailyAward, dailyResultText } from "./season";
 import { bagFromDriver, tidyBag, DRIVER_MIN, DRIVER_MAX } from "./bag";
 import { BagEntry } from "./engine/save";
-import { conditionsFor, windArrowDeg, caddieWeatherCacheKey, WeatherMode } from "./weather";
+import { conditionsFor, frozenConditions, windArrowDeg, caddieWeatherCacheKey, WeatherMode } from "./weather";
 import { dropBall, DROP_LIES,
   Diff, DIFFS, Setup, holeCtx, autoSetup, reAim, takeShot, freshBall, lieForShot, scoreToPar, fmtToPar, puttTarget,
 } from "./game";
@@ -99,6 +99,7 @@ export default function App() {
   const [event, setEvent] = useState<Event | DailyEvent | null>(null);
   const preEvent = useRef<{ tee: number; diff: Diff; gimme: boolean } | null>(null);
   const [night, setNight] = useState(false);
+  const [frozen, setFrozen] = useState(false); // Frozen Open rides on the Night Nine flow (9 fixed holes)
   const daily = event && "dateKey" in event ? event : null;
   const roundStart = daily?.startIdx ?? 0;
   const holesInRound = event ? event.holes : night ? getGeos().length : Math.min(holes.length, getGeos().length);
@@ -106,8 +107,8 @@ export default function App() {
   const toRoundPar = (records: HoleRec[]) => daily ? records.reduce((sum, hole, i) =>
     hole.score === null ? sum : sum + hole.score - dayGeos()[roundStart + i].hole.par, 0) : scoreToPar(records);
 
-  const h = useMemo(() => holeCtx(courseHoleIdx, teeIdx, event ? pinFor(event, courseHoleIdx, getGeos()[courseHoleIdx].hole.pins.length) : undefined), [courseHoleIdx, teeIdx, event, night]);
-  const cond = useMemo(() => conditionsFor(h.g, daily ? daily.dateKey : event ? event.id : seed, courseHoleIdx, !!event, weatherMode), [h, seed, courseHoleIdx, daily, event, weatherMode]);
+  const h = useMemo(() => holeCtx(courseHoleIdx, teeIdx, event ? pinFor(event, courseHoleIdx, getGeos()[courseHoleIdx].hole.pins.length) : undefined), [courseHoleIdx, teeIdx, event, night, frozen]);
+  const cond = useMemo(() => frozen ? frozenConditions(h.g) : conditionsFor(h.g, daily ? daily.dateKey : event ? event.id : seed, courseHoleIdx, !!event, weatherMode), [h, seed, courseHoleIdx, daily, event, weatherMode, frozen]);
   const wind = cond.wind;
   const [ball, setBall] = useState(() => freshBall(h));
   const [s, setS] = useState<Setup>(() => autoSetup(h, freshBall(h), clubs, wind, diff));
@@ -197,7 +198,7 @@ export default function App() {
   };
 
   const roundLayout = () => getGeos().slice(roundStart, roundStart + holesInRound).map(({ hole }) => ({ n: hole.n, par: hole.par }));
-  const roundLabel = night ? "Night 9" : event?.name ?? (holesInRound === 9 ? "Front 9" : "Day 18");
+  const roundLabel = night ? (frozen ? "Frozen Open" : "Night 9") : event?.name ?? (holesInRound === 9 ? "Front 9" : "Day 18");
   const openScorecard = () => { setHudOpen(false); setSheet("scorecard"); };
   const submitFinished = async () => {
     const entry = finishedScore;
@@ -247,9 +248,9 @@ export default function App() {
           endEvent();
           setTimeout(() => setChip({ text: msg, key: Date.now() }), 2600);
         } else if (night) {
-          const best = save.rounds.filter((r) => r.id.startsWith("night-") && r.id !== roundId.current && r.holes.length === 9 && r.holes.every((x) => x.score !== null))
+          const best = save.rounds.filter((r) => r.id.startsWith(frozen ? "frozen-" : "night-") && r.id !== roundId.current && r.holes.length === 9 && r.holes.every((x) => x.score !== null))
             .map((r) => r.holes.reduce((t, x, i) => t + (x.score as number) - getGeos()[i].hole.par, 0)).sort((a, b) => a - b)[0];
-          const msg = `Night Nine done: ${fmtToPar(tp)}${best === undefined ? "" : tp < best ? " · new best!" : ` · best ${fmtToPar(best)}`}. Menu → Night Nine to go again, or New round for the day course.`;
+          const msg = `${frozen ? "Frozen Open" : "Night Nine"} done: ${fmtToPar(tp)}${best === undefined ? "" : tp < best ? " · new best!" : ` · best ${fmtToPar(best)}`}. Menu → Night Nine to go again, or New round for the day course.`;
           setTimeout(() => setChip({ text: msg, key: Date.now() }), 2600);
         } else {
           setTimeout(() => setChip({ text: `Round complete: ${fmtToPar(tp)}. Saved. Menu → New round to play again.`, key: Date.now() }), 2600);
@@ -268,11 +269,16 @@ export default function App() {
 
   const startNight = () => {
     if (event) endEvent();
-    setFinishedScore(null); setCourseMode(true); setNight(true); setSeed(Math.floor(Math.random() * 1e9)); setHoles(emptyHoles());
+    setFinishedScore(null); setFrozen(false); setCourseMode(true); setNight(true); setSeed(Math.floor(Math.random() * 1e9)); setHoles(emptyHoles());
     roundId.current = "night-" + Math.random().toString(36).slice(2, 8); setHoleIdx(0); setSheet(null);
     setChip({ text: `Night Nine: 9 crossover holes under the lights, par ${getGeos().reduce((t, g) => t + g.hole.par, 0)}. Holes 2–4 are dark tonight.`, key: Date.now() });
   };
-  const leaveNight = () => { if (!night) return; setCourseMode(false); setNight(false); setChip(null); };
+  const leaveNight = () => { if (!night) return; setCourseMode(false); setNight(false); setFrozen(false); setChip(null); };
+  const startFrozen = () => {
+    startNight(); setFrozen(true); setCourseMode("frozen");
+    roundId.current = "frozen-" + Math.random().toString(36).slice(2, 8);
+    setChip({ text: `Frozen Open · 2027 Newport Winter Carnival: 9 holes on snow, par ${frozenGeos().reduce((t, g) => t + g.hole.par, 0)}. Greens are covered for winter, so you putt on ice.`, key: Date.now() });
+  };
   const startEvent = (ev: Event | DailyEvent) => {
     if ("dateKey" in ev && golfer.done.includes(dailyKey(ev.dateKey))) return;
     setFinishedScore(null); leaveNight();
@@ -363,13 +369,13 @@ export default function App() {
     <div className={(home && !setupOpen ? "app is-home" : "app") + (hudOpen ? " hud-open" : "")}>
       {intro && !flight && !night && <Heritage hole={courseHoleIdx} tee={teeIdx} cup={h.cup} onDone={()=>setIntro(false)}/>}
       <MapCanvas h={h} ball={ball} clubs={clubs} s={s} wind={wind} diff={diff} shape={shape} boost={boost}
-        flight={flight} onImpact={onImpact} onFlightDone={onFlightDone} onAim={onAim} showRead={showRead} puttReadMode={puttReadMode} ballColor={ballColor} night={night} zoom={putt ? puttZoom : 1} />
+        flight={flight} onImpact={onImpact} onFlightDone={onFlightDone} onAim={onAim} showRead={showRead} puttReadMode={puttReadMode} ballColor={ballColor} night={night} frozen={frozen} zoom={putt ? puttZoom : 1} />
 
       {/* Stack the result below the actual HUD height, even when expanded. */}
       <div className="top-stack">
       {!setupOpen && <button className="hud" onClick={() => setHudOpen(!hudOpen)} aria-expanded={hudOpen}>
         <div className="hud-row">
-          <span className="hud-hole"><b>{night ? `Night ${h.g.hole.n} · ${NIGHT_ROUTE[h.g.hole.n - 1]?.name ?? ""}` : `Hole ${h.g.hole.n}`}</b><small>Par {h.par} · {h.g.hole.yd[teeIdx]}y{ladies && teeIdx === 2 && !night && !event ? " · Ladies" : ""}</small></span>
+          <span className="hud-hole"><b>{night ? (frozen ? `Frozen ${h.g.hole.n} · ${FROZEN_NAMES[h.g.hole.n - 1] ?? ""}` : `Night ${h.g.hole.n} · ${NIGHT_ROUTE[h.g.hole.n - 1]?.name ?? ""}`) : `Hole ${h.g.hole.n}`}</b><small>Par {h.par} · {h.g.hole.yd[teeIdx]}y{ladies && teeIdx === 2 && !night && !event ? " · Ladies" : ""}</small></span>
           <span className={elevation ? "hud-dist has-putt-read" : "hud-dist"}><b>{fmtDist(toPin, onGreen)}</b><small>{putt ? (slopeLabel ? `${slopeLabel}${guideFt !== null ? ` · ~${guideFt} ft (est.)` : ""}` : "to the cup") : `aim ${Math.round(pl.raw)} · plays ${Math.round(pl.pl)} (Est.)`}</small></span>
           <span className="hud-right"><b className="hud-score">{fmtToPar(scoreTP)}</b>
             <small className="hud-wind"><i style={{ transform: `rotate(${windArrowDeg(wind, putt ? dirToPin : norm(ball.pos, target))}deg)` }}>↑</i> {cond.hudShort}</small></span>
@@ -665,6 +671,7 @@ export default function App() {
           { label: "Quick round", tip: "All eighteen holes at Newport, your tees, your difficulty.", act: go(() => { if (event) endEvent(); leaveNight(); setChip(null); setFinishedScore(null); setCourseMode(false); setHoles(emptyHoles()); roundId.current = Math.random().toString(36).slice(2); setHoleIdx(0); setBall(freshBall(holeCtx(0, teeIdx))); setSheet(null); }) },
 { label: "Front nine", tip: "Holes 1–9 at Newport, your tees, your difficulty.", act: go(() => { if (event) endEvent(); leaveNight(); setChip(null); setFinishedScore(null); setCourseMode(false); setHoles(emptyHoles().slice(0, 9)); roundId.current = "front9-" + Math.random().toString(36).slice(2); setHoleIdx(0); setBall(freshBall(holeCtx(0, teeIdx))); setSheet(null); }) },
           { label: "Night Nine", tip: "Nine crossover holes under the lights. Holes 2–4 are dark tonight.", act: go(startNight) },
+          { label: "Frozen Open", tip: "2027 Newport Winter Carnival: 9 snowy holes by the clubhouse, ice greens, neon balls.", act: go(startFrozen) },
           { label: "Leaderboard", tip: "The top 3 rounds from everyone who plays.", act: () => { setGoToBoard(true); loadBoard(); setSheet("menu"); } },
           { label: "My bag", tip: "Set your driver carry and fine-tune every club.", act: () => { setDraft(prof.bag.length ? prof.bag : bagFromDriver(drv)); setSheet("bag"); } },
           { label: "Options", tip: "Tees, difficulty, swing style, flyovers and backup.", act: () => { loadBoard(); setSheet("menu"); } },

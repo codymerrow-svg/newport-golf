@@ -120,3 +120,11 @@ export function windArrowDeg(w: Wind, dir: [number, number]): number {
   const along = w.v[0] * dir[0] + w.v[1] * dir[1]; const right = w.v[0] * dir[1] - w.v[1] * dir[0];
   return Math.atan2(right, along) * 180 / Math.PI;
 }
+
+/** Frozen Open: always cold and icy. Firm, fast fairways; slick ice greens. Fixed, not randomized. */
+export function frozenConditions(g: Geo): Conditions {
+  const multipliers = { fairwayRollMult: 1.45, roughCarryMult: 0.97, greenFrictionMult: 0.85 };
+  return { wind: compassWindForHole(340, 6, 20, g, multipliers), mph: 6, gustMph: 9, windRangeLabel: "6–9 mph", fromDeg: 340, tempF: 20,
+    surface: "Firm", profileId: "calm", profileName: "Frozen", dampLinger: false, source: "simulated",
+    label: "Frozen Open: 20°F · NNW 6–9 mph · icy fairways, ice greens", hudShort: "20°F · Icy" } as Conditions;
+}

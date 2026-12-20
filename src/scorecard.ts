@@ -60,7 +60,7 @@ export function shareScorecard(model: ScorecardModel, tee: number, url = "https:
   if (model.gir.known) stats.push(`GIR ${model.gir.made}/${model.gir.known}`);
   if (model.putts !== null) stats.push(`${model.putts} putts`);
   if (model.sg) stats.push(`Est. SG ${model.sg.total >= 0 ? "+" : ""}${model.sg.total.toFixed(1)}`);
-  const teeLabel = model.label === "Night 9" ? "Fixed tees" : (TEES[tee] ?? "Unknown tees");
+  const teeLabel = (model.label === "Night 9" || model.label === "Frozen Open") ? "Fixed tees" : (TEES[tee] ?? "Unknown tees");
   return [
     `Newport Golf Club · ${model.label} · ${teeLabel} · ${model.total} (${scoreSign(model.toPar)})${model.complete ? "" : " through " + model.played}`,
     model.in ? `Front ${model.out.total} · Back ${model.in.total}` : "",

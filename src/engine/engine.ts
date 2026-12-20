@@ -15,15 +15,20 @@ export function initEngine(course: CourseRaw, random?: () => number): void {
   if (random) rng = random;
 }
 export function getGeos(): Geo[] { return GEOS; }
-let DAY_GEOS: Geo[] = []; let NIGHT_GEOS: Geo[] = [];
+let DAY_GEOS: Geo[] = []; let NIGHT_GEOS: Geo[] = []; let FROZEN_GEOS: Geo[] = [];
 export function dayGeos(): Geo[] { return DAY_GEOS; }
 /** Night Nine swaps the active hole list; everything that reads getGeos() follows. */
 export function nightGeos(): Geo[] {
   if (!NIGHT_GEOS.length && DAY_GEOS.length >= 18) NIGHT_GEOS = buildNight();
   return NIGHT_GEOS;
 }
-export function setCourseMode(night: boolean): void {
-  GEOS = night ? nightGeos() : DAY_GEOS;
+/** Frozen Open (2027 Newport Winter Carnival): 9 holes on snow near the clubhouse, played to ice greens; real greens are covered. */
+export function frozenGeos(): Geo[] {
+  if (!FROZEN_GEOS.length && DAY_GEOS.length >= 18) FROZEN_GEOS = buildFrozen();
+  return FROZEN_GEOS;
+}
+export function setCourseMode(night: boolean | "frozen"): void {
+  GEOS = night === "frozen" ? frozenGeos() : night ? nightGeos() : DAY_GEOS;
 }
 export const isNight = (): boolean => GEOS === NIGHT_GEOS && GEOS.length > 0;
 // world <-> hole frame
@@ -32,7 +37,7 @@ export function toFrame(g: Geo, w: Pt): Pt { const o = g.hole.o, dx = w[0] - o[0
 
 
 export type Pt = [number, number];
-export interface HoleRaw { n: number; par: number; si: number; yd: number[]; line: Pt[]; o: Pt; a: number; g: number; pin: Pt; f: number[]; len: number; fr: number[]; tm: string; tw: number; th: number; gc: Pt; gk: number[]; pins: [string, number, number][]; graw: number; src?: number; tf?: (Pt | null)[]; }
+export interface HoleRaw { n: number; par: number; si: number; yd: number[]; line: Pt[]; o: Pt; a: number; g: number; pin: Pt; f: number[]; len: number; fr: number[]; tm: string; tw: number; th: number; gc: Pt; gk: number[]; pins: [string, number, number][]; graw: number; src?: number; tf?: (Pt | null)[]; ice?: boolean; }
 export interface ElevRaw { x0: number; y0: number; c: number; nx: number; ny: number; base: number; m: string; }
 export interface CourseRaw { F: [string, Pt[][]][]; R: Pt[][]; H: HoleRaw[]; B: Pt[]; E: ElevRaw; FC: number[][]; OBS: { t: string; tempF: number; mph: number; dir: number; station: string }; FCAT: string; }
 export const PPY = 3;
@@ -102,12 +107,12 @@ export function elevHole(g: Geo, p: Pt): number { const h = g.hole; return elevW
 export function slopeAt(g: Geo, p: Pt): Pt { const e = 4; return [(elevHole(g, [p[0] + e, p[1]]) - elevHole(g, [p[0] - e, p[1]])) / (2 * e * 3), (elevHole(g, [p[0], p[1] + e]) - elevHole(g, [p[0], p[1] - e])) / (2 * e * 3)]; }
 // green surface: cubic fit to smoothed lidar, scaled to a playable average slope
 export function greenZ(g: Geo, p: Pt): number {
-  if (g.hole.src !== undefined) { const o = DAY_GEOS[g.hole.src]; return greenZ(o, toFrame(o, toWorld(g, p))); }
+  if (g.hole.src !== undefined && !g.hole.ice) { const o = DAY_GEOS[g.hole.src]; return greenZ(o, toFrame(o, toWorld(g, p))); }
   const k = g.hole.gk, c = g.hole.gc; const u = Math.max(-2.5, Math.min(2.5, (p[0] - c[0]) / 15)), v = Math.max(-2.5, Math.min(2.5, (p[1] - c[1]) / 15));
   return k[0] + k[1] * u + k[2] * v + k[3] * u * u + k[4] * u * v + k[5] * v * v + k[6] * u * u * u + k[7] * u * u * v + k[8] * u * v * v + k[9] * v * v * v;
 }
 export function greenGrad(g: Geo, p: Pt): Pt {
-  if (g.hole.src !== undefined) { const e = 0.5; return [(greenZ(g, [p[0] + e, p[1]]) - greenZ(g, [p[0] - e, p[1]])) / (2 * e), (greenZ(g, [p[0], p[1] + e]) - greenZ(g, [p[0], p[1] - e])) / (2 * e)]; }
+  if (g.hole.src !== undefined && !g.hole.ice) { const e = 0.5; return [(greenZ(g, [p[0] + e, p[1]]) - greenZ(g, [p[0] - e, p[1]])) / (2 * e), (greenZ(g, [p[0], p[1] + e]) - greenZ(g, [p[0], p[1] - e])) / (2 * e)]; }
   const k = g.hole.gk, c = g.hole.gc; const u = (p[0] - c[0]) / 15, v = (p[1] - c[1]) / 15;
   if (Math.abs(u) > 2.5 || Math.abs(v) > 2.5) return [0, 0];
   const du = k[1] + 2 * k[3] * u + k[4] * v + 3 * k[6] * u * u + 2 * k[7] * u * v + k[8] * v * v;
@@ -741,6 +746,52 @@ function buildNight(): Geo[] {
     const raw: HoleRaw = { ...sh, tf: undefined, n: i + 1, par, si: i + 1, yd: [L, L, L], line: [tee, pin], o: tee, a, f: [], len: L,
       fr: [0, 0, 0, 0], tm: "", tw: 0, th: 0, gc: conv(sh.gc), pins: sh.pins.map((p) => { const q = conv([p[1], p[2]]); return [p[0], q[0], q[1]] as [string, number, number]; }), src: r.to - 1 };
     const g = buildGeo(raw); g.trees = new Uint8Array(0); return g;
+  });
+}
+
+export const FROZEN_NAMES = ["Snowbank", "Icicle", "Polar Plunge", "Sled Run", "Frostbite", "Snow Angel", "Whiteout", "Glacier", "Hot Cocoa"];
+const FROZEN_PARS = [4, 3, 4, 4, 3, 4, 4, 3, 4];
+function buildFrozen(): Geo[] {
+  const dg = DAY_GEOS[0]; const c: Pt = [DAY_GEOS[9].hole.line[0][0], DAY_GEOS[9].hole.line[0][1]]; // clubhouse / 10th tee
+  const lieW = (w: Pt): Lie => lieAt(dg, toFrame(dg, w));
+  const greensF = dg.polys.filter((q) => q.k === "g");
+  const nearGreen = (w: Pt, r: number): boolean => { const p = toFrame(dg, w); return greensF.some((q) => inPoly(p, q) || distRing(p, q.rings[0], true) < r); };
+  const ok = (w: Pt, lies: Lie[]): boolean => lies.includes(lieW(w)) && !treeWorld(w) && !nearGreen(w, 25);
+  const cands: Pt[] = [];
+  for (let x = -110; x <= 200; x += 8) for (let y = 40; y <= 460; y += 8) { const w: Pt = [c[0] + x, c[1] + y]; if (ok(w, ["fairway"])) cands.push(w); }
+  const blocked = (p: Pt, t: Pt): number => { const L = dist(p, t); const u = norm(p, t); let n = 0; for (let k = 2; k < L - 6; k += 3) { const f = k / L; if (f > 0.33 && f < 0.67) continue; if (treeWorld(add(p, u, k))) n += f < 0.33 ? 3 : 1; } return n; };
+  const used: Pt[] = []; let tee: Pt = c; const holes: { tee: Pt; cup: Pt }[] = [];
+  for (let i = 0; i < 9; i++) {
+    const par = FROZEN_PARS[i]; let pick: Pt | null = null;
+    for (const widen of [1, 1.3, 1.5, 1.7]) {
+      const lo = (par === 3 ? 115 : 240) / widen, hi = (par === 3 ? 190 : 370) * widen; let best = 1e9;
+      for (const q of cands) {
+        const L = dist(tee, q); if (L < lo || L > hi) continue;
+        const sep = Math.min(1e3, ...used.map((u) => dist(u, q)), ...holes.map((h) => dist(h.tee, q)));
+        if (sep < (widen === 1.5 ? 25 : 45)) continue;
+        const pp: Pt = [norm(tee, q)[1], -norm(tee, q)[0]]; const bl = blocked(tee, q) + blocked(tee, add(q, pp, 10)) + blocked(tee, add(q, pp, -10)) + blocked(tee, add(q, norm(tee, q), -25)); if (bl > 0 && widen < 1.7) continue; if (widen === 1.5 && i < 8) continue;
+        const sc = bl * 10 - Math.min(sep, 150) * 0.05 + (i === 8 ? dist(q, c) * 0.08 : 0);
+        if (sc < best) { best = sc; pick = q; }
+      }
+      if (pick) break;
+    }
+    if (!pick) pick = cands[(i * 37) % cands.length];
+    holes.push({ tee, cup: pick }); used.push(pick);
+    let nt: Pt = add(pick, [0, 1], 25), bs = 1e9; // next tee: just off this ice green, on snow-covered grass
+    for (let r = 22; r <= 50; r += 4) for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2; const w: Pt = [pick[0] + Math.cos(a) * r, pick[1] + Math.sin(a) * r];
+      if (!ok(w, ["fairway", "rough", "tee"])) continue; const s = r * 0.2 + (used.some((u) => dist(u, w) < 20) ? 50 : 0); if (s < bs) { bs = s; nt = w; } }
+    tee = nt;
+  }
+  return holes.map(({ tee, cup }, i) => {
+    const src = DAY_GEOS[0]; const dx = cup[0] - tee[0], dy = cup[1] - tee[1]; const L = Math.round(Math.hypot(dx, dy));
+    const a = Math.atan2(dx, dy); const par = L < 230 ? 3 : L < 470 ? 4 : 5;
+    const raw: HoleRaw = { ...src.hole, tf: undefined, n: i + 1, par, si: i + 1, yd: [L, L, L], line: [tee, cup], o: tee, a, pin: cup, f: [], len: L,
+      fr: [0, 0, 0, 0], tm: "", tw: 0, th: 0, gc: [0, L], gk: [0, 0.35, 0.25, 0, 0, 0, 0, 0, 0, 0], pins: [["Winter", 0, L]], src: 0, ice: true };
+    const g = buildGeo(raw); g.trees = new Uint8Array(0);
+    g.polys = g.polys.filter((q) => q.k !== "g");
+    const ring: Pt[] = []; for (let k = 0; k < 28; k++) { const t = (k / 28) * Math.PI * 2; ring.push([Math.cos(t) * 12, L + Math.sin(t) * 10]); }
+    g.green = { k: "g", rings: [ring], bb: bbox([ring]) } as Poly; g.ymax = Math.max(g.ymax, L + 10);
+    return g;
   });
 }
 

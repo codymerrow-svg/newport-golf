@@ -15,7 +15,7 @@ export interface Flight { r: ShotResult; t0: number; d1: number; d2: number; }
 interface Props {
   h: HoleCtx; ball: BallState; clubs: Club[]; s: Setup; wind: Wind; diff: Diff; shape: string; boost: boolean;
   onImpact?: (stage: "land" | "cup", lie: Lie) => void;
-  flight: Flight | null; onFlightDone: () => void; onAim: (p: Pt) => void; showRead: boolean; puttReadMode: PuttReadMode; ballColor?: string; night?: boolean; zoom?: number;
+  flight: Flight | null; onFlightDone: () => void; onAim: (p: Pt) => void; showRead: boolean; puttReadMode: PuttReadMode; ballColor?: string; night?: boolean; frozen?: boolean; zoom?: number;
 }
 type Impact = { stage: "land" | "cup"; lie: Lie; pos: Pt; at: number };
 const IMPACT_MS = 320;
@@ -138,11 +138,18 @@ export default function MapCanvas(p: Props) {
     const readMode = readOn ? P.puttReadMode : "off";
     const pr = readMode === "beads" ? gridProj(P.h.g, P.h.cup, X, Y, v.s) : null;
     // static course layer, cached per hole + view
-    const key = `${P.night ? "n" : "d"}|${readMode}|${dpr}|${P.h.holeIdx}|${W}x${H}|${v.cx.toFixed(1)},${v.cy.toFixed(1)},${v.s.toFixed(3)}`;
+    const key = `${P.frozen ? "f" : P.night ? "n" : "d"}|${readMode}|${dpr}|${P.h.holeIdx}|${W}x${H}|${v.cx.toFixed(1)},${v.cy.toFixed(1)},${v.s.toFixed(3)}`;
     if (baseRef.current.key !== key) {
       const b = baseRef.current.cv || document.createElement("canvas"); b.width = W * dpr; b.height = H * dpr;
       const bx = b.getContext("2d"); if (bx) { bx.setTransform(dpr, 0, 0, dpr, 0, 0); drawCourse(bx, P.h.g, P.h.holeIdx, X, Y, v.s, W, H);
-        if (P.night) { // under the lights: dark sky, a floodlit green
+        if (P.frozen) { // Frozen Open: snow over everything, a glassy ice green
+          bx.fillStyle = "rgba(236,244,252,0.64)"; bx.fillRect(0, 0, W, H);
+          const gr = P.h.g.green.rings[0]; bx.beginPath(); gr.forEach((q, i) => (i ? bx.lineTo(X(q), Y(q)) : bx.moveTo(X(q), Y(q)))); bx.closePath();
+          const ig = bx.createRadialGradient(X(P.h.cup), Y(P.h.cup), 0, X(P.h.cup), Y(P.h.cup), Math.max(20, 12 * v.s)); ig.addColorStop(0, "#e9fbff"); ig.addColorStop(1, "#8fd3f4");
+          bx.fillStyle = ig; bx.fill(); bx.strokeStyle = "rgba(255,255,255,0.95)"; bx.lineWidth = 2; bx.stroke();
+          let sd = P.h.holeIdx * 977 + 13; const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+          bx.fillStyle = "rgba(255,255,255,0.85)"; for (let k = 0; k < 220; k++) { bx.beginPath(); bx.arc(rnd() * W, rnd() * H, 0.6 + rnd() * 1.6, 0, Math.PI * 2); bx.fill(); }
+        } else if (P.night) { // under the lights: dark sky, a floodlit green
           bx.fillStyle = "rgba(3,8,26,0.66)"; bx.fillRect(0, 0, W, H);
           const gx = X(P.h.cup), gy = Y(P.h.cup), rr = Math.max(60, 40 * v.s);
           const lg = bx.createRadialGradient(gx, gy, 0, gx, gy, rr); lg.addColorStop(0, "rgba(255,244,214,0.38)"); lg.addColorStop(1, "rgba(255,244,214,0)");

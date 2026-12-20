@@ -2,7 +2,7 @@
 // The profile's document id is a slow hash (PBKDF2) of name + PIN, so only someone with both can find it;
 // names are reserved once in /names so two players can't share one. Rules forbid listing either collection.
 import type { RoundRec, SGTotals } from "./engine/engine";
-import { levelOf, XP_PER_LEVEL, dayGeos, nightGeos } from "./engine/engine";
+import { levelOf, XP_PER_LEVEL, dayGeos, nightGeos, frozenGeos } from "./engine/engine";
 
 import { EVENTS, dailyLoop, roundPrefix } from "./season";
 import { emptySG, scorecard, sgKeys, validScore, type ScorecardModel } from "./scorecard";
@@ -59,7 +59,7 @@ export async function pushCareer(login: CareerLogin, saveJson: string): Promise<
 export interface Card { level: number; xpInto: number; xpNeed: number; rounds: number; best: number | null; avgToPar: number | null; handicap: number | null; fir: number | null; gir: number | null; putts: number | null; }
 export function fullRounds(rounds: RoundRec[]): { r: RoundRec; toPar: number; total: number }[] {
   const geos = dayGeos();
-  return rounds.filter((r) => !r.id.startsWith("night-") && !r.id.startsWith("daily-") && geos.length === 18 && r.holes.length === 18 && r.holes.every(h => validScore(h?.score)))
+  return rounds.filter((r) => !r.id.startsWith("night-") && !r.id.startsWith("frozen-") && !r.id.startsWith("daily-") && geos.length === 18 && r.holes.length === 18 && r.holes.every(h => validScore(h?.score)))
     .map((r) => ({ r, total: r.holes.reduce((t, h) => t + (h.score as number), 0), toPar: r.holes.reduce((t, h, i) => t + (h.score as number) - geos[i].hole.par, 0) }));
 }
 export interface CompletedRound { r: RoundRec; model: ScorecardModel; toPar: number; total: number; label: string }
@@ -69,7 +69,9 @@ export function completedRounds(rounds: readonly RoundRec[]): CompletedRound[] {
   for (const r of rounds) {
     if (!r || typeof r.id !== "string" || !Array.isArray(r.holes) || !r.holes.every(h => validScore(h?.score))) continue;
     let layout = day, label = "Day 18", length = 18;
-    if (r.id.startsWith("night-")) {
+    if (r.id.startsWith("frozen-")) {
+      layout = frozenGeos().map(g => g.hole); label = "Frozen Open"; length = 9;
+    } else if (r.id.startsWith("night-")) {
       layout = nightGeos().map(g => g.hole); label = "Night 9"; length = 9;
     } else if (r.id.startsWith("daily-")) {
       const key = r.id.slice(6, 16);
