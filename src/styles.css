@@ -79,7 +79,7 @@ button:disabled { opacity: 0.4; }
 .seg { display: flex; gap: 6px; flex-wrap: wrap; } .seg button { flex: 1 1 auto; padding: 0 10px; }
 .seg.shapes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
 .seg.shapes > button { min-width: 0; padding: 0 4px; font-size: 13px; }
-.sheet-header { position: sticky; top: 0; z-index: 1; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; background: #1b2620; margin-bottom: 8px; }
+.sheet-header { position: sticky; top: -16px; z-index: 2; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; background: #1b2620; margin: -16px -16px 8px; padding: 14px 16px 8px; border-radius: 20px 20px 0 0; }
 .sheet-header h3 { margin: 0; }
 .sheet-grabber { align-self: start; margin-top: 6px; width: 34px; height: 4px; border-radius: 4px; background: var(--line); }
 .sheet-close { width: 44px; height: 44px; justify-self: end; border-radius: 12px; border: 1px solid var(--line); font-size: 22px; line-height: 1; }
@@ -383,3 +383,6 @@ textarea { width: 100%; margin-top: 8px; border-radius: 10px; border: 1px solid 
   .home-card { padding: 8px 12px; gap: 6px 12px; }
   .home-card .home-signin { padding: 6px 10px; font-size: 13px; }
 }
+
+.score-png-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.score-png-actions button, .score-png-actions a { flex: 1 1 100px; min-height: 44px; margin: 0; padding: 0 10px; background: rgba(255,255,255,.07); border: 1px solid var(--line); border-radius: 12px; color: var(--text); font-size: 13px; font-weight: 600; display: inline-grid; place-items: center; text-decoration: none; }

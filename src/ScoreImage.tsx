@@ -113,18 +113,17 @@ export function ScoreImage({model,tee}:{model:ScorecardModel;tee:string}){
       setMsg((copy?"Copy":"Sharing")+" unavailable. Save PNG or press and hold the image.");
     }
   }
-  const style={minHeight:46,flex:"1 1 115px",margin:0};
   return <div style={{marginBlock:12}}>
     <button type="button" className="primary" style={{width:"100%",minHeight:48}} aria-expanded={open}
       onClick={()=>{setPic(null);setMsg("");setOpen(!open);}}>{open?"Close preview":"Share score as PNG"}</button>
     {open && (pic?<>
-      <div style={{display:"flex",flexWrap:"wrap",gap:8,marginBlock:10}}>
-        <button type="button" style={style} onClick={()=>send(true)}>Copy PNG</button>
-        <button type="button" style={style} onClick={()=>send(false)}>Share.</button>
-        <a href={pic.url} download={pic.file.name} style={{...style,display:"grid",placeItems:"center",color:"inherit",textDecoration:"underline"}}>Save PNG</a>
+      <div className="score-png-actions">
+        <button type="button" onClick={()=>send(true)}>Copy PNG</button>
+        <button type="button" onClick={()=>send(false)}>Share PNG</button>
+        <a href={pic.url} download={pic.file.name}>Save PNG</a>
       </div>
-      <p role="status" className="small">{msg}</p>
-      <img style={{width:"100%",userSelect:"auto",display:"block"}} src={pic.url} alt={model.label+" scorecard, "+model.total+" strokes"} />
-    </>:<p role="status">{msg||"Creating PNG."}</p>)}
+      {msg && <p role="status" className="small">{msg}</p>}
+      <img style={{width:"100%",userSelect:"auto",display:"block",borderRadius:12}} src={pic.url} alt={model.label+" scorecard, "+model.total+" strokes"} />
+    </>:<p role="status">{msg||"Creating PNG…"}</p>)}
   </div>;
 }

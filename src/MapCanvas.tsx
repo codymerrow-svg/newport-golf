@@ -203,8 +203,13 @@ export default function MapCanvas(p: Props) {
           ctx.strokeStyle = "rgba(4,29,23,.8)"; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(hx - 7, hy - 7); ctx.lineTo(hx + 7, hy + 7); ctx.moveTo(hx + 7, hy - 7); ctx.lineTo(hx - 7, hy + 7); ctx.stroke();
           ctx.strokeStyle = c; ctx.lineWidth = 3; ctx.stroke();
           const label = treeDanger ? "Trees likely" : "Tree risk";
-          ctx.font = "700 12px system-ui, -apple-system, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "bottom";
-          ctx.lineWidth = 4; ctx.strokeStyle = "rgba(4,29,23,.85)"; ctx.strokeText(label, hx, hy - 11); ctx.fillStyle = c; ctx.fillText(label, hx, hy - 11);
+          ctx.font = "700 12px system-ui, -apple-system, sans-serif"; ctx.textAlign = "center";
+          const halfW = ctx.measureText(label).width / 2 + 10;
+          const lx = Math.max(halfW, Math.min(W - halfW, hx));
+          const below = hy < 115;
+          ctx.textBaseline = below ? "top" : "bottom";
+          const ly = below ? Math.max(108, hy + 11) : hy - 11;
+          ctx.lineWidth = 4; ctx.strokeStyle = "rgba(4,29,23,.85)"; ctx.strokeText(label, lx, ly); ctx.fillStyle = c; ctx.fillText(label, lx, ly);
           ctx.restore();
         }
         const col = di.hazardPct >= 34 ? "255,122,110" : di.hazardPct >= 9 ? "255,196,80" : "120,230,140";

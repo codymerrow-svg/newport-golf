@@ -272,7 +272,7 @@ export default function App() {
     roundId.current = "night-" + Math.random().toString(36).slice(2, 8); setHoleIdx(0); setSheet(null);
     setChip({ text: `Night Nine: 9 crossover holes under the lights, par ${getGeos().reduce((t, g) => t + g.hole.par, 0)}. Holes 2–4 are dark tonight.`, key: Date.now() });
   };
-  const leaveNight = () => { if (!night) return; setCourseMode(false); setNight(false); };
+  const leaveNight = () => { if (!night) return; setCourseMode(false); setNight(false); setChip(null); };
   const startEvent = (ev: Event | DailyEvent) => {
     if ("dateKey" in ev && golfer.done.includes(dailyKey(ev.dateKey))) return;
     setFinishedScore(null); leaveNight();
@@ -325,8 +325,9 @@ export default function App() {
   const [intro,setIntro]=useState(false)
   const [autoIntro,setAutoIntro]=useState(()=>{try{return localStorage.getItem('newport-heritage-auto')!=='off'}catch{return true}})
   const visited=useRef(new Set<number>())
-  const [setupOpen, setSetupOpen] = useState<boolean>(prof.bag.length === 0);
+  const [setupOpen, setSetupOpen] = useState<boolean>(false); // bag setup waits until the player leaves the main menu
   const [home, setHome] = useState(true); // main menu on launch
+  useEffect(() => { if (!home && prof.bag.length === 0) setSetupOpen(true); }, [home, prof.bag.length]);
   const [homeTip, setHomeTip] = useState("Play Newport Golf Club, hole by hole.");
   const [drv, setDrv] = useState<number>(prof.bag.find((b) => b.id === "D")?.carry ?? 230);
   const [draft, setDraft] = useState<BagEntry[]>(() => (prof.bag.length ? prof.bag : bagFromDriver(230)));
@@ -354,7 +355,7 @@ export default function App() {
   const showRead = diff === "Beginner" || diff === "Amateur";
 
   useEffect(()=>{
-    if(setupOpen || home || sheet || flight || ball.strokes || night || visited.current.has(courseHoleIdx))return
+    if(setupOpen || !prof.bag.length || home || sheet || flight || ball.strokes || night || visited.current.has(courseHoleIdx))return
     visited.current.add(courseHoleIdx)
     if(autoIntro && !window.matchMedia('(prefers-reduced-motion: reduce)').matches)setIntro(true)
   },[courseHoleIdx,setupOpen,autoIntro,flight,ball.strokes,night,home,sheet])
@@ -501,7 +502,7 @@ export default function App() {
         <div className="sheet tall">
           <SheetHeader title="Menu" onClose={() => setSheet(null)} />
           <div className="row menu-top">
-            <button onClick={() => { setSheet(null); setHome(true); }}>‹ Main menu</button>
+            <button onClick={() => { setSheet(null); setChip(null); setHome(true); }}>‹ Main menu</button>
             <button type="button" onClick={openScorecard}>Scorecard</button>
             <button disabled={!!flight || night} onClick={()=>{setSheet(null);setIntro(true)}}>Hole flyover</button>
           </div>
@@ -660,12 +661,12 @@ export default function App() {
         const go = (fn: () => void) => () => { setHome(false); fn(); };
         const items: { label: string; tip: string; act: () => void }[] = [
           ...(inProgress ? [{ label: "Continue", tip: night ? "Back to your Night Nine round." : event ? `Back to ${event.name}.` : `Back to your round on hole ${holeIdx + 1}.`, act: go(() => setSheet(null)) }] : []),
-          { label: "Career", tip: "Take your golfer from Rookie to Newport Legend: season events, profile and unlocks.", act: go(() => { setCMsg(""); setSheet("career"); }) },
-          { label: "Quick round", tip: "Eighteen holes at Newport, your tees, your difficulty.", act: go(() => { if (event) endEvent(); leaveNight(); setFinishedScore(null); setCourseMode(false); setHoles(emptyHoles()); roundId.current = Math.random().toString(36).slice(2); setHoleIdx(0); setBall(freshBall(holeCtx(0, teeIdx))); setSheet(null); }) },
+          { label: "Career", tip: "Take your golfer from Rookie to Newport Legend: season events, profile and unlocks.", act: () => { setCMsg(""); setSheet("career"); } },
+          { label: "Quick round", tip: "Eighteen holes at Newport, your tees, your difficulty.", act: go(() => { if (event) endEvent(); leaveNight(); setChip(null); setFinishedScore(null); setCourseMode(false); setHoles(emptyHoles()); roundId.current = Math.random().toString(36).slice(2); setHoleIdx(0); setBall(freshBall(holeCtx(0, teeIdx))); setSheet(null); }) },
           { label: "Night Nine", tip: "Nine crossover holes under the lights. Holes 2–4 are dark tonight.", act: go(startNight) },
-          { label: "Leaderboard", tip: "The top 3 rounds from everyone who plays.", act: go(() => { setGoToBoard(true); loadBoard(); setSheet("menu"); }) },
-          { label: "My bag", tip: "Set your driver carry and fine-tune every club.", act: go(() => { setDraft(prof.bag.length ? prof.bag : bagFromDriver(drv)); setSheet("bag"); }) },
-          { label: "Options", tip: "Tees, difficulty, swing style, flyovers and backup.", act: go(() => { loadBoard(); setSheet("menu"); }) },
+          { label: "Leaderboard", tip: "The top 3 rounds from everyone who plays.", act: () => { setGoToBoard(true); loadBoard(); setSheet("menu"); } },
+          { label: "My bag", tip: "Set your driver carry and fine-tune every club.", act: () => { setDraft(prof.bag.length ? prof.bag : bagFromDriver(drv)); setSheet("bag"); } },
+          { label: "Options", tip: "Tees, difficulty, swing style, flyovers and backup.", act: () => { loadBoard(); setSheet("menu"); } },
         ];
         return (
           <div className="home" role="dialog" aria-label="Main menu">
