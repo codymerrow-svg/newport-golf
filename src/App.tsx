@@ -98,7 +98,7 @@ export default function App() {
   const [dailyShare, setDailyShare] = useState<{ text: string; copied: boolean } | null>(null);
   const [openRound, setOpenRound] = useState<string | null>(null);
   const [puttZoom, setPuttZoom] = useState(2.5); // putting zoom steps: 2.5x (default), 3x, 5x
-  const [dropArm, setDropArm] = useState(false);
+  const [dropArm, setDropArm] = useState<{ hole: ReturnType<typeof holeCtx>; ball: ReturnType<typeof freshBall>; expiresAt: number } | null>(null);
   const [ballColor, setBallColor] = useState<string>(save.prefs.ball ?? "#ffffff");
   const doCareer = async (mode: "create" | "signin") => {
     const e = validName(cName) || validPin(cPin); if (e) { setCMsg(e); return; }
@@ -160,6 +160,13 @@ export default function App() {
   }, [h, seed, courseHoleIdx, daily, event, weatherMode, frozen]);
   const wind = cond.wind;
   const [ball, setBall] = useState(() => resume?.ball ?? freshBall(h));
+  const dropArmed = !!dropArm && dropArm.hole === h && dropArm.ball === ball && performance.now() < dropArm.expiresAt;
+  useEffect(() => {
+    if (!dropArm) return;
+    if (dropArm.hole !== h || dropArm.ball !== ball) { setDropArm(null); return; }
+    const t = window.setTimeout(() => setDropArm((cur) => cur === dropArm ? null : cur), Math.max(0, dropArm.expiresAt - performance.now()));
+    return () => window.clearTimeout(t);
+  }, [dropArm, h, ball]);
   const [s, setS] = useState<Setup>(() => resume && clubs[resume.setup.clubIdx] ? resume.setup : autoSetup(h, resume?.ball ?? freshBall(h), clubs, wind, diff));
   const [shape, setShape] = useState("Straight");
   const [boost, setBoost] = useState(false);
@@ -234,7 +241,7 @@ export default function App() {
 
   const hitTap = () => {
     if (flight || ball.holed || firing.current) return;
-    if (!meterActive) { setMeterMiss(null); if (sfx) unlockSound(); }
+    if (!meterActive) { setDropArm(null); setMeterMiss(null); if (sfx) unlockSound(); }
     if (swingMode === "Meter") { setSheet(null); setMeterActive(true); setTaps((t) => t + 1); return; }
     hit();
   };
@@ -244,6 +251,7 @@ export default function App() {
   };
   const hit = (meter?: ReturnType<typeof meterOutcome>, good = true) => {
     if (flight || ball.holed || firing.current) return; // guards double taps and taps mid-flight
+    setDropArm(null);
     checkpoint(holeIdx, holes, ball, s, h, cond); // save the settled state before this animation
     firing.current = true; setSheet(null);
     if (finishedScore) setFinishedScore(null);
@@ -504,14 +512,18 @@ export default function App() {
       {!setupOpen && <div className={"side" + (meterActive ? " side-locked" : "")} aria-hidden={meterActive || undefined}>
         <button className="round" onClick={() => { if (sheet !== "menu") loadBoard(); setSheet(sheet === "menu" ? null : "menu"); }} aria-label="Menu">☰</button>
         <button className="round" onClick={openCaddie} aria-label="Caddie" disabled={!!flight || ball.holed}>🧢</button>
-        {DROP_LIES.includes(ball.lie) && !ball.holed && !flight && !night && !event && <button className={"round drop-btn" + (dropArm ? " armed" : "")} aria-label={dropArm ? "Confirm penalty drop: plus 1 stroke" : "Take a penalty drop in the fairway"}
+        {DROP_LIES.includes(ball.lie) && !ball.holed && !flight && !night && !event && <button className={"round drop-btn" + (dropArmed ? " armed" : "")} aria-label={dropArmed ? "Confirm penalty drop: plus 1 stroke" : "Take a penalty drop in the fairway"}
           onClick={() => {
-            if (!dropArm) { setDropArm(true); setChip({ text: "Drop in the fairway, no nearer the hole, for 1 penalty stroke? Tap Drop again to confirm.", key: Date.now() }); window.setTimeout(() => setDropArm(false), 4000); return; }
-            setDropArm(false); const nb = dropBall(h, ball);
+            if (!dropArmed || performance.now() >= dropArm.expiresAt) {
+              setDropArm({ hole: h, ball, expiresAt: performance.now() + 4000 });
+              setChip({ text: "Drop in the fairway, no nearer the hole, for 1 penalty stroke? Tap Drop again to confirm.", key: Date.now() });
+              return;
+            }
+            setDropArm(null); const nb = dropBall(h, ball);
             if (!nb) { setChip({ text: "No fairway spot no nearer the hole within reach. Play it as it lies.", key: Date.now() }); return; }
             const ns = autoSetup(h, nb, clubs, wind, diff, true);
             setBall(nb); setS(ns); checkpoint(holeIdx, holes, nb, ns, h, cond); setChip({ text: nb.log[0].text, key: Date.now() });
-          }}>{dropArm ? "+1?" : "Drop"}</button>}
+          }}>{dropArmed ? "+1?" : "Drop"}</button>}
         {putt && <button className="round zoom-btn" onClick={() => setPuttZoom((z) => z === 2.5 ? 3 : z === 3 ? 5 : 2.5)} aria-label={`Zoom: ${puttZoom}x. Tap to change`}>{puttZoom}×</button>}
       </div>}
 
@@ -806,6 +818,7 @@ export default function App() {
               {items.map((it, i) => (
                 <button key={it.label} className={"home-btn" + (i === 0 ? " first" : "")} style={{ marginLeft: `${Math.abs(i - 2.5) * 10}px` }}
                   onClick={it.act} onFocus={() => setHomeTip(it.tip)} onMouseEnter={() => setHomeTip(it.tip)} onTouchStart={() => setHomeTip(it.tip)}>
+                  {it.label === "Frozen Open" && <img className="home-badge" src="frozen-badge.webp" alt="2027 Newport Winter Carnival badge" width={44} height={44} loading="lazy" />}
                   <span>{it.label}</span>
                 </button>
               ))}

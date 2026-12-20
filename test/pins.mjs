@@ -7,4 +7,5 @@ for(const g of E.dayGeos()) for(const p of g.hole.pins){n++; const q=[p[1],p[2]]
 for(const g of E.nightGeos()) for(const p of g.hole.pins){ assert(E.lieAt(g,[p[1],p[2]])==='green') }
 console.log('pins',n,'moved',E.PIN_MOVES,'not fully legal',bad,'(edge ok, slope over 3%:',steep+')')
 assert.equal(bad-steep,0,'every pin at least 4 yd from the green edge')
+for(const g of E.dayGeos()){const ps=g.hole.pins;for(let i=0;i<ps.length;i++)for(let j=i+1;j<ps.length;j++){const d=Math.hypot(ps[i][1]-ps[j][1],ps[i][2]-ps[j][2]);assert(d>=4.9,'hole '+g.hole.n+' pins '+ps[i][0]+'/'+ps[j][0]+' only '+d.toFixed(1)+' yd apart')}}
 console.log('pins ok')

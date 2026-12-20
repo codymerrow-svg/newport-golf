@@ -400,3 +400,7 @@ textarea { width: 100%; margin-top: 8px; border-radius: 10px; border: 1px solid 
 .turn-menu button { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 44px; padding: 8px 12px; border-radius: 10px; text-align: left; }
 .turn-menu b { color: #85f4b6; white-space: nowrap; }
 .turn-h { margin: 6px 0 0; font-size: 14px; letter-spacing: .04em; text-transform: uppercase; color: #9fe3b8; }
+
+/* Frozen Open: 2027 Newport Winter Carnival badge on its Bonus button */
+.home-btn .home-badge { width: 44px; height: 44px; border-radius: 50%; margin-right: 10px; vertical-align: middle; flex: none; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
+.home-btn:has(.home-badge) { display: flex; align-items: center; }
