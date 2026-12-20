@@ -59,7 +59,7 @@ export async function pushCareer(login: CareerLogin, saveJson: string): Promise<
 export interface Card { level: number; xpInto: number; xpNeed: number; rounds: number; best: number | null; avgToPar: number | null; handicap: number | null; fir: number | null; gir: number | null; putts: number | null; }
 export function fullRounds(rounds: RoundRec[]): { r: RoundRec; toPar: number; total: number }[] {
   const geos = dayGeos();
-  return rounds.filter((r) => !r.id.startsWith("night-") && !r.id.startsWith("frozen-") && !r.id.startsWith("daily-") && geos.length === 18 && r.holes.length === 18 && r.holes.every(h => validScore(h?.score)))
+  return rounds.filter((r) => !r.id.startsWith("night-") && !r.id.startsWith("frozen-") && !r.id.startsWith("trial27-") && !r.id.startsWith("daily-") && geos.length === 18 && r.holes.length === 18 && r.holes.every(h => validScore(h?.score)))
     .map((r) => ({ r, total: r.holes.reduce((t, h) => t + (h.score as number), 0), toPar: r.holes.reduce((t, h, i) => t + (h.score as number) - geos[i].hole.par, 0) }));
 }
 export interface CompletedRound { r: RoundRec; model: ScorecardModel; toPar: number; total: number; label: string }
@@ -74,7 +74,9 @@ export function completedRounds(rounds: readonly RoundRec[]): CompletedRound[] {
       ? { ...stored, holes: stored.holes.slice(0, 9) } : stored;
     if (!r.holes.every(h => validScore(h?.score))) continue;
     let layout = day, label = "Day 18", length = 18;
-    if (r.id.startsWith("frozen-")) {
+    if (r.id.startsWith("trial27-")) {
+      layout = [...day.slice(9, 18), ...day.slice(0, 9)]; label = "2027 Trial"; length = 18;
+    } else if (r.id.startsWith("frozen-")) {
       layout = frozenGeos().map(g => g.hole); label = "Frozen Open"; length = 9;
     } else if (r.id.startsWith("night-")) {
       layout = nightGeos().map(g => g.hole); label = "Night 9"; length = 9;

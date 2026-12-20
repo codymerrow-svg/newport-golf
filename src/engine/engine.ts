@@ -273,6 +273,7 @@ export function puttElevationInfo(g: Geo, from: Pt, cup: Pt, frictionMult = 1): 
 // Off the green (fringe, collars, runoffs) the ball still feels the ground: lidar slope near the green.
 export function offGreenSlope(g: Geo, p: Pt): Pt { const l = lieAt(g, p); if (l !== "fringe" && l !== "fairway" && l !== "rough") return [0, 0]; const s = slopeAt(g, p); return [Math.max(-0.25, Math.min(0.25, s[0])), Math.max(-0.25, Math.min(0.25, s[1]))]; }
 export function rollPutt(g: Geo, from: Pt, aim: Pt, cup: Pt, vMul: number, angErr: number, cap?: [number, number], frictionMult = 1): { path: Pt[]; end: Pt; holed: boolean } {
+  if (g.hole.ice) cap = [0.5, Math.max(2.2, (cap ?? [0, 2.2])[1] * 1.25)]; // Frozen Open: the "hole" is a 3-ft circle
   const capR = cap ? cap[0] : 1; const capV = cap ? cap[1] : 5.5;
   const D = Math.max(0.05, dist(from, aim)); const u0 = norm(from, aim);
   const ca = Math.cos(angErr), sa = Math.sin(angErr); const u: Pt = [u0[0] * ca - u0[1] * sa, u0[0] * sa + u0[1] * ca];
@@ -750,7 +751,7 @@ function buildNight(): Geo[] {
 }
 
 export const FROZEN_NAMES = ["Snowbank", "Icicle", "Polar Plunge", "Sled Run", "Frostbite", "Snow Angel", "Whiteout", "Glacier", "Hot Cocoa"];
-const FROZEN_PARS = [4, 3, 4, 4, 3, 4, 4, 3, 4];
+const FROZEN_PARS = [3, 3, 3, 3, 3, 3, 3, 3, 3]; // winter course: every hole 120 yd or less
 function buildFrozen(): Geo[] {
   const dg = DAY_GEOS[0]; const c: Pt = [DAY_GEOS[9].hole.line[0][0], DAY_GEOS[9].hole.line[0][1]]; // clubhouse / 10th tee
   const lieW = (w: Pt): Lie => lieAt(dg, toFrame(dg, w));
@@ -764,7 +765,7 @@ function buildFrozen(): Geo[] {
   for (let i = 0; i < 9; i++) {
     const par = FROZEN_PARS[i]; let pick: Pt | null = null;
     for (const widen of [1, 1.3, 1.5, 1.7]) {
-      const lo = (par === 3 ? 115 : 240) / widen, hi = (par === 3 ? 190 : 370) * widen; let best = 1e9;
+      const lo = 70 / widen, hi = 120; let best = 1e9; void par;
       for (const q of cands) {
         const L = dist(tee, q); if (L < lo || L > hi) continue;
         const sep = Math.min(1e3, ...used.map((u) => dist(u, q)), ...holes.map((h) => dist(h.tee, q)));
@@ -784,7 +785,7 @@ function buildFrozen(): Geo[] {
   }
   return holes.map(({ tee, cup }, i) => {
     const src = DAY_GEOS[0]; const dx = cup[0] - tee[0], dy = cup[1] - tee[1]; const L = Math.round(Math.hypot(dx, dy));
-    const a = Math.atan2(dx, dy); const par = L < 230 ? 3 : L < 470 ? 4 : 5;
+    const a = Math.atan2(dx, dy); const par = 3;
     const raw: HoleRaw = { ...src.hole, tf: undefined, n: i + 1, par, si: i + 1, yd: [L, L, L], line: [tee, cup], o: tee, a, pin: cup, f: [], len: L,
       fr: [0, 0, 0, 0], tm: "", tw: 0, th: 0, gc: [0, L], gk: [0, 0.35, 0.25, 0, 0, 0, 0, 0, 0, 0], pins: [["Winter", 0, L]], src: 0, ice: true };
     const g = buildGeo(raw); g.trees = new Uint8Array(0);
