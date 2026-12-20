@@ -259,7 +259,7 @@ export default function App() {
         setTimeout(() => { if (roundId.current === advancingRound) setHoleIdx(next); }, 2600);
       }
     } else {
-      setS(autoSetup(h, out.ball, clubs, wind, diff));
+      setS(autoSetup(h, out.ball, clubs, wind, diff, true));
     }
     persist(save);
   };
@@ -290,7 +290,7 @@ export default function App() {
 
   const nudge = (d: number) => setS((cur) => putt ? { ...cur, puttFt: Math.max(1, Math.min(120, cur.puttFt + d)) } : { ...cur, power: Math.max(20, Math.min(110, cur.power + d * 5)) });
   const pickClubManual = (i: number | null) => {
-    if (i === null) setS(autoSetup(h, ball, clubs, wind, diff));
+    if (i === null) setS(autoSetup(h, ball, clubs, wind, diff, true));
     else setS((cur) => ({ ...cur, clubIdx: i, manualClub: true, power: 100, puttFt: clubs[i].id === "P" ? Math.max(1, Math.round(dist(ball.pos, cur.aim) * 3)) : cur.puttFt }));
     setSheet(null);
   };
@@ -402,7 +402,7 @@ export default function App() {
             if (!dropArm) { setDropArm(true); setChip({ text: "Drop in the fairway, no nearer the hole, for 1 penalty stroke? Tap Drop again to confirm.", key: Date.now() }); window.setTimeout(() => setDropArm(false), 4000); return; }
             setDropArm(false); const nb = dropBall(h, ball);
             if (!nb) { setChip({ text: "No fairway spot no nearer the hole within reach. Play it as it lies.", key: Date.now() }); return; }
-            setBall(nb); setS(autoSetup(h, nb, clubs, wind, diff)); setChip({ text: nb.log[0].text, key: Date.now() });
+            setBall(nb); setS(autoSetup(h, nb, clubs, wind, diff, true)); setChip({ text: nb.log[0].text, key: Date.now() });
           }}>{dropArm ? "+1?" : "Drop"}</button>}
         {putt && <button className="round zoom-btn" onClick={() => setPuttZoom((z) => z >= 3 ? 1 : z + 1)} aria-label={`Zoom: ${puttZoom}x. Tap to change`}>{puttZoom}×</button>}
       </div>}

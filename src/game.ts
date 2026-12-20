@@ -25,12 +25,21 @@ export function lieForShot(b: BallState): Lie { return b.strokes === 0 && b.lie 
 export function isPutter(clubs: Club[], idx: number): boolean { return clubs[idx]?.id === "P"; }
 
 /** Club, power and aim for the next shot (v9: defaultAim + pickClub on plays-like yardage; putts get a read). */
-export function autoSetup(h: HoleCtx, b: BallState, clubs: Club[], wind: Wind, diff: Diff): Setup {
+export function autoSetup(h: HoleCtx, b: BallState, clubs: Club[], wind: Wind, diff: Diff, scramble = false): Setup {
   const lie = lieForShot(b);
   const aim = defaultAim(h.g, b.pos, lie, clubs, h.cup);
   const pk = pickClub(clubs, playsLikeInfo(h.g, b.pos, aim, wind).pl, lie);
-  if (clubs[pk.idx].id === "P") { const ps = puttSetup(h.g, b.pos, h.cup, diff); return { clubIdx: pk.idx, power: 100, aim: ps.aim, puttFt: Math.round(ps.ft), manualClub: false }; }
+  if (clubs[pk.idx].id === "P") { const read = puttSetup(h.g, b.pos, h.cup, diff), ps = scramble ? scramblePutt(b.pos, read) : read; return { clubIdx: pk.idx, power: 100, aim: ps.aim, puttFt: Math.max(1, Math.round(ps.ft)), manualClub: false }; }
   return { clubIdx: pk.idx, power: pk.power, aim, puttFt: 15, manualClub: false };
+}
+
+/** Putts start a little off the read: the line and pace are nudged at random so the player always has to adjust. */
+export function scramblePutt(pos: Pt, ps: { aim: Pt; ft: number }, r: () => number = Math.random): { aim: Pt; ft: number } {
+  const D = dist(pos, ps.aim); if (D < 0.05) return ps;
+  const d: Pt = [(ps.aim[0] - pos[0]) / D, (ps.aim[1] - pos[1]) / D], perp: Pt = [d[1], -d[0]];
+  const side = r() < 0.5 ? -1 : 1, lat = side * Math.max(0.5, Math.min(2, D * 0.12)) * (0.6 + 0.8 * r()); // yds sideways at the aim point
+  const pace = r() < 0.5 ? 0.72 + 0.14 * r() : 1.14 + 0.16 * r();
+  return { aim: [ps.aim[0] + perp[0] * lat, ps.aim[1] + perp[1] * lat], ft: ps.ft * pace };
 }
 
 /** Re-aim. Keeps a club the player chose by hand (v9 overrode it on every drag). */

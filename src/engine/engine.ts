@@ -184,7 +184,7 @@ export function playsLikeInfo(g: Geo, from: Pt, to: Pt, w: Wind): { pl: number; 
   const b = playsLikeBreakdown(g, from, to, w);
   return { pl: b.pl, dzFt: b.dzFt };
 }
-export interface DispEllipse { center: Pt; rx: number; ry: number; angle: number; hazardPct: number; bulge: number; }
+export interface DispEllipse { center: Pt; rx: number; ry: number; angle: number; hazardPct: number; bulge: number; apex: number; }
 function elevatedLanding(g: Geo, from: Pt, d: Pt, right: Pt, carry: number, lat: number): Pt {
   const provisional = add(add(from, d, carry), right, lat);
   const dz = (elevHole(g, provisional) - elevHole(g, from)) / 3;
@@ -220,7 +220,23 @@ export function dispersionInfo(g: Geo, from: Pt, aim: Pt, lie: Lie, c: Club, pow
     const l = lieAt(g, p);
     if (l === "water" || l === "ob" || l === "sand" || l === "trees") haz++;
   }
-  return { center, rx, ry, angle: Math.atan2(-right[1], right[0]), hazardPct: Math.round((haz / samples) * 100), bulge: shotBulge(sh.bulge, ec, drift) };
+  return { center, rx, ry, angle: Math.atan2(-right[1], right[0]), hazardPct: Math.round((haz / samples) * 100), bulge: shotBulge(sh.bulge, ec, drift), apex };
+}
+/** Tree warning for the shot preview: walks flight lanes across the dispersion width the way simulate() checks canopy
+ * (below TREE_H only) and reports a weighted share that clip a tree, whether the center line does, and the first clip point. */
+export function treeRisk(g: Geo, from: Pt, di: DispEllipse, lie: Lie): { pct: number; center: boolean; hit: Pt | null } {
+  const d = norm(from, di.center); const right: Pt = [d[1], -d[0]];
+  const lanes: [number, number][] = [[0, 3], [-0.35, 2], [0.35, 2], [-0.7, 1], [0.7, 1], [-1, 1], [1, 1]];
+  const skip = lie === "trees" ? 10 : 2; let w = 0, tot = 0, center = false; let hit: Pt | null = null;
+  for (const [o, wt] of lanes) {
+    tot += wt; const land = add(di.center, right, o * di.rx); const L = dist(from, land);
+    for (let k = skip; k < L - 1; k += 1.5) {
+      const t = k / L; if (4 * di.apex * t * (1 - t) >= TREE_H) continue;
+      const p = airPoint(from, land, di.bulge, t);
+      if (treeAt(g, p)) { w += wt; if (o === 0) center = true; if (!hit || o === 0) hit = p; break; }
+    }
+  }
+  return { pct: Math.round((w / tot) * 100), center, hit };
 }
 
 export interface ShotResult { from: Pt; land: Pt; end: Pt; final: Pt; lie: Lie; penalty: number; holed: boolean; note: string; carry: number; total: number; putt: boolean; apex: number; path: Pt[] | null; roll?: Pt[]; bulge: number; impact?: {target:Pt; fraction:number}; }

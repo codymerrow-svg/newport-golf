@@ -4,7 +4,7 @@
 import { useEffect, useRef } from "react";
 import {
   Club, BallState, Pt, Wind, ShotResult, View, Geo, Lie, lieAt,
-  airPoint, inFlight, computeView, decodeTrees, dispersionInfo, rollPutt, dist, PUTT_CAP, greenZ, greenGrad, dayGeos, toWorld, toFrame,
+  airPoint, inFlight, computeView, decodeTrees, dispersionInfo, treeRisk, rollPutt, dist, PUTT_CAP, greenZ, greenGrad, dayGeos, toWorld, toFrame,
 } from "./engine/engine";
 import { HoleCtx, Setup, lieForShot, puttTarget, Diff } from "./game";
 
@@ -192,9 +192,21 @@ export default function MapCanvas(p: Props) {
         }
       } else {
         const di = dispersionInfo(P.h.g, ball.pos, aim, lieForShot(ball), club, P.s.power, P.wind, P.shape, P.diff, P.boost);
+        const tr = treeRisk(P.h.g, ball.pos, di, lieForShot(ball));
+        const treeDanger = tr.center || tr.pct >= 40, treeWarn = !treeDanger && tr.pct >= 15;
         ctx.save();
-        ctx.strokeStyle = "rgba(255,255,255,0.85)"; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
+        ctx.strokeStyle = treeDanger ? "rgba(255,90,78,0.98)" : treeWarn ? "rgba(255,196,80,0.98)" : "rgba(255,255,255,0.85)"; ctx.lineWidth = treeDanger || treeWarn ? 2.5 : 2; ctx.setLineDash([6, 4]);
         ctx.beginPath(); traceAir(ball.pos, di.center, di.bulge); ctx.stroke(); ctx.restore();
+        if (tr.hit && (treeDanger || treeWarn)) {
+          const hx = X(tr.hit), hy = Y(tr.hit), c = treeDanger ? "#ff5a4e" : "#ffc450";
+          ctx.save(); ctx.setLineDash([]); ctx.lineCap = "round";
+          ctx.strokeStyle = "rgba(4,29,23,.8)"; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(hx - 7, hy - 7); ctx.lineTo(hx + 7, hy + 7); ctx.moveTo(hx + 7, hy - 7); ctx.lineTo(hx - 7, hy + 7); ctx.stroke();
+          ctx.strokeStyle = c; ctx.lineWidth = 3; ctx.stroke();
+          const label = treeDanger ? "Trees likely" : "Tree risk";
+          ctx.font = "700 12px system-ui, -apple-system, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "bottom";
+          ctx.lineWidth = 4; ctx.strokeStyle = "rgba(4,29,23,.85)"; ctx.strokeText(label, hx, hy - 11); ctx.fillStyle = c; ctx.fillText(label, hx, hy - 11);
+          ctx.restore();
+        }
         const col = di.hazardPct >= 34 ? "255,122,110" : di.hazardPct >= 9 ? "255,196,80" : "120,230,140";
         ctx.save(); ctx.translate(X(di.center), Y(di.center)); ctx.rotate(-di.angle);
         ctx.beginPath(); ctx.ellipse(0, 0, di.rx * v.s, di.ry * v.s, 0, 0, Math.PI * 2);
