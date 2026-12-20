@@ -11,7 +11,7 @@ export function initEngine(course: CourseRaw, random?: () => number): void {
   COURSE = course;
   ELEV = decodeElev();
   GEOS = DAY_GEOS = COURSE.H.map(buildGeo); NIGHT_GEOS = [];
-  fixTees();
+  fixTees(); fixPins();
   if (random) rng = random;
 }
 export function getGeos(): Geo[] { return GEOS; }
@@ -793,6 +793,37 @@ function buildFrozen(): Geo[] {
     g.green = { k: "g", rings: [ring], bb: bbox([ring]) } as Poly; g.ymax = Math.max(g.ymax, L + 10);
     return g;
   });
+}
+
+// ---------- hole locations (USGA course set-up guidance) ----------
+// No Rule fixes where a hole is cut, but USGA/R&A guidance is: at least 4 paces (about 4 yd) from any edge of
+// the putting green, more where it slopes away, on ground with no severe slope so a putt at the right speed can
+// stop around the hole (~3% at tournament green speeds). Pins that fail are moved to the nearest spot that passes.
+export const PIN_EDGE_YD = 4, PIN_MAX_SLOPE = 0.03;
+export function pinSlope(g: Geo, p: Pt): number {
+  let m = 0; for (const q of [p, [p[0] + 1, p[1]], [p[0] - 1, p[1]], [p[0], p[1] + 1], [p[0], p[1] - 1]] as Pt[]) { const gr = greenGrad(g, q); m = Math.max(m, Math.hypot(gr[0], gr[1])); }
+  return g.hole.src === undefined || g.hole.ice ? m : m / 3;
+}
+export function pinLegal(g: Geo, p: Pt): boolean {
+  return inPoly(p, g.green) && distRing(p, g.green.rings[0], true) >= PIN_EDGE_YD && pinSlope(g, p) <= PIN_MAX_SLOPE;
+}
+export let PIN_MOVES = 0;
+function fixPins(): void {
+  PIN_MOVES = 0;
+  for (const g of DAY_GEOS) {
+    const b = g.green.bb; const spots: { p: Pt; edge: number; sl: number }[] = [];
+    for (let x = Math.ceil(b[0]); x <= b[2]; x += 1) for (let y = Math.ceil(b[1]); y <= b[3]; y += 1) {
+      const p: Pt = [x, y]; if (!inPoly(p, g.green)) continue; const edge = distRing(p, g.green.rings[0], true); if (edge < PIN_EDGE_YD) continue;
+      spots.push({ p, edge, sl: pinSlope(g, p) });
+    }
+    if (!spots.length) continue;
+    const legal = spots.filter((q) => q.sl <= PIN_MAX_SLOPE); const pool = legal.length ? legal : spots.slice().sort((a, c) => a.sl - c.sl).slice(0, Math.max(1, Math.ceil(spots.length / 5)));
+    g.hole.pins = g.hole.pins.map((pin) => {
+      const p: Pt = [pin[1], pin[2]]; if (pinLegal(g, p)) return pin;
+      let best = pool[0]; for (const q of pool) if (dist(q.p, p) < dist(best.p, p)) best = q;
+      PIN_MOVES++; return [pin[0], best.p[0], best.p[1]] as [string, number, number];
+    });
+  }
 }
 
 // ---------- tee corrections ----------
