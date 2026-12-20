@@ -1,10 +1,33 @@
-// Weather for a hole. v9 called its bundled forecast "Live"; here it's labeled honestly.
-// Source 1 (optional, later): a fresh NWS fetch, only once verified to work from github.io.
-// Source 2: the NWS hourly forecast saved into course.json at build time (COURSE.FC, COURSE.FCAT).
-// Source 3: seeded practice weather when the saved forecast doesn't cover the current hour.
-import { COURSE, Geo, Wind, mulberry } from "./engine/engine";
+// Weather for a hole. Supports Simulated Newport profiles (consistent compass wind),
+// saved NWS hourly forecast ("live"), Calm mode, and deterministic seeded Daily 3 / Season rounds.
+import { COURSE, Geo, Wind } from "./engine/engine";
+import {
+  SurfaceCondition,
+  WeatherMode,
+  WeatherProfileId,
+  compassWindForHole,
+  getCalmWeather,
+  getSeededRoundWeather,
+} from "./engine/weather";
 
-export interface Conditions { wind: Wind; mph: number; fromDeg: number | null; tempF: number; source: "saved" | "practice"; label: string; }
+export type { WeatherMode, SurfaceCondition, WeatherProfileId };
+export { caddieWeatherCacheKey, SURFACE_MULTIPLIERS, WEATHER_PROFILES, getSeededRoundWeather } from "./engine/weather";
+
+export interface Conditions {
+  wind: Wind;
+  mph: number;
+  gustMph: number;
+  windRangeLabel: string;
+  fromDeg: number | null;
+  tempF: number;
+  surface: SurfaceCondition;
+  profileId: WeatherProfileId | "calm" | "saved";
+  profileName: string;
+  dampLinger: boolean;
+  source: "saved" | "practice" | "simulated" | "calm";
+  label: string;
+  hudShort: string;
+}
 
 function savedNow(): { mph: number; dir: number; tempF: number; hourLabel: string } | null {
   const nowMin = Math.floor(Date.now() / 60000);
@@ -15,20 +38,80 @@ function savedNow(): { mph: number; dir: number; tempF: number; hourLabel: strin
   return null;
 }
 
-/** Same math as v9: compass "from" direction -> wind vector, rotated into the hole's frame. */
-export function conditionsFor(g: Geo, seed: number, holeIdx: number, fixed = false): Conditions {
-  const s = fixed ? null : savedNow();
-  if (s) {
-    const th = s.dir * Math.PI / 180; const vx = -Math.sin(th) * s.mph, vy = -Math.cos(th) * s.mph;
-    const captured = (COURSE.FCAT || "").slice(0, 16).replace("T", " ");
+/**
+ * Compute hole conditions.
+ * - fixed=true (Daily 3 / Season): always uses deterministic seeded Newport simulated weather.
+ * - mode="calm": 0 mph, 68°F, Normal turf.
+ * - mode="live" (default when omitted for backwards compatibility): uses saved NWS forecast if current hour is covered, else simulated Newport weather.
+ * - mode="simulated": uses consistent compass-wind simulated Newport weather.
+ */
+export function conditionsFor(
+  g: Geo,
+  seed: number | string,
+  holeIdx: number,
+  fixed = false,
+  mode: WeatherMode = "live",
+  strokeIdx = 0
+): Conditions {
+  if (!fixed && mode === "calm") {
+    const st = getCalmWeather();
     return {
-      wind: { mph: s.mph, v: [vx * g.ca - vy * g.sa, vx * g.sa + vy * g.ca], tempF: s.tempF },
-      mph: s.mph, fromDeg: s.dir, tempF: s.tempF, source: "saved",
-      label: `Saved NWS forecast for ${s.hourLabel}${captured ? ` (captured ${captured} UTC)` : ""}`,
+      wind: compassWindForHole(st.fromDeg, st.mph, st.tempF, g, st.multipliers),
+      mph: 0,
+      gustMph: 0,
+      windRangeLabel: "0 mph",
+      fromDeg: null,
+      tempF: st.tempF,
+      surface: st.surface,
+      profileId: "calm",
+      profileName: "Calm",
+      dampLinger: false,
+      source: "calm",
+      label: "Calm conditions (0 mph · Normal turf · simulated est.)",
+      hudShort: "0 mph",
     };
   }
-  const r = mulberry(seed + holeIdx * 7919); const mph = Math.round(r() * 13); const a = r() * Math.PI * 2; const t = Math.round(55 + mulberry(seed)() * 30);
-  return { wind: { mph, v: [Math.cos(a) * mph, Math.sin(a) * mph], tempF: t }, mph, fromDeg: null, tempF: t, source: "practice", label: fixed ? "Fixed Daily 3 weather" : "Practice weather (saved forecast doesn't cover now)" };
+
+  const s = !fixed && mode === "live" ? savedNow() : null;
+  if (s) {
+    const captured = (COURSE.FCAT || "").slice(0, 16).replace("T", " ");
+    return {
+      wind: compassWindForHole(s.dir, s.mph, s.tempF, g),
+      mph: s.mph,
+      gustMph: s.mph,
+      windRangeLabel: `${s.mph} mph`,
+      fromDeg: s.dir,
+      tempF: s.tempF,
+      surface: "Normal",
+      profileId: "saved",
+      profileName: "Saved NWS",
+      dampLinger: false,
+      source: "saved",
+      label: `Saved NWS forecast for ${s.hourLabel}${captured ? ` (captured ${captured} UTC)` : ""}`,
+      hudShort: `${s.mph} mph`,
+    };
+  }
+
+  const st = getSeededRoundWeather(seed, holeIdx, strokeIdx);
+  const wind = compassWindForHole(st.fromDeg, st.mph, st.tempF, g, st.multipliers);
+  const turfSuffix = st.surface !== "Normal" ? ` · ${st.surface}` : "";
+  return {
+    wind,
+    mph: st.mph,
+    gustMph: st.gustMph,
+    windRangeLabel: st.windRangeLabel,
+    fromDeg: st.fromDeg,
+    tempF: st.tempF,
+    surface: st.surface,
+    profileId: st.profileId,
+    profileName: st.profileName,
+    dampLinger: st.dampLinger,
+    source: fixed ? "practice" : "simulated",
+    label: fixed
+      ? `Fixed event weather: ${st.profileName} · ${st.surface} turf (simulated est.)`
+      : `Simulated Newport weather: ${st.profileName}${st.dampLinger ? " (damp turf lingering)" : ""} (est.)`,
+    hudShort: `${st.windRangeLabel}${turfSuffix}`,
+  };
 }
 
 /** Wind relative to the shot line, for the HUD arrow: degrees, 0 = straight down the line (helping). */

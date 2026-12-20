@@ -1,3 +1,5 @@
+import { RoundForm } from "./RoundForm";
+import { ScoreImage } from "./ScoreImage";
 import { useState } from "react";
 import { TEES } from "./engine/engine";
 import type { SGTotals } from "./engine/engine";
@@ -74,8 +76,10 @@ export function ScorecardView({ model, tee }: { model: ScorecardModel; tee: numb
     </dl>
     {model.highlight && <p className="small">{model.highlight}</p>}
     <SGStrip sg={model.sg} />
+    <RoundForm model={model} />
+    {model.played > 0 && <ScoreImage key={JSON.stringify([model, tee])} model={model} tee={/night/i.test(model.label) ? "Fixed tees" : TEES[tee]+" tees"} />}
     {recap && <>
-      <button type="button" className="scorecard-copy" onClick={doCopy}>Copy scorecard</button>
+      <button type="button" className="scorecard-copy" onClick={doCopy}>Copy text recap</button>
       {copy?.text === recap && (copy.copied
         ? <p className="small" role="status">Scorecard copied.</p>
         : <label className="small">Select this recap to copy it.

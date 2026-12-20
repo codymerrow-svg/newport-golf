@@ -186,7 +186,7 @@ export default function MapCanvas(p: Props) {
       const target = putt ? puttTarget(ball, sAim, P.h.cup) : aim;
       if (putt) {
         if (P.showRead && readMode !== "off") {
-          const pr = rollPutt(P.h.g, ball.pos, target, P.h.cup, 1, 0, PUTT_CAP[P.diff]);
+          const pr = rollPutt(P.h.g, ball.pos, target, P.h.cup, 1, 0, PUTT_CAP[P.diff], P.wind.greenFrictionMult ?? 1);
           ctx.strokeStyle = pr.holed ? "rgba(255,255,255,0.95)" : "rgba(255,255,255,0.6)"; ctx.lineWidth = 2; ctx.setLineDash([4, 5]);
           ctx.beginPath(); pr.path.forEach((q, i) => (i ? ctx.lineTo(X(q), Y(q)) : ctx.moveTo(X(q), Y(q)))); ctx.stroke(); ctx.setLineDash([]);
         }

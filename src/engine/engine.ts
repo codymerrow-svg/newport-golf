@@ -157,7 +157,7 @@ export function carryMult(lie: Lie, c: Club): number {
 export function dispMult(lie: Lie, c: Club): number { const base: Record<Lie, number> = { tee: 0.9, fairway: 1, fringe: 1, green: 1, rough: 1.45, sand: 1.9, trees: 2.4, water: 1, ob: 1 }; let m = base[lie]; if (lie === "sand" && WEDGES.indexOf(c.id) >= 0) m = 1.45; if (c.id === "D" && lie !== "tee") m *= 1.25; return m * c.sp; }
 export function rollMult(lie: Lie): number { const m: Record<Lie, number> = { tee: 1, fairway: 1, fringe: 0.8, green: 0.55, rough: 0.3, sand: 0, water: 0, trees: 0.15, ob: 0 }; return m[lie]; }
 
-export interface Wind { mph: number; v: Pt; tempF: number; }
+export interface Wind { mph: number; v: Pt; tempF: number; fairwayRollMult?: number; roughCarryMult?: number; greenFrictionMult?: number; }
 // Aerodynamic wind & air-density model informed by libgolf / Simple-Golf-Simulator (Newport ~850 ft ASL)
 export function windK(tail: number, apex = 28): number {
   const ak = 0.78 + 0.22 * (apex / 30);
@@ -199,7 +199,8 @@ export function dispersionInfo(g: Geo, from: Pt, aim: Pt, lie: Lie, c: Club, pow
   const tail = w.v[0] * d[0] + w.v[1] * d[1]; const cross = w.v[0] * right[0] + w.v[1] * right[1];
   const apex = Math.max(6, c.apex * (0.55 + 0.45 * power / 100) * sh.apex);
   const un = uneven(g, from, d, lie);
-  const expectedBase = base * carryMult(lie, c) * sh.carry + c.sb * power / 100;
+  const roughWeather = lie === "rough" ? (w.roughCarryMult ?? 1) : 1;
+  const expectedBase = base * carryMult(lie, c) * roughWeather * sh.carry + c.sb * power / 100;
   // Mean of min(carry, uniform tree cap) before modeled weather/terrain.
   const capStart = shape === "Punch" ? 100 : 65;
   const excess = Math.max(0, Math.min(35, expectedBase - capStart));
@@ -260,21 +261,22 @@ export function cupCheck(from: Pt, stop: Pt, cup: Pt, tol: number, maxOver: numb
 export const FRICTION = 0.6; // yd/s^2, about stimp 10
 export const GRAV = 10.73;   // yd/s^2 per unit grade
 // Straight-line energy estimate, not a prediction of break or capture.
-export function puttElevationInfo(g: Geo, from: Pt, cup: Pt): { inches: number; playsFt: number } {
+export function puttElevationInfo(g: Geo, from: Pt, cup: Pt, frictionMult = 1): { inches: number; playsFt: number } {
   const riseFt = greenZ(g, cup) - greenZ(g, from);
-  return { inches: Math.round(riseFt * 12), playsFt: Math.max(0, dist(from, cup) * 3 + (GRAV / FRICTION) * riseFt) };
+  return { inches: Math.round(riseFt * 12), playsFt: Math.max(0, dist(from, cup) * 3 + (GRAV / (FRICTION * frictionMult)) * riseFt) };
 }
 // Off the green (fringe, collars, runoffs) the ball still feels the ground: lidar slope near the green.
 export function offGreenSlope(g: Geo, p: Pt): Pt { const l = lieAt(g, p); if (l !== "fringe" && l !== "fairway" && l !== "rough") return [0, 0]; const s = slopeAt(g, p); return [Math.max(-0.25, Math.min(0.25, s[0])), Math.max(-0.25, Math.min(0.25, s[1]))]; }
-export function rollPutt(g: Geo, from: Pt, aim: Pt, cup: Pt, vMul: number, angErr: number, cap?: [number, number]): { path: Pt[]; end: Pt; holed: boolean } {
+export function rollPutt(g: Geo, from: Pt, aim: Pt, cup: Pt, vMul: number, angErr: number, cap?: [number, number], frictionMult = 1): { path: Pt[]; end: Pt; holed: boolean } {
   const capR = cap ? cap[0] : 1; const capV = cap ? cap[1] : 5.5;
   const D = Math.max(0.05, dist(from, aim)); const u0 = norm(from, aim);
   const ca = Math.cos(angErr), sa = Math.sin(angErr); const u: Pt = [u0[0] * ca - u0[1] * sa, u0[0] * sa + u0[1] * ca];
-  const onG0 = inPoly(from, g.green); const k0 = onG0 ? FRICTION : FRICTION * 2.5;
+  const fr = FRICTION * frictionMult;
+  const onG0 = inPoly(from, g.green); const k0 = onG0 ? fr : fr * 2.5;
   let v0 = Math.sqrt(2 * k0 * D) * vMul; let p: Pt = [from[0], from[1]]; let vx = u[0] * v0, vy = u[1] * v0;
   const path: Pt[] = [[p[0], p[1]]]; const dt = 0.01;
   for (let i = 0; i < 1500; i++) {
-    const s = Math.hypot(vx, vy); const onG = inPoly(p, g.green); const k = onG ? FRICTION : FRICTION * 2.5;
+    const s = Math.hypot(vx, vy); const onG = inPoly(p, g.green); const k = onG ? fr : fr * 2.5;
     const gr = onG ? greenGrad(g, p) : offGreenSlope(g, p); const gx = -GRAV * gr[0], gy = -GRAV * gr[1];
     if (s < 0.03) { if (Math.hypot(gx, gy) < k * 1.15) break; vx += gx * dt; vy += gy * dt; }
     else { vx += (gx - k * vx / s) * dt; vy += (gy - k * vy / s) * dt; if (vx * vx + vy * vy > s * s && Math.hypot(gx, gy) < k) { const f = s / Math.hypot(vx, vy); vx *= f; vy *= f; } }
@@ -290,12 +292,12 @@ export function rollPutt(g: Geo, from: Pt, aim: Pt, cup: Pt, vMul: number, angEr
   if (dist(p, cup) < capR) { path.push([cup[0], cup[1]]); return { path, end: cup, holed: true }; } // came to rest inside the make radius
   return { path, end: p, holed: false };
 }
-export function readPutt(g: Geo, from: Pt, cup: Pt, cap?: [number, number]): Pt {
+export function readPutt(g: Geo, from: Pt, cup: Pt, cap?: [number, number], frictionMult = 1): Pt {
   // reads both the break and the speed: sweep the line, then the pace, then tighten both a few times
   const d = norm(from, cup); const right: Pt = [d[1], -d[0]]; const L = dist(from, cup); const past = Math.min(0.35, L * 0.35);
   const at = (o: number, m: number): Pt => add(add(from, d, (L + past) * m), right, o);
-  const holes = (o: number, m: number): boolean => rollPutt(g, from, at(o, m), cup, 1, 0, cap).holed;
-  const score = (o: number, m: number): number => { const r = rollPutt(g, from, at(o, m), cup, 1, 0); return r.holed ? -1 + Math.abs(o) * 0.001 + Math.abs(m - 1) * 0.001 : dist(r.end, cup); };
+  const holes = (o: number, m: number): boolean => rollPutt(g, from, at(o, m), cup, 1, 0, cap, frictionMult).holed;
+  const score = (o: number, m: number): number => { const r = rollPutt(g, from, at(o, m), cup, 1, 0, undefined, frictionMult); return r.holed ? -1 + Math.abs(o) * 0.001 + Math.abs(m - 1) * 0.001 : dist(r.end, cup); };
   let bo = 0, bm = 1, be = 1e9;
   const span = Math.min(4, 0.6 + L * 0.5);
   for (let o = -span; o <= span + 0.001; o += span / 25) { const e = score(o, 1); if (e < be) { be = e; bo = o; } }
@@ -346,7 +348,7 @@ export function simulate(g: Geo, from: Pt, lie: Lie, club: Club, power: number, 
   if (club.id === "P") {
     const want = dist(from, aim); const off = lie !== "green" ? 1.6 : 1;
     const vMul = (1 + gauss() * PUTT_SPEED_SD * off * swDm) * (sw ? sw.pm : 1); const ang = gauss() * ((PUTT_ANG_SD * Math.PI / 180) + 0.012 / Math.max(want, 0.3)) * off * swDm + (sw ? sw.ang : 0);
-    const r = rollPutt(g, from, aim, cup, vMul, ang, sw ? sw.cap : undefined);
+    const r = rollPutt(g, from, aim, cup, vMul, ang, sw ? sw.cap : undefined, wind.greenFrictionMult ?? 1);
     let final = r.end; let fl: Lie = r.holed ? "green" : lieAt(g, final); let penalty = 0; let note = r.holed ? "In the hole!" : "";
     if (fl === "water") { penalty = 1; final = waterDrop(g, r.end, from); note = "Rolled into the water. 1-stroke penalty, drop taken."; fl = lieAt(g, final); }
     else if (fl === "ob") { penalty = 1; final = from; fl = lie; note = "Out of bounds. Stroke and distance."; }
@@ -354,7 +356,8 @@ export function simulate(g: Geo, from: Pt, lie: Lie, club: Club, power: number, 
   }
   const sh = shapeFx(shape, club);
   const base = club.carry * power / 100 * (sw ? sw.pm : 1); let dm = dispMult(lie, club) * sh.disp * swDm; if (lie === "trees" && shape === "Punch") dm *= 0.6;
-  let carry = base * carryMult(lie, club) * sh.carry * (1 + gauss() * 0.045 * Math.sqrt(dm)) + club.sb * power / 100;
+  const roughWeather = lie === "rough" ? (wind.roughCarryMult ?? 1) : 1;
+  let carry = base * carryMult(lie, club) * roughWeather * sh.carry * (1 + gauss() * 0.045 * Math.sqrt(dm)) + club.sb * power / 100;
   if (lie === "trees") carry = Math.min(carry, (shape === "Punch" ? 100 : 65) + rng() * 35);
   let lat = gauss() * club.disp * base * dm + club.lr * power / 100;
   const un = uneven(g, from, d, lie); carry *= 1 - un.along * 0.5; lat -= un.cross * carry * 0.6;
@@ -386,12 +389,13 @@ export function simulate(g: Geo, from: Pt, lie: Lie, club: Club, power: number, 
   if (landLie === "water") { const dr = waterDrop(g, land, from); return mk(land, dr, lieAt(g, dr), 1, false, "Splash! In the water. 1-stroke penalty, drop taken."); }
   const rdir = norm(from, land);
   const descentK = landLie === "green" || landLie === "fringe" ? Math.max(0.38, Math.min(1.4, 1.32 - (apex / Math.max(20, carry)) * 2.3)) : 1;
-  const rollLen = (clipped ? 0.1 : 1) * carry * club.roll * sh.roll * descentK * (sw && sw.roll !== undefined ? sw.roll : 1) * rollMult(landLie) * (0.72 + 0.56 * rng()) + (landLie === "green" || landLie === "fringe" ? Math.max(0, 1.2 - apex / 26) : 0);
+  const turfRoll = landLie === "fairway" || landLie === "tee" ? (wind.fairwayRollMult ?? 1) : 1;
+  const rollLen = (clipped ? 0.1 : 1) * carry * club.roll * sh.roll * descentK * (sw && sw.roll !== undefined ? sw.roll : 1) * rollMult(landLie) * turfRoll * (0.72 + 0.56 * rng()) + (landLie === "green" || landLie === "fringe" ? Math.max(0, 1.2 - apex / 26) : 0);
   let end = land; let endLie: Lie = landLie;
   // On the green or fringe the ball rolls with the slope: it breaks, and runs back down a slope it can't hold.
   const nearGreen = landLie === "green" || landLie === "fringe" || ((landLie === "fairway" || landLie === "rough") && dist(land, cup) < 35);
   if (!clipped && nearGreen && rollLen > 0.05) {
-    const rp = rollPutt(g, land, add(land, rdir, rollLen), cup, 1, 0, [0.07, 2.2]);
+    const rp = rollPutt(g, land, add(land, rdir, rollLen), cup, 1, 0, [0.07, 2.2], wind.greenFrictionMult ?? 1);
     const ml: Lie = lieAt(g, rp.end);
     const res = (e: Pt, fl: Lie, holed: boolean, note: string) => { const o = mk(e, e, fl, 0, holed, note); o.roll = rp.path; return o; };
     if (rp.holed) return res(cup, "green", true, "It's in! Holed from off the green.");
@@ -540,7 +544,7 @@ export interface Advice { aim: Pt; idx: number; power: number; text: string; }
 export function caddieAdvice(g: Geo, b: BallState, lie: Lie, clubs: Club[], wind: Wind, cup: Pt, shape: string): Advice {
   const P = clubs.length - 1; const dp = dist(b.pos, cup);
   if (lie === "green" || (lie === "fringe" && dp < 22)) {
-    const aim = readPutt(g, b.pos, cup); const d = norm(b.pos, cup); const right: Pt = [d[1], -d[0]];
+    const aim = readPutt(g, b.pos, cup, undefined, wind.greenFrictionMult ?? 1); const d = norm(b.pos, cup); const right: Pt = [d[1], -d[0]];
     const o = (aim[0] - cup[0]) * right[0] + (aim[1] - cup[1]) * right[1]; const inch = Math.round(Math.abs(o) * 36);
     const dz = (greenZ(g, cup) - greenZ(g, b.pos)) * 12;
     const brk = inch < 2 ? "Straight putt: aim inside the cup" : "Aim " + (inch >= 24 ? (inch / 12).toFixed(1) + " ft" : inch + " in.") + " " + (o > 0 ? "right" : "left") + " of the cup";

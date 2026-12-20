@@ -19,7 +19,7 @@ import { emptySave, storage } from "./engine/save";
 import { EVENTS, Event, unlocked, wonKey, roundPrefix, pinFor, bestIn, DailyEvent, dailyLoop, localDateKey, dailyKey, dailyRoundId, dailyResult, dailyStreak, dailyAward, dailyResultText } from "./season";
 import { bagFromDriver, tidyBag, DRIVER_MIN, DRIVER_MAX } from "./bag";
 import { BagEntry } from "./engine/save";
-import { conditionsFor, windArrowDeg } from "./weather";
+import { conditionsFor, windArrowDeg, caddieWeatherCacheKey, WeatherMode } from "./weather";
 import { dropBall, DROP_LIES,
   Diff, DIFFS, Setup, holeCtx, autoSetup, reAim, takeShot, freshBall, lieForShot, scoreToPar, fmtToPar, puttTarget,
 } from "./game";
@@ -93,6 +93,8 @@ export default function App() {
   const [holes, setHoles] = useState<HoleRec[]>(() => emptyHoles());
   const roundId = useRef(Math.random().toString(36).slice(2));
   const [seed, setSeed] = useState(() => Math.floor(Math.random() * 1e9));
+  const [weatherMode, setWeatherMode] = useState<WeatherMode>(() => { try { const v = localStorage.getItem("newport-weather-mode"); return v === "live" || v === "calm" || v === "simulated" ? v : "simulated"; } catch { return "simulated"; } });
+  useEffect(() => { try { localStorage.setItem("newport-weather-mode", weatherMode); } catch {} }, [weatherMode]);
   // ---- season event in progress (fixed tees, difficulty, pins, conditions) ----
   const [event, setEvent] = useState<Event | DailyEvent | null>(null);
   const preEvent = useRef<{ tee: number; diff: Diff; gimme: boolean } | null>(null);
@@ -105,7 +107,7 @@ export default function App() {
     hole.score === null ? sum : sum + hole.score - dayGeos()[roundStart + i].hole.par, 0) : scoreToPar(records);
 
   const h = useMemo(() => holeCtx(courseHoleIdx, teeIdx, event ? pinFor(event, courseHoleIdx, getGeos()[courseHoleIdx].hole.pins.length) : undefined), [courseHoleIdx, teeIdx, event, night]);
-  const cond = useMemo(() => conditionsFor(h.g, seed, courseHoleIdx, !!daily), [h, seed, courseHoleIdx, daily]);
+  const cond = useMemo(() => conditionsFor(h.g, daily ? daily.dateKey : event ? event.id : seed, courseHoleIdx, !!event, weatherMode), [h, seed, courseHoleIdx, daily, event, weatherMode]);
   const wind = cond.wind;
   const [ball, setBall] = useState(() => freshBall(h));
   const [s, setS] = useState<Setup>(() => autoSetup(h, freshBall(h), clubs, wind, diff));
@@ -278,7 +280,7 @@ export default function App() {
     setEvent(ev); setTeeIdx(ev.tee); setDiff(ev.diff); setGimme(ev.diff === "Beginner" || ev.diff === "Amateur");
     setSeed(ev.seed); setHoles(ev.holes === 3 ? emptyHoles().slice(0, 3) : emptyHoles());
     roundId.current = ("dateKey" in ev ? dailyRoundId(ev.dateKey) + "-" : roundPrefix(ev)) + Math.random().toString(36).slice(2, 8);
-    setHoleIdx(0); setSheet(null);
+    setHoleIdx(0); setHome(false); setSheet(null);
     setChip({ text: `${ev.name}: ${ev.holes} holes, ${TEES[ev.tee]} tees, ${ev.diff}. Target ${fmtToPar(ev.target)}.`, key: Date.now() });
   };
   function endEvent() {
@@ -298,7 +300,7 @@ export default function App() {
   // ---- putting pace bar (option B): drag to set roll distance in feet; tick = cup distance ----
   const cupFt = Math.max(1, Math.round(toPin * 3));
   const elevation = putt && onGreen && diff !== "Tour" && toPin < 45 && puttReadMode !== "off"
-    ? puttElevationInfo(h.g, ball.pos, h.cup) : null;
+    ? puttElevationInfo(h.g, ball.pos, h.cup, wind.greenFrictionMult ?? 1) : null;
   const slopeLabel = elevation && (elevation.inches ? `${Math.abs(elevation.inches)} in ${elevation.inches > 0 ? "uphill" : "downhill"}` : "Level");
   const guideFt = elevation && (diff === "Beginner" || diff === "Amateur") ? Math.round(elevation.playsFt) : null;
   const barMax = Math.min(120, Math.max(20, Math.ceil(Math.max(cupFt * 1.6, guideFt ?? 0) / 10) * 10));
@@ -310,7 +312,7 @@ export default function App() {
   const barDown = (e: ReactPointerEvent<HTMLDivElement>) => { e.currentTarget.setPointerCapture(e.pointerId); paceFromY(e.currentTarget, e.clientY); };
   const barMove = (e: ReactPointerEvent<HTMLDivElement>) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) paceFromY(e.currentTarget, e.clientY); };
 
-  const caddieKey = `${holeIdx}|${ball.pos[0].toFixed(1)},${ball.pos[1].toFixed(1)}|${ball.strokes}|${shape}|${wind.mph}`;
+  const caddieKey = `${holeIdx}|${ball.pos[0].toFixed(1)},${ball.pos[1].toFixed(1)}|${ball.strokes}|${shape}|${caddieWeatherCacheKey(cond)}`;
   const openCaddie = () => {
     setSheet("caddie");
     if (advice?.key === caddieKey) return; // cached for this spot
@@ -357,7 +359,7 @@ export default function App() {
     if(autoIntro && !window.matchMedia('(prefers-reduced-motion: reduce)').matches)setIntro(true)
   },[courseHoleIdx,setupOpen,autoIntro,flight,ball.strokes,night,home,sheet])
   return (
-    <div className={home && !setupOpen ? "app is-home" : "app"}>
+    <div className={(home && !setupOpen ? "app is-home" : "app") + (hudOpen ? " hud-open" : "")}>
       {intro && !flight && !night && <Heritage hole={courseHoleIdx} tee={teeIdx} cup={h.cup} onDone={()=>setIntro(false)}/>}
       <MapCanvas h={h} ball={ball} clubs={clubs} s={s} wind={wind} diff={diff} shape={shape} boost={boost}
         flight={flight} onImpact={onImpact} onFlightDone={onFlightDone} onAim={onAim} showRead={showRead} puttReadMode={puttReadMode} ballColor={ballColor} night={night} zoom={putt ? puttZoom : 1} />
@@ -369,7 +371,7 @@ export default function App() {
           <span className="hud-hole"><b>{night ? `Night ${h.g.hole.n} · ${NIGHT_ROUTE[h.g.hole.n - 1]?.name ?? ""}` : `Hole ${h.g.hole.n}`}</b><small>Par {h.par} · {h.g.hole.yd[teeIdx]}y{ladies && teeIdx === 2 && !night && !event ? " · Ladies" : ""}</small></span>
           <span className={elevation ? "hud-dist has-putt-read" : "hud-dist"}><b>{fmtDist(toPin, onGreen)}</b><small>{putt ? (slopeLabel ? `${slopeLabel}${guideFt !== null ? ` · ~${guideFt} ft (est.)` : ""}` : "to the cup") : `aim ${Math.round(pl.raw)} · plays ${Math.round(pl.pl)} (Est.)`}</small></span>
           <span className="hud-right"><b className="hud-score">{fmtToPar(scoreTP)}</b>
-            <small className="hud-wind"><i style={{ transform: `rotate(${windArrowDeg(wind, putt ? dirToPin : norm(ball.pos, target))}deg)` }}>↑</i> {wind.mph} mph</small></span>
+            <small className="hud-wind"><i style={{ transform: `rotate(${windArrowDeg(wind, putt ? dirToPin : norm(ball.pos, target))}deg)` }}>↑</i> {cond.hudShort}</small></span>
         </div>
         {event && (() => {
           const delta = scoreTP - event.target;
@@ -382,7 +384,7 @@ export default function App() {
         })()}
         {hudOpen && (
           <div className="hud-more">
-            <div>Wind {wind.mph} mph{cond.fromDeg !== null ? ` from ${cond.fromDeg}°` : ""} · {cond.tempF}°F</div>
+            <div>{cond.profileName} · Wind {cond.windRangeLabel}{cond.gustMph > cond.mph ? ` (gusts ${cond.gustMph})` : ""}{cond.fromDeg !== null ? ` from ${cond.fromDeg}°` : ""} · {cond.tempF}°F · {cond.surface} turf</div>
             <div>Elevation {pl.dzFt >= 0 ? "+" : ""}{Math.round(pl.dzFt)} ft · wind {pl.windYd >= 0 ? "+" : ""}{Math.round(pl.windYd)}y · temp {pl.tempYd >= 0 ? "+" : ""}{Math.round(pl.tempYd)}y (Est.)</div>
             <div className="muted">{cond.label}</div>
           </div>
@@ -537,6 +539,9 @@ export default function App() {
           {typeof navigator.vibrate !== "function" && <p className="muted small">Vibration isn’t available in this browser.</p>}
           <h3>Swing</h3>
           <div className="seg">{(["Tap", "Meter"] as const).map((m) => <button key={m} className={m === swingMode ? "on" : ""} onClick={() => setSwingMode(m)}>{m === "Tap" ? "One tap" : "Swing meter"}</button>)}</div>
+          <h3>Weather</h3>
+          <div className="seg" role="group" aria-label="Weather mode">{([["simulated", "Simulated"], ["live", "Live"], ["calm", "Calm"]] as const).map(([m, lbl]) => <button key={m} className={m === weatherMode ? "on" : ""} disabled={!!event} onClick={() => setWeatherMode(m)}>{lbl}</button>)}</div>
+          <p className="muted small">Simulated uses one rotating Newport compass wind &amp; turf estimate per round.</p>
           <h3>Difficulty</h3>
           <div className="seg">{DIFFS.map((d) => <button key={d} className={d === diff ? "on" : ""} disabled={!!event} onClick={() => setDiff(d)}>{d}</button>)}</div>
           <p className="muted small">Putts drop inside 4 / 3 / 2 / 1.25 ft by difficulty.</p>
@@ -674,7 +679,7 @@ export default function App() {
               ))}
             </nav>
             <p className="home-tip" aria-live="polite">{homeTip}</p>
-            <button type="button" className={"home-card" + (login ? "" : " signed-out")} onClick={go(() => { setCMsg(""); setSheet("career"); })}
+            <button type="button" className={"home-card" + (login ? "" : " signed-out")} onClick={() => { setCMsg(""); setSheet("career"); }}
               aria-label={login ? `Signed in as ${login.name}. Open career` : "Sign in or create a career profile"}>
               <div><b>{login?.name || myName || "Guest golfer"}</b><small>{titleFor(c.level)} · Level {c.level}</small></div>
               <div><small>Handicap</small><b>{c.handicap ?? "–"}</b></div>
