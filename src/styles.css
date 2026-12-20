@@ -412,3 +412,10 @@ textarea { width: 100%; margin-top: 8px; border-radius: 10px; border: 1px solid 
 .home-btn .home-badge.ngc { background: #fff; border-radius: 10px; padding: 3px; object-fit: contain; }
 .home-recap { position: relative; }
 .home-recap .recap-seal { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); width: 56px; height: 56px; border-radius: 50%; background: #fff; }
+
+/* Glow Golf: neon sign */
+.home-btn.neon { background: #07060f !important; border: 2px solid #ff3df2; box-shadow: 0 0 6px #ff3df2, 0 0 18px rgba(255,61,242,.55), inset 0 0 10px rgba(255,61,242,.35); }
+.home-btn.neon span { color: #fff0fd; font-family: "Brush Script MT", "Segoe Script", cursive; font-style: normal; text-transform: none; font-size: 30px; letter-spacing: .02em;
+  text-shadow: 0 0 3px #fff, 0 0 8px #ff3df2, 0 0 16px #ff3df2, 0 0 28px #ff3df2, 0 0 44px #ff00c8; animation: neon-flicker 6s infinite; }
+@keyframes neon-flicker { 0%, 18%, 22%, 25%, 53%, 57%, 100% { opacity: 1; } 20%, 24%, 55% { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { .home-btn.neon span { animation: none; } }

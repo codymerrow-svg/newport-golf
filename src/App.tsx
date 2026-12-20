@@ -818,9 +818,9 @@ export default function App() {
               : <div className="home-brand"><small>NEWPORT, NEW HAMPSHIRE</small><h1>Newport<br />Golf Club</h1></div>}
             <nav className="home-nav">
               {items.map((it, i) => (
-                <button key={it.label} className={"home-btn" + (i === 0 ? " first" : "")} style={{ marginLeft: `${Math.abs(i - 2.5) * 10}px` }}
+                <button key={it.label} className={"home-btn" + (i === 0 ? " first" : "") + (it.label === "Glow Golf" ? " neon" : "")} style={{ marginLeft: `${Math.abs(i - 2.5) * 10}px` }}
                   onClick={it.act} onFocus={() => setHomeTip(it.tip)} onMouseEnter={() => setHomeTip(it.tip)} onTouchStart={() => setHomeTip(it.tip)}>
-                  {homeMenu === "bonus" && it.label !== "Frozen Open" && it.label !== "‹ Back" && <img className="home-badge ngc" src="ngc-mono.webp" alt="" width={44} height={44} loading="lazy" />}
+                  {homeMenu === "bonus" && it.label !== "Frozen Open" && it.label !== "Glow Golf" && it.label !== "‹ Back" && <img className="home-badge ngc" src="ngc-mono.webp" alt="" width={44} height={44} loading="lazy" />}
                   {it.label === "Frozen Open" && <img className="home-badge" src="frozen-badge.webp" alt="2027 Newport Winter Carnival badge" width={44} height={44} loading="lazy" />}
                   <span>{it.label}</span>
                 </button>
