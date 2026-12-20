@@ -79,6 +79,7 @@ export function completedRounds(rounds: readonly RoundRec[]): CompletedRound[] {
     } else {
       const ev = EVENTS.find(e => r.id.startsWith(roundPrefix(e)));
       if (ev) { length = ev.holes; layout = day.slice(0, length); label = length === 9 ? "Twilight 9" : ev.name; }
+      else if (r.id.startsWith("front9-")) { length = 9; layout = day.slice(0, 9); label = "Front 9"; }
     }
     if (r.holes.length !== length || layout.length !== length) continue;
     const model = scorecard(r.holes, layout, label);

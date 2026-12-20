@@ -197,7 +197,7 @@ export default function App() {
   };
 
   const roundLayout = () => getGeos().slice(roundStart, roundStart + holesInRound).map(({ hole }) => ({ n: hole.n, par: hole.par }));
-  const roundLabel = night ? "Night 9" : event?.name ?? "Day 18";
+  const roundLabel = night ? "Night 9" : event?.name ?? (holesInRound === 9 ? "Front 9" : "Day 18");
   const openScorecard = () => { setHudOpen(false); setSheet("scorecard"); };
   const submitFinished = async () => {
     const entry = finishedScore;
@@ -663,7 +663,7 @@ export default function App() {
           ...(inProgress ? [{ label: "Continue", tip: night ? "Back to your Night Nine round." : event ? `Back to ${event.name}.` : `Back to your round on hole ${holeIdx + 1}.`, act: go(() => setSheet(null)) }] : []),
           { label: "Career", tip: "Take your golfer from Rookie to Newport Legend: season events, profile and unlocks.", act: () => { setCMsg(""); setSheet("career"); } },
           { label: "Quick round", tip: "All eighteen holes at Newport, your tees, your difficulty.", act: go(() => { if (event) endEvent(); leaveNight(); setChip(null); setFinishedScore(null); setCourseMode(false); setHoles(emptyHoles()); roundId.current = Math.random().toString(36).slice(2); setHoleIdx(0); setBall(freshBall(holeCtx(0, teeIdx))); setSheet(null); }) },
-{ label: "Front nine", tip: "Holes 1–9 at Newport, your tees, your difficulty.", act: go(() => { if (event) endEvent(); leaveNight(); setChip(null); setFinishedScore(null); setCourseMode(false); setHoles(emptyHoles().slice(0, 9)); roundId.current = Math.random().toString(36).slice(2); setHoleIdx(0); setBall(freshBall(holeCtx(0, teeIdx))); setSheet(null); }) },
+{ label: "Front nine", tip: "Holes 1–9 at Newport, your tees, your difficulty.", act: go(() => { if (event) endEvent(); leaveNight(); setChip(null); setFinishedScore(null); setCourseMode(false); setHoles(emptyHoles().slice(0, 9)); roundId.current = "front9-" + Math.random().toString(36).slice(2); setHoleIdx(0); setBall(freshBall(holeCtx(0, teeIdx))); setSheet(null); }) },
           { label: "Night Nine", tip: "Nine crossover holes under the lights. Holes 2–4 are dark tonight.", act: go(startNight) },
           { label: "Leaderboard", tip: "The top 3 rounds from everyone who plays.", act: () => { setGoToBoard(true); loadBoard(); setSheet("menu"); } },
           { label: "My bag", tip: "Set your driver carry and fine-tune every club.", act: () => { setDraft(prof.bag.length ? prof.bag : bagFromDriver(drv)); setSheet("bag"); } },

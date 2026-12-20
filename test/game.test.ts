@@ -124,6 +124,8 @@ const complete = completedRounds(history);
 ok(complete.length === 5 && complete[2]?.model.toPar === 0 && complete[2]?.label === "Night 9" && getGeos() === dayGeos() &&
   complete[3]?.model.holes[0]?.n === dailyLoop("2026-03-08").startIdx + 1,
   "completed history includes Twilight, actual Night pars without switching the active course, and Daily offsets");
+const f9 = completedRounds([rr("front9-a", modelShots.slice(0, 9))]);
+ok(f9.length === 1 && f9[0].label === "Front 9" && f9[0].model.holes.length === 9, "a finished Front 9 shows in history labeled Front 9");
 const sgCareer = careerStrokesGained(history);
 ok(fullRounds(history).length === 2 && sgCareer?.rounds === 1 && Math.abs(sgCareer.avg.total - 3.6) < 1e-9,
   "handicap remains day 18H; career SG averages only complete comparable totals");
