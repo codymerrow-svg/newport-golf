@@ -456,7 +456,7 @@ export default function App() {
       {sheet && <div className="scrim" onClick={() => setSheet(null)} />}
       {sheet === "scorecard" && (
         <div className="sheet tall">
-          <SheetHeader title={finishedScore ? "Round summary" : "Scorecard"} onClose={() => setSheet(null)} />
+          <SheetHeader title={finishedScore ? "Round summary" : "Scorecard"} onClose={() => { setSheet(null); if (finishedScore) { setHudOpen(false); setHome(true); } }} />
           <ScorecardView model={finishedScore?.model ?? scorecard(holes, roundLayout(), roundLabel)} tee={finishedScore?.tee ?? teeIdx} />
           {finishedScore?.eligible && (
             <div className="scorecard-submit">
@@ -657,7 +657,7 @@ export default function App() {
       )}
       {home && !setupOpen && (() => {
         const c = playerCard(golfer.xp, save.rounds);
-        const inProgress = holes.some((x) => x.score !== null) || ball.strokes > 0;
+        const inProgress = !finishedScore && (holes.some((x) => x.score !== null) || ball.strokes > 0);
         const go = (fn: () => void) => () => { setHome(false); fn(); };
         const items: { label: string; tip: string; act: () => void }[] = [
           ...(inProgress ? [{ label: "Continue", tip: night ? "Back to your Night Nine round." : event ? `Back to ${event.name}.` : `Back to your round on hole ${holeIdx + 1}.`, act: go(() => setSheet(null)) }] : []),
@@ -680,6 +680,11 @@ export default function App() {
                 </button>
               ))}
             </nav>
+            {finishedScore && <button type="button" className="home-recap" onClick={() => setSheet("scorecard")} aria-label="View your last round's scorecard">
+              <small>Last round · {finishedScore.model.label}</small>
+              <b>{finishedScore.model.total} <span>({finishedScore.model.toPar === 0 ? "E" : (finishedScore.model.toPar > 0 ? "+" : "") + finishedScore.model.toPar})</span></b>
+              <small>{finishedScore.model.putts != null ? finishedScore.model.putts + " putts · " : ""}{finishedScore.model.gir?.known ? "GIR " + finishedScore.model.gir.made + "/" + finishedScore.model.gir.known + " · " : ""}View scorecard ›</small>
+            </button>}
             <p className="home-tip" aria-live="polite">{homeTip}</p>
             <button type="button" className={"home-card" + (login ? "" : " signed-out")} onClick={() => { setCMsg(""); setSheet("career"); }}
               aria-label={login ? `Signed in as ${login.name}. Open career` : "Sign in or create a career profile"}>
