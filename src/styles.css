@@ -454,3 +454,5 @@ textarea { width: 100%; margin-top: 8px; border-radius: 10px; border: 1px solid 
 .info-holes button.on, .info-tabs button.on { background: #2fbf71; color: #062; }
 .info-ba { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .info-ba small { display: block; margin-bottom: 4px; color: #9fe3b8; }
+
+.quit-btn { color: #ffb0a8; border-color: rgba(255,120,110,.5) !important; }

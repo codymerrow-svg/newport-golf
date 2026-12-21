@@ -688,6 +688,7 @@ export default function App() {
           <SheetHeader title="Menu" onClose={() => setSheet(null)} />
           <div className="row menu-top">
             <button onClick={() => { setSheet(null); setChip(null); setHome(true); }}>‹ Main menu</button>
+            {(holes.some((x) => x.score !== null) || ball.strokes > 0) && !finishedScore && <button type="button" className="quit-btn" onClick={() => { if (!window.confirm("Quit this round? Your progress on it won't be saved.")) return; clearResume(); startQuick(18, false); setChip(null); setHome(true); }}>Quit round</button>}
             <button type="button" onClick={openScorecard}>Scorecard</button>
             <button disabled={!!flight || night} onClick={()=>{setSheet(null);setIntro(true)}}>Hole flyover</button>
           </div>
