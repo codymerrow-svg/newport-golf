@@ -393,7 +393,7 @@ export function simulate(g: Geo, from: Pt, lie: Lie, club: Club, power: number, 
   const mk = (end: Pt, final: Pt, fl: Lie, penalty: number, holed: boolean, note: string): ShotResult => ({ from, land, end, final, lie: fl, penalty, holed, note, carry: dist(from, land), total: dist(from, end), putt: false, apex, path: null, bulge, impact });
   if (landLie === "ob") return mk(land, from, lie, 1, false, "Out of bounds. Stroke and distance: replay from the same spot.");
   if (landLie === "water") { const dr = waterDrop(g, land, from); return mk(land, dr, lieAt(g, dr), 1, false, "Splash! In the water. 1-stroke penalty, drop taken."); }
-  const rdir = norm(from, land);
+  const rdir = clipped || dist(from, land) < 2 ? norm(from, land) : norm(airPoint(from, land, bulge, 0.96), land); // roll leaves along the flight's arrival line, so curved shots don't kink at landing
   const descentK = landLie === "green" || landLie === "fringe" ? Math.max(0.38, Math.min(1.4, 1.32 - (apex / Math.max(20, carry)) * 2.3)) : 1;
   const turfRoll = landLie === "fairway" || landLie === "tee" ? (wind.fairwayRollMult ?? 1) : 1;
   const rollLen = (clipped ? 0.1 : 1) * carry * club.roll * sh.roll * descentK * (sw && sw.roll !== undefined ? sw.roll : 1) * rollMult(landLie) * turfRoll * (0.72 + 0.56 * rng()) + (landLie === "green" || landLie === "fringe" ? Math.max(0, 1.2 - apex / 26) : 0);
