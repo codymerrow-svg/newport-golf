@@ -153,28 +153,32 @@ export default function MapCanvas(p: Props) {
   const propsRef = useRef(p); propsRef.current = p;
 
   // Two-finger drag pans the map; the offset resets on a new hole, a new ball position or a zoom change.
-  const panRef = useRef<{ x: number; y: number; key: string }>({ x: 0, y: 0, key: "" });
+  const panRef = useRef<{ x: number; y: number; z: number; key: string }>({ x: 0, y: 0, z: 1, key: "" });
   const ptrs = useRef(new Map<number, [number, number]>());
-  const panning = useRef<{ mx: number; my: number } | null>(null);
+  const panning = useRef<{ mx: number; my: number; d: number } | null>(null);
   const viewOf = (): View => {
     const v = viewBase(); const P = propsRef.current; const key = `${P.h.holeIdx}|${P.ball.pos[0].toFixed(2)},${P.ball.pos[1].toFixed(2)}|${P.zoom ?? 1}`;
-    if (panRef.current.key !== key) panRef.current = { x: 0, y: 0, key };
-    return { ...v, cx: v.cx + panRef.current.x, cy: v.cy + panRef.current.y };
+    if (panRef.current.key !== key) panRef.current = { x: 0, y: 0, z: 1, key };
+    return { ...v, cx: v.cx + panRef.current.x, cy: v.cy + panRef.current.y, s: v.s * panRef.current.z };
   };
   const mid = (): [number, number] => { let x = 0, y = 0; for (const p of ptrs.current.values()) { x += p[0]; y += p[1]; } const n = ptrs.current.size || 1; return [x / n, y / n]; };
+  const spread = (): number => { const p = [...ptrs.current.values()]; return p.length >= 2 ? Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]) : 0; };
   const pDown = (e: React.PointerEvent) => {
     ptrs.current.set(e.pointerId, [e.clientX, e.clientY]);
-    if (ptrs.current.size >= 2) { if (dragRef.current) clearDrag(); const [mx, my] = mid(); panning.current = { mx, my }; try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* ignore */ } return; }
+    if (ptrs.current.size >= 2) { if (dragRef.current) clearDrag(); const [mx, my] = mid(); panning.current = { mx, my, d: spread() }; try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* ignore */ } return; }
     if (!panning.current) onDown(e);
   };
   const pMove = (e: React.PointerEvent) => {
     if (ptrs.current.has(e.pointerId)) ptrs.current.set(e.pointerId, [e.clientX, e.clientY]);
-    if (panning.current) { if (ptrs.current.size >= 2) { const [mx, my] = mid(); const s = viewBase().s; panRef.current.x -= (mx - panning.current.mx) / s; panRef.current.y += (my - panning.current.my) / s; panning.current = { mx, my }; request(); } return; }
+    if (panning.current) { if (ptrs.current.size >= 2) { const [mx, my] = mid(); const d = spread(); const pr = panRef.current; const s = viewBase().s * pr.z;
+      pr.x -= (mx - panning.current.mx) / s; pr.y += (my - panning.current.my) / s;
+      if (panning.current.d > 20 && d > 20) pr.z = Math.max(0.4, Math.min(8, pr.z * d / panning.current.d)); // pinch to zoom in/out
+      panning.current = { mx, my, d }; request(); } return; }
     onMove(e);
   };
   const pUp = (e: React.PointerEvent) => {
     ptrs.current.delete(e.pointerId);
-    if (panning.current) { if (ptrs.current.size === 0) panning.current = null; else if (ptrs.current.size === 1) { const [mx, my] = mid(); panning.current = { mx, my }; } return; }
+    if (panning.current) { if (ptrs.current.size === 0) panning.current = null; else if (ptrs.current.size === 1) { const [mx, my] = mid(); panning.current = { mx, my, d: 0 }; } return; }
     onUp(e);
   };
   const pCancel = (e: React.PointerEvent) => { ptrs.current.delete(e.pointerId); if (panning.current) { if (ptrs.current.size === 0) panning.current = null; return; } onCancel(e); };
@@ -254,7 +258,7 @@ export default function MapCanvas(p: Props) {
       if (putt) {
         if (P.showRead && readMode !== "off") {
           const pr = rollPutt(P.h.g, ball.pos, target, P.h.cup, 1, 0, PUTT_CAP[P.diff], P.wind.greenFrictionMult ?? 1);
-          ctx.strokeStyle = pr.holed ? "rgba(255,255,255,0.95)" : "rgba(255,255,255,0.6)"; ctx.lineWidth = 2; ctx.setLineDash([4, 5]);
+          ctx.strokeStyle = P.frozen ? (pr.holed ? "#d0108a" : "rgba(208,16,138,0.75)") : pr.holed ? "rgba(255,255,255,0.95)" : "rgba(255,255,255,0.6)"; ctx.lineWidth = P.frozen ? 3 : 2; ctx.setLineDash([4, 5]);
           ctx.beginPath(); pr.path.forEach((q, i) => (i ? ctx.lineTo(X(q), Y(q)) : ctx.moveTo(X(q), Y(q)))); ctx.stroke(); ctx.setLineDash([]);
         }
       } else {
@@ -285,8 +289,8 @@ export default function MapCanvas(p: Props) {
         ctx.fillStyle = `rgba(${col},0.16)`; ctx.fill(); ctx.strokeStyle = `rgba(${col},0.9)`; ctx.lineWidth = 1.5; ctx.setLineDash([5, 4]); ctx.stroke(); ctx.setLineDash([]); ctx.restore();
       }
       // Faint straight reference to the aim reticle, separate from estimated flight.
-      ctx.strokeStyle = putt ? "rgba(255,255,255,0.9)" : "rgba(255,255,255,0.35)"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(X(ball.pos), Y(ball.pos)); ctx.lineTo(X(target), Y(target)); ctx.stroke();
-      ctx.strokeStyle = putt && dragRef.current?.putt && (dragRef.current.putt.grabbed || dragRef.current.moved) ? "#ffdc88" : "rgba(255,255,255,0.9)";
+      ctx.strokeStyle = P.frozen ? (putt ? "rgba(20,45,85,0.9)" : "rgba(20,45,85,0.45)") : putt ? "rgba(255,255,255,0.9)" : "rgba(255,255,255,0.35)"; ctx.lineWidth = P.frozen ? 2 : 1.5; ctx.beginPath(); ctx.moveTo(X(ball.pos), Y(ball.pos)); ctx.lineTo(X(target), Y(target)); ctx.stroke();
+      ctx.strokeStyle = putt && dragRef.current?.putt && (dragRef.current.putt.grabbed || dragRef.current.moved) ? "#ffdc88" : P.frozen ? "rgba(20,45,85,0.95)" : "rgba(255,255,255,0.9)";
       ctx.beginPath(); ctx.arc(X(target), Y(target), 9, 0, Math.PI * 2); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(X(target) - 14, Y(target)); ctx.lineTo(X(target) + 14, Y(target)); ctx.moveTo(X(target), Y(target) - 14); ctx.lineTo(X(target), Y(target) + 14); ctx.stroke();
     }
