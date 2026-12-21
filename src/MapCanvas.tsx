@@ -206,10 +206,19 @@ export default function MapCanvas(p: Props) {
     const readMode = readOn ? P.puttReadMode : "off";
     const pr = readMode === "beads" ? gridProj(P.h.g, P.h.cup, X, Y, v.s) : null;
     // static course layer, cached per hole + view
-    const key = `${P.frozen ? "f" : P.night ? "n" : "d"}|${readMode}|${dpr}|${P.h.holeIdx}|${W}x${H}|${v.cx.toFixed(1)},${v.cy.toFixed(1)},${v.s.toFixed(3)}`;
+    const key = `${P.frozen ? "f" : P.night ? "n" : P.h.g.hole.tour28 ? "28" : "d"}|${readMode}|${dpr}|${P.h.holeIdx}|${W}x${H}|${v.cx.toFixed(1)},${v.cy.toFixed(1)},${v.s.toFixed(3)}`;
     if (baseRef.current.key !== key) {
       const b = baseRef.current.cv || document.createElement("canvas"); b.width = W * dpr; b.height = H * dpr;
       const bx = b.getContext("2d"); if (bx) { bx.setTransform(dpr, 0, 0, dpr, 0, 0); if (P.frozen) drawFrozen(bx, P.h.g, X, Y, v.s, W, H); else drawCourse(bx, P.h.g, P.h.holeIdx, X, Y, v.s, W, H);
+        if (P.h.g.hole.tour28) {
+          const shade=bx.createLinearGradient(0,0,0,H);
+          shade.addColorStop(0,"#110d0cb0"); shade.addColorStop(.38,"#ff781409"); shade.addColorStop(1,"#110d0c85");
+          bx.fillStyle=shade; bx.fillRect(0,0,W,H);
+        }
+        if ((P.h.g.hole as { tour28?: boolean }).tour28) { // Newport 2028: black-and-orange tiger night palette
+          bx.fillStyle = "rgba(14,9,4,0.5)"; bx.fillRect(0, 0, W, H);
+          bx.globalCompositeOperation = "overlay"; bx.fillStyle = "rgba(255,120,30,0.35)"; bx.fillRect(0, 0, W, H); bx.globalCompositeOperation = "source-over";
+        }
         if (P.frozen) { // light flurries
           let sd = P.h.holeIdx * 977 + 13; const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
           bx.fillStyle = "rgba(255,255,255,0.9)"; for (let k = 0; k < 70; k++) { bx.beginPath(); bx.arc(rnd() * W, rnd() * H, 1 + rnd() * 1.8, 0, Math.PI * 2); bx.fill(); }
@@ -230,7 +239,7 @@ export default function MapCanvas(p: Props) {
 
     const club = P.clubs[P.s.clubIdx]; const putt = club.id === "P"; const ball = P.ball;
     // past shots this hole
-    ctx.strokeStyle = "rgba(255,255,255,0.55)"; ctx.lineWidth = 1.5; ctx.setLineDash([]);
+    ctx.strokeStyle = P.h.g.hole.tour28 ? "#ff8b30" : "rgba(255,255,255,0.55)"; ctx.lineWidth = 1.5; ctx.setLineDash([]);
     const traceAir = (from: Pt, land: Pt, bulge: number, until = 1) => {
       ctx.moveTo(X(from), Y(from));
       for (let j = 1; j <= 20; j++) {
@@ -249,7 +258,7 @@ export default function MapCanvas(p: Props) {
     const cx = X(P.h.cup), cy = Y(P.h.cup);
     ctx.fillStyle = "#111"; ctx.beginPath(); ctx.arc(cx, cy, 3, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx, cy - 26); ctx.stroke();
-    ctx.fillStyle = "#ff5a4e"; ctx.beginPath(); ctx.moveTo(cx, cy - 26); ctx.lineTo(cx + 14, cy - 21); ctx.lineTo(cx, cy - 16); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = P.h.g.hole.tour28 ? "#ff8114" : "#ff5a4e"; ctx.beginPath(); ctx.moveTo(cx, cy - 26); ctx.lineTo(cx + 14, cy - 21); ctx.lineTo(cx, cy - 16); ctx.closePath(); ctx.fill();
 
     const F = P.flight;
     if (!F && !ball.holed) {
@@ -326,7 +335,7 @@ export default function MapCanvas(p: Props) {
           if(j===0)ctx.moveTo(X(p),Y(p));else ctx.lineTo(X(p),Y(p)-lift)
         }
         ctx.strokeStyle='rgba(4,29,23,.65)';ctx.lineWidth=5;ctx.stroke()
-        ctx.strokeStyle='#edff87';ctx.lineWidth=2.5;ctx.stroke()
+        ctx.strokeStyle=P.h.g.hole.tour28?'#ff891d':'#edff87';ctx.lineWidth=2.5;ctx.stroke()
         if(u===1){
           const dx=r.end[0]-r.land[0],dy=r.end[1]-r.land[1]
           const rl=r.roll

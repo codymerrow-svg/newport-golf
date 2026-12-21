@@ -27,8 +27,8 @@ export function frozenGeos(): Geo[] {
   if (!FROZEN_GEOS.length && DAY_GEOS.length >= 18) FROZEN_GEOS = buildFrozen();
   return FROZEN_GEOS;
 }
-export function setCourseMode(night: boolean | "frozen"): void {
-  GEOS = night === "frozen" ? frozenGeos() : night ? nightGeos() : DAY_GEOS;
+export function setCourseMode(night: boolean | "frozen" | number): void {
+  GEOS = typeof night === "number" ? build2028(night) : night === "frozen" ? frozenGeos() : night ? nightGeos() : DAY_GEOS;
 }
 export const isNight = (): boolean => GEOS === NIGHT_GEOS && GEOS.length > 0;
 // world <-> hole frame
@@ -37,7 +37,7 @@ export function toFrame(g: Geo, w: Pt): Pt { const o = g.hole.o, dx = w[0] - o[0
 
 
 export type Pt = [number, number];
-export interface HoleRaw { n: number; par: number; si: number; yd: number[]; line: Pt[]; o: Pt; a: number; g: number; pin: Pt; f: number[]; len: number; fr: number[]; tm: string; tw: number; th: number; gc: Pt; gk: number[]; pins: [string, number, number][]; graw: number; src?: number; tf?: (Pt | null)[]; ice?: boolean; }
+export interface HoleRaw { n: number; par: number; si: number; yd: number[]; line: Pt[]; o: Pt; a: number; g: number; pin: Pt; f: number[]; len: number; fr: number[]; tm: string; tw: number; th: number; gc: Pt; gk: number[]; pins: [string, number, number][]; graw: number; src?: number; tf?: (Pt | null)[]; ice?: boolean; tour28?: boolean; }
 export interface ElevRaw { x0: number; y0: number; c: number; nx: number; ny: number; base: number; m: string; }
 export interface CourseRaw { F: [string, Pt[][]][]; R: Pt[][]; H: HoleRaw[]; B: Pt[]; E: ElevRaw; FC: number[][]; OBS: { t: string; tempF: number; mph: number; dir: number; station: string }; FCAT: string; }
 export const PPY = 3;
@@ -58,7 +58,7 @@ export type Lie = "tee" | "fairway" | "rough" | "sand" | "water" | "green" | "fr
 export const LIE_LABEL: Record<Lie, string> = { tee: "Tee box", fairway: "Fairway", rough: "Rough", sand: "Bunker", water: "Water", green: "Green", fringe: "Fringe", trees: "Trees", ob: "Out of bounds" };
 export const B62 = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
-export interface Club { id: string; short: string; name: string; carry: number; roll: number; disp: number; apex: number; lr: number; sb: number; sp: number; }
+export interface Club { sandFactor?: number; id: string; short: string; name: string; carry: number; roll: number; disp: number; apex: number; lr: number; sb: number; sp: number; }
 export const BASE_CLUBS: [string, string, string, number, number, number, number][] = [
   ["D", "Dr", "Driver", 230, 0.11, 0.068, 32], ["3W", "3w", "3 Wood", 210, 0.09, 0.064, 30], ["5W", "5w", "5 Wood", 195, 0.08, 0.06, 30],
   ["4H", "4h", "4 Hybrid", 180, 0.065, 0.058, 29], ["5i", "5i", "5 Iron", 170, 0.055, 0.056, 28], ["6i", "6i", "6 Iron", 160, 0.05, 0.054, 28],
@@ -159,7 +159,7 @@ export function carryMult(lie: Lie, c: Club): number {
   if (lie === "trees") return 0.55;
   return 1;
 }
-export function dispMult(lie: Lie, c: Club): number { const base: Record<Lie, number> = { tee: 0.9, fairway: 1, fringe: 1, green: 1, rough: 1.45, sand: 1.9, trees: 2.4, water: 1, ob: 1 }; let m = base[lie]; if (lie === "sand" && WEDGES.indexOf(c.id) >= 0) m = 1.45; if (c.id === "D" && lie !== "tee") m *= 1.25; return m * c.sp; }
+export function dispMult(lie: Lie, c: Club): number { const base: Record<Lie, number> = { tee: 0.9, fairway: 1, fringe: 1, green: 1, rough: 1.45, sand: 1.9, trees: 2.4, water: 1, ob: 1 }; let m = base[lie]; if (lie === "sand" && WEDGES.indexOf(c.id) >= 0) m = 1.45; if (c.id === "D" && lie !== "tee") m *= 1.25; return m * c.sp * (lie === "sand" ? c.sandFactor ?? 1 : 1); }
 export function rollMult(lie: Lie): number { const m: Record<Lie, number> = { tee: 1, fairway: 1, fringe: 0.8, green: 0.55, rough: 0.3, sand: 0, water: 0, trees: 0.15, ob: 0 }; return m[lie]; }
 
 export interface Wind { mph: number; v: Pt; tempF: number; fairwayRollMult?: number; roughCarryMult?: number; greenFrictionMult?: number; }
@@ -431,6 +431,12 @@ export function defaultAim(g: Geo, pos: Pt, lie: Lie, clubs: Club[], cup: Pt): P
   const dp = dist(pos, cup);
   if (lie === "green" || (lie === "fringe" && dp < 22)) return add(cup, norm(pos, cup), Math.min(0.35, dp * 0.35));
   let maxE = 0; for (const c of clubs) if (c.id !== "P" && (lie === "tee" || c.id !== "D")) maxE = Math.max(maxE, expCarry(c, lie));
+  if (g.hole.tour28 && lie==="tee" && [2,3,8].includes(g.hole.n)) {
+    const target = safeElbow(g,pos,maxE);
+    if(target) return target;
+  }
+  if (g.hole.tour28 && lie === "tee" && g.hole.n === 8 && dist(pos, [38, 172]) <= maxE * 1.02 && dist(pos, [38, 172]) < dist(pos, cup) - 20) return [38, 172]; // 2028: tested conservative line (97/100 fairway in ChatGPT review)
+  if (g.hole.tour28 && lie === "tee" && (g.hole.n === 13 || g.hole.n === 8)) { const t = safeLand(g, pos, maxE, cup); if (t) return t; } // 2028: shorter hitters get a dry landing line on 13
   if (dp <= maxE * 1.02) return cup;
   const L = g.line; let best: Pt | null = null;
   for (let i = 0; i < L.length - 1; i++) { const s = dist(L[i], L[i + 1]); for (let k = 0; k <= s; k += 2) { const p = add(L[i], norm(L[i], L[i + 1]), k); if (p[1] > pos[1] && dist(p, pos) <= maxE * 0.98) best = p; } }
@@ -908,3 +914,54 @@ function fixTees(): void {
 }
 /** Where a tee shot starts: the corrected tee box if there is one, else the card yardage along the centre line. */
 export function teeSpot(g: Geo, teeIdx: number): Pt { const f = g.hole.tf?.[teeIdx]; return f ? [f[0], f[1]] : teePos(g, g.hole.yd[teeIdx]); }
+
+// Keep immutable terrain shared. Only tee coordinates, scorecard yardages and pins vary.
+export function build2028(route: number): Geo[] {
+  return DAY_GEOS.map(g => {
+    const h = g.hole, yd = h.yd.slice(), tf = h.tf?.slice() ?? [null,null,null];
+    const offset = route === 0 ? -12 : route === 2 ? 12 :
+      h.n === 6 || h.n === 11 ? -10 : h.n === 14 || h.n === 16 || h.n === 17 ? 10 : h.n % 2 ? -5 : 5;
+    for (let t=0; t<3; t++) {
+      // Never lengthen a Gold par three or move the corrected dogleg markers.
+      if ([2,3,8].includes(h.n) || (t===2 && h.par===3 && offset>0)) continue;
+      const start = teeSpot(g,t), dir = norm(start, g.line[1] || g.center);
+      for(let step=Math.abs(offset);step>=2;step--) {
+        const delta = Math.sign(offset)*step;
+        const p = add(start,dir,-delta);
+        if (lieAt(g,p)!=="tee" || treeAt(g,p) || dist(p,teePos(g,yd[t]))>22) continue;
+        if ((t>0 && yd[t]+delta>=yd[t-1]) || (t<2 && yd[t]+delta<=yd[t+1])) continue;
+        if ((dist(p,g.center)-dist(start,g.center))*Math.sign(delta)<step*.7) continue;
+        tf[t]=p; yd[t]+=delta; break;
+      }
+    }
+    const legal = h.pins.filter(p=>pinLegal(g,[p[1],p[2]]));
+    const pref = route===0 ? "Front" : route===1 ? (h.n%2 ? "Left":"Right") : "Sunday";
+    const pick = legal.find(p=>p[0]===pref) ?? legal.find(p=>p[0]===(route===2?"Back":"Middle")) ?? legal[0];
+    return {...g, hole:{...h, yd, tf, pins:pick?[pick]:h.pins.slice(0,1), tour28:true}};
+  });
+}
+function safeElbow(g:Geo, pos:Pt, max:number):Pt | null {
+  // Search short of the turn for an unobstructed fairway landing.
+  let best:Pt|null=null, reach=0;
+  for(let left=75;left<g.hole.yd[0];left+=4){
+    const p=teePos(g,left), d=dist(pos,p);
+    if(p[1]<=pos[1] || d>max*.94 || d<Math.max(60,reach) || lieAt(g,p)!=="fairway")continue;
+    const u=norm(pos,p);
+    let clear=true;
+    for(let j=2;j<d;j+=2)if(treeAt(g,add(pos,u,j))){clear=false;break;}
+    if(clear){best=p;reach=d;}
+  }
+  return best;
+}
+
+/** Newport 2028: the closest-to-the-hole landing spot within carry whose typical spread stays out of water and OB. */
+function safeLand(g: Geo, pos: Pt, max: number, cup: Pt): Pt | null {
+  const base = norm(pos, cup); let best: Pt | null = null, bs = 1e9;
+  for (let d = max * 0.98; d >= max * 0.55; d -= 4) for (let deg = -45; deg <= 45; deg += 3) {
+    const r = (deg * Math.PI) / 180, u: Pt = [base[0] * Math.cos(r) - base[1] * Math.sin(r), base[0] * Math.sin(r) + base[1] * Math.cos(r)];
+    const p = add(pos, u, d); const rad = Math.max(7, d * 0.09); let ok = true;
+    for (let k = 0; k < 9 && ok; k++) { const q: Pt = k === 0 ? p : [p[0] + Math.cos(k * 0.785) * rad, p[1] + Math.sin(k * 0.785) * rad]; const l = lieAt(g, q); if (l === "water" || l === "ob" || l === "trees") ok = false; }
+    if (!ok) continue; const sc = dist(p, cup) + (lieAt(g, p) === "fairway" ? 0 : 60); if (sc < bs) { bs = sc; best = p; }
+  }
+  return best;
+}

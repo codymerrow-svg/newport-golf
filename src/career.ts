@@ -1,3 +1,5 @@
+import { arcade, arcadeId } from "./arcade";
+import { bonus } from "./bonus28";
 // Career profiles in the cloud, by name + PIN (no accounts). Firestore project "newport-golf".
 // The profile's document id is a slow hash (PBKDF2) of name + PIN, so only someone with both can find it;
 // names are reserved once in /names so two players can't share one. Rules forbid listing either collection.
@@ -59,7 +61,7 @@ export async function pushCareer(login: CareerLogin, saveJson: string): Promise<
 export interface Card { level: number; xpInto: number; xpNeed: number; rounds: number; best: number | null; avgToPar: number | null; handicap: number | null; fir: number | null; gir: number | null; putts: number | null; }
 export function fullRounds(rounds: RoundRec[]): { r: RoundRec; toPar: number; total: number }[] {
   const geos = dayGeos();
-  return rounds.filter((r) => !r.id.startsWith("night-") && !r.id.startsWith("frozen-") && !r.id.startsWith("trial27-") && !r.id.startsWith("daily-") && geos.length === 18 && r.holes.length === 18 && r.holes.every(h => validScore(h?.score)))
+  return rounds.filter((r) => !bonus(r.id).title && !r.id.startsWith("night-") && !r.id.startsWith("frozen-") && !r.id.startsWith("trial27-") && !r.id.startsWith("daily-") && geos.length === 18 && r.holes.length === 18 && r.holes.every(h => validScore(h?.score)))
     .map((r) => ({ r, total: r.holes.reduce((t, h) => t + (h.score as number), 0), toPar: r.holes.reduce((t, h, i) => t + (h.score as number) - geos[i].hole.par, 0) }));
 }
 export interface CompletedRound { r: RoundRec; model: ScorecardModel; toPar: number; total: number; label: string }
@@ -74,7 +76,13 @@ export function completedRounds(rounds: readonly RoundRec[]): CompletedRound[] {
       ? { ...stored, holes: stored.holes.slice(0, 9) } : stored;
     if (!r.holes.every(h => validScore(h?.score))) continue;
     let layout = day, label = "Day 18", length = 18;
-    if (r.id.startsWith("trial27-")) {
+    const special = bonus(r.id);
+    const challenge=arcade[arcadeId(r.id)];
+    if (challenge) {
+      label=challenge.name; layout=challenge.holes.map(n=>day[n-1]); length=layout.length;
+    } else if (special.title) {
+      label = special.title; length = special.school >= 0 ? 9 : 18; layout = day.slice(0,length);
+    } else if (r.id.startsWith("trial27-")) {
       layout = [...day.slice(9, 18), ...day.slice(0, 9)]; label = "2027 Trial"; length = 18;
     } else if (r.id.startsWith("frozen-")) {
       layout = frozenGeos().map(g => g.hole); label = "Frozen Open"; length = 9;

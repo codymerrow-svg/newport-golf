@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {registerHooks} from 'node:module';
-registerHooks({resolve(s,c,next){return next(s==='./season'?s+'.ts':s,c)}});
+registerHooks({resolve(s,c,next){return next(['./season','./arcade','./engine/engine'].includes(s)?s+'.ts':s,c)}});
 const {readCheckpoint,writeCheckpoint,RESUME_KEY,checkpointEvent,checkpointCompletedId}=await import('../src/resume.ts');
 const m=new Map(); const st={getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k)};
 const holes=n=>Array.from({length:n},()=>({score:null,putts:null,fir:null,gir:null}));
@@ -28,3 +28,11 @@ writeCheckpoint(st,{...next,holeIdx:0}); assert.equal(readCheckpoint(st,"",[]),n
 st.setItem(RESUME_KEY,'broken JSON'); assert.equal(readCheckpoint(st,"",[]),null);
 writeCheckpoint(st,null); assert.equal(st.getItem(RESUME_KEY),null);
 console.log("Resume fixtures pass for 7 modes, preserved Daily identity, next unscored hole, completed-ID deduplication, owner isolation and malformed storage");
+
+for(const [id,n] of [['arcade-0-t',6],['arcade-1-t',4],['arcade-2-t',6],['arcade-3-t',9],['sugar-7-t',9],['nwp28-2-t',18]]){
+  writeCheckpoint(st,{...base,id,holes:holes(n)})
+  assert.equal(readCheckpoint(st,"",[])?.id,id)
+}
+writeCheckpoint(st,{...base,id:'arcade-1-wrong',holes:holes(9)})
+assert.equal(readCheckpoint(st,"",[]),null)
+console.log('PASS bonus resume lengths')

@@ -1,3 +1,4 @@
+import { arcade, arcadeId } from "./arcade";
 import type { BallState, HoleRec, Pt } from "./engine/engine";
 type KV = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 import type { Diff, Setup } from "./game";
@@ -31,7 +32,9 @@ export function readCheckpoint(st: KV, owner: string, completed: readonly { id: 
         || completed.some(r => r.id === checkpointCompletedId(x))) return null;
     const ev = checkpointEvent(x);
     if ((x.seasonId || x.dailyDate) && (!ev || !x.preEvent || !int(x.preEvent.tee, 0, 2) || !diffs.includes(x.preEvent.diff) || typeof x.preEvent.gimme !== "boolean" || x.mode !== "day" || x.backNine)) return null;
-    if (!Array.isArray(x.holes) || ![3, 9, 18].includes(x.holes.length)
+    const challenge=arcade[arcadeId(x.id)];
+    if (challenge && (ev || x.backNine || x.mode!=="day")) return null;
+    if (!Array.isArray(x.holes) || (challenge ? x.holes.length!==challenge.holes.length : ![3, 9, 18].includes(x.holes.length))
         || !x.holes.every(h => h && (h.score === null || int(h.score, 1, 20)))
         || (x.backNine && (x.mode !== "day" || x.holes.length !== 9))) return null;
     const n = ev ? ev.holes : x.mode !== "day" ? 9 : x.holes.length;
