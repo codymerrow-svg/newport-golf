@@ -273,6 +273,7 @@ export function puttElevationInfo(g: Geo, from: Pt, cup: Pt, frictionMult = 1): 
 // Off the green (fringe, collars, runoffs) the ball still feels the ground: lidar slope near the green.
 export function offGreenSlope(g: Geo, p: Pt): Pt { const l = lieAt(g, p); if (l !== "fringe" && l !== "fairway" && l !== "rough") return [0, 0]; const s = slopeAt(g, p); return [Math.max(-0.25, Math.min(0.25, s[0])), Math.max(-0.25, Math.min(0.25, s[1]))]; }
 export function rollPutt(g: Geo, from: Pt, aim: Pt, cup: Pt, vMul: number, angErr: number, cap?: [number, number], frictionMult = 1): { path: Pt[]; end: Pt; holed: boolean } {
+  if (g.hole.tour28) frictionMult *= 0.88; // 2028: tournament-fast greens (pins already USGA-legal)
   if (g.hole.ice) cap = [0.5, Math.max(2.2, (cap ?? [0, 2.2])[1] * 1.25)]; // Frozen Open: the "hole" is a 3-ft circle
   const capR = cap ? cap[0] : 1; const capV = cap ? cap[1] : 5.5;
   const D = Math.max(0.05, dist(from, aim)); const u0 = norm(from, aim);
@@ -937,7 +938,8 @@ export function build2028(route: number): Geo[] {
     const legal = h.pins.filter(p=>pinLegal(g,[p[1],p[2]]));
     const pref = route===0 ? "Front" : route===1 ? (h.n%2 ? "Left":"Right") : "Sunday";
     const pick = legal.find(p=>p[0]===pref) ?? legal.find(p=>p[0]===(route===2?"Back":"Middle")) ?? legal[0];
-    return {...g, hole:{...h, yd, tf, pins:pick?[pick]:h.pins.slice(0,1), tour28:true}};
+    const pick2 = h.n === 17 && route === 2 ? (legal.find(p=>p[0]==="Middle") ?? pick) : pick; // fast greens: no Sunday pin on 17
+    return improve2028({...g, hole:{...h, yd, tf, pins:pick2?[pick2]:h.pins.slice(0,1), tour28:true}});
   });
 }
 function safeElbow(g:Geo, pos:Pt, max:number):Pt | null {
@@ -961,7 +963,33 @@ function safeLand(g: Geo, pos: Pt, max: number, cup: Pt): Pt | null {
     const r = (deg * Math.PI) / 180, u: Pt = [base[0] * Math.cos(r) - base[1] * Math.sin(r), base[0] * Math.sin(r) + base[1] * Math.cos(r)];
     const p = add(pos, u, d); const rad = Math.max(7, d * 0.09); let ok = true;
     for (let k = 0; k < 9 && ok; k++) { const q: Pt = k === 0 ? p : [p[0] + Math.cos(k * 0.785) * rad, p[1] + Math.sin(k * 0.785) * rad]; const l = lieAt(g, q); if (l === "water" || l === "ob" || l === "trees") ok = false; }
+    if (ok) { for (let k = 3; k < d - 3 && ok; k += 2) { const t = k / d; if (t > 0.28 && t < 0.78) continue; for (const off of [-3, 0, 3]) { const q = add(add(pos, u, k), [u[1], -u[0]], off); if (treeAt(g, q)) { ok = false; break; } } } } // clear launch and descent
     if (!ok) continue; const sc = dist(p, cup) + (lieAt(g, p) === "fairway" ? 0 : 60); if (sc < bs) { bs = sc; best = p; }
   }
   return best;
+}
+
+// ---------- Newport 2028 course improvements (Tour / USGA / PGA review, Dec 2026) ----------
+// Only the 2028 bonus geos change; the day course is untouched.
+function ring2028(c: Pt, rx: number, ry: number): Pt[] { const r: Pt[] = []; for (let k = 0; k < 20; k++) { const t = (k / 20) * Math.PI * 2; r.push([c[0] + Math.cos(t) * rx, c[1] + Math.sin(t) * ry]); } return r; }
+function improve2028(g: Geo): Geo {
+  const h = g.hole; const polys = g.polys.slice(); let trees = g.trees;
+  const bunker = (c: Pt, rx: number, ry: number) => { const r = ring2028(c, rx, ry); if (r.some((p) => inPoly(p, g.green))) return; polys.push({ k: "b", rings: [r], bb: bbox([r]) } as Poly); };
+  const along = (fromTee: number, side: number): Pt => { const p = teePos(g, Math.max(0, h.yd[0] - fromTee)); return [p[0] + side, p[1]]; };
+  const okTurf = (p: Pt) => lieAt(g, p) === "tee" && !treeAt(g, p); // markers only on existing tee surfaces
+  const gc = g.center, gb = g.green.bb, gfront = gb[1];
+  if (h.n === 8) bunker([gc[0] - 9, gfront - 7], 5, 3.5);                       // guard the go-for-it drive, leave the right lay-up open
+  if (h.n === 6) bunker(along(235, 13), 7, 5);                                    // three look-alike par 4s: each gets its own question
+  if (h.n === 14) bunker(along(225, -13), 7, 5);
+  if (h.n === 17) bunker([gc[0] - 10, gfront - 12], 6, 4);
+  if (h.n === 10) { bunker(along(245, 14), 8, 5); bunker([gc[0] + 10, gfront - 6], 5, 4); } // stronger par 5: driving bunker + front-right greenside
+  const tf = (h.tf?.slice() ?? [null, null, null]) as (Pt | null)[]; const yd = h.yd.slice();
+  if (h.n === 11) { const t = teeSpot(g, 0), d = norm(t, gc); for (let k = 15; k >= 4; k--) { const p = add(t, d, k); if (okTurf(p)) { tf[0] = p; yd[0] -= k; break; } } } // Blue forward: a different club than 4 and 16
+  if (h.n === 18) { const t = teeSpot(g, 0), d = norm(t, gc); const want = Math.max(0, 545 - yd[0]); for (let k = want; k >= 4; k -= 2) { const p = add(t, d, -k); if (okTurf(p) && pipRing(p, g.bound)) { tf[0] = p; yd[0] += k; break; } } } // longer closer
+  if (h.n === 2) { // trim only branches on the stock line, not the whole corner
+    if (!trees) trees = decodeTrees(h); trees = new Uint8Array(trees);
+    const fr = h.fr, tw = h.tw; const segs = [0, 1, 2].map((t) => [teeSpot(g, t), teePos(g, Math.max(0, h.yd[t] - 215))] as [Pt, Pt]);
+    for (let i = 0; i < trees.length; i++) { if (!trees[i]) continue; const cx = i % tw, cy = (i - cx) / tw; const p: Pt = [fr[0] + cx * 2 + 1, fr[1] - cy * 2 - 1]; if (segs.some(([a, b]) => distSeg(p, a, b) < 3)) trees[i] = 0; }
+  }
+  return { ...g, polys, trees, hole: { ...h, tf, yd } };
 }
