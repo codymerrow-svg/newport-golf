@@ -814,20 +814,19 @@ export default function App() {
         return (
           <div className="home" role="dialog" aria-label="Main menu">
             {homeMenu === "bonus"
-              ? <div className="home-brand bonus-brand"><img src="ngc-wordmark.webp" alt="Newport Golf Club" width={118} height={100} /><small>2027 BONUS</small></div>
+              ? <div className="home-brand bonus-brand"><img src="ngc-wordmark.png" alt="Newport Golf Club" width={86} height={72} /><small>2027 BONUS</small></div>
               : <div className="home-brand"><small>NEWPORT, NEW HAMPSHIRE</small><h1>Newport<br />Golf Club</h1></div>}
             <nav className="home-nav">
               {items.map((it, i) => (
                 <button key={it.label} className={"home-btn" + (i === 0 ? " first" : "") + (it.label === "Glow Golf" ? " neon" : "")} style={{ marginLeft: `${Math.abs(i - 2.5) * 10}px` }}
                   onClick={it.act} onFocus={() => setHomeTip(it.tip)} onMouseEnter={() => setHomeTip(it.tip)} onTouchStart={() => setHomeTip(it.tip)}>
-                  {homeMenu === "bonus" && it.label !== "Frozen Open" && it.label !== "Glow Golf" && it.label !== "‹ Back" && <img className="home-badge ngc" src="ngc-mono.webp" alt="" width={44} height={44} loading="lazy" />}
-                  {it.label === "Frozen Open" && <img className="home-badge" src="frozen-badge.webp" alt="2027 Newport Winter Carnival badge" width={44} height={44} loading="lazy" />}
+                                    {it.label === "Frozen Open" && <img className="home-badge" src="frozen-badge.webp" alt="2027 Newport Winter Carnival badge" width={44} height={44} loading="lazy" />}
                   <span>{it.label}</span>
                 </button>
               ))}
             </nav>
             {finishedScore && <button type="button" className="home-recap" onClick={() => setSheet("scorecard")} aria-label="View your last round's scorecard">
-              {/Night|Frozen|Trial|Daily/.test(finishedScore.model.label) && <img className="recap-seal" src="ngc-seal.webp" alt="Newport Golf Club seal" width={56} height={56} />}
+              {/Night|Frozen|Trial|Daily/.test(finishedScore.model.label) && <img className="recap-seal" src="ngc-seal.png" alt="Newport Golf Club seal" width={56} height={56} />}
               <small>Last round · {finishedScore.model.label}</small>
               <b>{finishedScore.model.total} <span>({finishedScore.model.toPar === 0 ? "E" : (finishedScore.model.toPar > 0 ? "+" : "") + finishedScore.model.toPar})</span></b>
               <small>{finishedScore.model.putts != null ? finishedScore.model.putts + " putts · " : ""}{finishedScore.model.gir?.known ? "GIR " + finishedScore.model.gir.made + "/" + finishedScore.model.gir.known + " · " : ""}View scorecard ›</small>

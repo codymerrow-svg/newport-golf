@@ -407,11 +407,12 @@ textarea { width: 100%; margin-top: 8px; border-radius: 10px; border: 1px solid 
 
 /* 2027 Bonus branding (Newport pine logos) */
 .bonus-brand { display: flex; align-items: center; gap: 12px; }
-.bonus-brand img { background: #fff; border-radius: 14px; padding: 6px 10px; height: 88px; width: auto; }
+.bonus-brand { margin-bottom: 18px; }
+.bonus-brand img { height: 72px; width: auto; filter: drop-shadow(0 1px 6px rgba(0,0,0,.45)); }
 .bonus-brand small { letter-spacing: .22em; font-size: 12px; color: #9fe3b8; font-weight: 700; }
 .home-btn .home-badge.ngc { background: #fff; border-radius: 10px; padding: 3px; object-fit: contain; }
 .home-recap { position: relative; }
-.home-recap .recap-seal { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); width: 56px; height: 56px; border-radius: 50%; background: #fff; }
+.home-recap .recap-seal { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); width: 56px; height: 56px; border-radius: 50%; }
 
 /* Glow Golf: neon sign */
 .home-btn.neon { background: #07060f !important; border: 2px solid #ff3df2; box-shadow: 0 0 6px #ff3df2, 0 0 18px rgba(255,61,242,.55), inset 0 0 10px rgba(255,61,242,.35); }
