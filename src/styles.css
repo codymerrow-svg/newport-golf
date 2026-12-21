@@ -441,3 +441,16 @@ textarea { width: 100%; margin-top: 8px; border-radius: 10px; border: 1px solid 
 .arc-goal{background:#103436;color:#acffcc;padding:6px 10px;font:600 13px/1.4 system-ui;border-radius:9px}
 
 .home .home-btn.stripe span { color: #ff8a2b !important; text-shadow: 0 1px 3px #000, 0 0 8px rgba(255,120,30,.45); }
+
+/* Info menu */
+.info-btn { width: 100%; min-height: 44px; margin: 6px 0; }
+.info-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.info-tabs button { flex: 1 1 40%; min-height: 40px; }
+.info-modes { display: grid; gap: 10px; margin: 0; }
+.info-modes dt { font-weight: 800; color: #9fe3b8; }
+.info-modes dd { margin: 2px 0 0; font-size: 14px; line-height: 1.35; }
+.info-holes { display: grid; grid-template-columns: repeat(9, 1fr); gap: 4px; margin-bottom: 8px; }
+.info-holes button { min-height: 36px; padding: 0; font-weight: 700; }
+.info-holes button.on, .info-tabs button.on { background: #2fbf71; color: #062; }
+.info-ba { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.info-ba small { display: block; margin-bottom: 4px; color: #9fe3b8; }

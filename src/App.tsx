@@ -32,7 +32,8 @@ import { dropBall, DROP_LIES,
 
 const PLAYER = "Player 1";
 const CREDITS = "Map data © OpenStreetMap contributors (ODbL) · Elevation: USGS 3DEP lidar · Weather: National Weather Service";
-type Sheet = null | "club" | "shot" | "menu" | "caddie" | "bag" | "career" | "scorecard" | "turn";
+type Sheet = null | "club" | "shot" | "menu" | "caddie" | "bag" | "career" | "scorecard" | "turn" | "info";
+const Info = lazy(() => import("./Info"));
 /** 2027 Trial "grab and go" at the turn: bulk-prepped, ready the moment you ask, nothing cooked to order. */
 const TURN_FOOD: [string, string][] = [
   ["Hot dog in a foil wrap (held in the warmer)", "$3"], ["Breakfast burrito (warmer)", "$5"], ["Egg & cheese on an English muffin (warmer)", "$4"],
@@ -610,6 +611,12 @@ export default function App() {
 
       {/* one sheet at a time */}
       {sheet && <div className="scrim" onClick={() => setSheet(null)} />}
+      {sheet === "info" && (
+        <div className="sheet tall">
+          <SheetHeader title="Info" onClose={() => setSheet("menu")} />
+          <Suspense fallback={<p className="small">Loading…</p>}><Info /></Suspense>
+        </div>
+      )}
       {sheet === "turn" && (
         <div className="sheet tall">
           <SheetHeader title="Grab and go · at the turn" onClose={() => setSheet(null)} />
@@ -690,6 +697,7 @@ export default function App() {
             <button key={i} className={i === holeIdx ? "on" : ""} onClick={() => setHoleIdx(i)}>{g.hole.n}<small>{holes[i].score ?? ""}</small></button>
           ))}</div>
           {event && <p className="small">Playing <b>{event.name}</b> (target {fmtToPar(event.target)}). <button className="linkish" onClick={quitEvent}>Quit event</button></p>}
+          <button type="button" className="info-btn" onClick={() => setSheet("info")}>Info: modes, tee maps, 3D greens, 2028 changes</button>
           <button onClick={startNight} className="nightbtn">{night ? "Restart Night Nine" : "Night Nine (under the lights)"}</button>
           <button className="primary" onClick={() => startQuick(18, false)}>New round</button>
           <div className="row">
