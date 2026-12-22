@@ -431,13 +431,13 @@ export default function App() {
         // auto-advance to the next hole still to play
         const n = holesInRound; let next = (holeIdx + 1) % n; while (nh[next].score !== null && next !== holeIdx) next = (next + 1) % n;
         const nextCourse = cIdx(next);
-        if (trial && !night && !event && holeIdx === 8 && next === 9) setTimeout(() => setSheet("turn"), 2700);
         const nextGeo = getGeos()[nextCourse];
         const nextHole = holeCtx(nextCourse, teeIdx, event ? pinFor(event, nextCourse, nextGeo.hole.pins.length) : undefined);
         const nextBall = freshBall(nextHole), nextCond = getConditions(nextHole, nextCourse);
         checkpoint(next, nh, nextBall, autoSetup(nextHole, nextBall, clubs, nextCond.wind, diff), nextHole, nextCond);
         const advancingRound = roundId.current;
-        setTimeout(() => { if (roundId.current === advancingRound) setHoleIdx(next); }, 2600);
+        setTimeout(() => { if (roundId.current === advancingRound) setHoleIdx((cur) => cur === holeIdx ? next : cur); }, 2600); // unless the player already picked another hole
+        if (trial && !night && !event && holeIdx === 8 && next === 9) setTimeout(() => { if (roundId.current === advancingRound) setSheet("turn"); }, 2700);
       }
     } else {
       const nextSetup = autoSetup(h, out.ball, clubs, wind, diff, true);
