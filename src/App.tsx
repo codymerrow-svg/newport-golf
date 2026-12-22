@@ -505,7 +505,7 @@ export default function App() {
   const startEvent = (ev: Event | DailyEvent) => {
     if ("dateKey" in ev && golfer.done.includes(dailyKey(ev.dateKey))) return;
     clearResume();
-    setFinishedScore(null); leaveNight();
+    setFinishedScore(null); leaveNight(); setCourseMode(false); // a PGA Tour round leaves the black-tee course loaded
     if (!preEvent.current) preEvent.current = { tee: teeIdx, diff, gimme };
     setBackNine(false); setTrial(false); setEvent(ev); setTeeIdx(ev.tee); setDiff(ev.diff); setGimme(ev.diff === "Beginner" || ev.diff === "Amateur");
     setSeed(ev.seed); setHoles(emptyHoles().slice(0, ev.holes));
