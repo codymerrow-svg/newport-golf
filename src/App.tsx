@@ -831,7 +831,7 @@ export default function App() {
           <MainBoard tee={finishedScore?.tee ?? teeIdx} diff={DIFFS.indexOf(finishedScore?.diff ?? diff)} refresh={posting} />
           {(() => {
             const geos = getGeos();
-            const best = save.rounds.filter((r) => !bonus(r.id).title && tourPro(r.id)<0 && arcadeId(r.id)<0 && r.holes.length === geos.length && r.holes.every((x) => x.score !== null))
+            const best = save.rounds.filter((r) => !bonus(r.id).title && tourPro(r.id)<0 && arcadeId(r.id)<0 && (!night || r.id.startsWith(frozen ? "frozen-" : "night-")) && r.holes.length === geos.length && r.holes.every((x) => x.score !== null))
               .map((r) => r.holes.reduce((t, x, i) => t + (x.score as number) - geos[i].hole.par, 0)).sort((a, b) => a - b)[0];
             return best !== undefined ? <p className="muted small">Your best, any tees or difficulty: {fmtToPar(best)}</p> : null;
           })()}
