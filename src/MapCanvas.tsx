@@ -166,7 +166,7 @@ export default function MapCanvas(p: Props) {
   const pDown = (e: React.PointerEvent) => {
     ptrs.current.set(e.pointerId, [e.clientX, e.clientY]);
     if (ptrs.current.size >= 2) { if (dragRef.current) clearDrag(); const [mx, my] = mid(); panning.current = { mx, my, d: spread() }; try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* ignore */ } return; }
-    if (!panning.current) { const top = Math.min(...[".dock", ".meter", ".punch-btn"].map((q) => document.querySelector(q)?.getBoundingClientRect().top ?? 1e9)); if (e.clientY >= top - 10) { ptrs.current.delete(e.pointerId); return; } onDown(e); } // never aim from the hit bar or below
+    if (!panning.current) { const top = Math.min(...[".dock", ".meter"].map((q) => document.querySelector(q)?.getBoundingClientRect().top ?? 1e9)); if (e.clientY >= top - 10) { ptrs.current.delete(e.pointerId); return; } onDown(e); } // never aim from the hit bar or below
   };
   const pMove = (e: React.PointerEvent) => {
     if (ptrs.current.has(e.pointerId)) ptrs.current.set(e.pointerId, [e.clientX, e.clientY]);

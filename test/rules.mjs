@@ -4,16 +4,17 @@ import * as E from '../src/engine/engine.ts'
 E.initEngine(JSON.parse(fs.readFileSync('public/course.json','utf8')))
 const G=E.getGeos(); const W={mph:8,v:[0.6,0.8],tempF:70}
 let water=0,ob=0,drops=0,bad=[]
-E.setRng(E.mulberry(7))
+const rnd=E.mulberry(99); E.setRng(E.mulberry(7)) // fixed seeds: a failure always repeats
 for(const g of G){ const tee=E.teeSpot(g,1)
-  for(let k=0;k<300;k++){
-    const aim=[g.center[0]+(E.gauss()*45),g.center[1]-(Math.random()*120)]
-    const ci=Math.floor(Math.random()*13); const r=E.simulate(g,tee,'tee',E.DEFAULT_CLUBS[ci],60+Math.random()*40,aim,W,g.center,['Straight','Draw','Fade','Hook','Slice'][k%5]||'Straight')
+  for(let k=0;k<3000;k++){
+    const aim=[g.center[0]+(E.gauss()*45),g.center[1]-(rnd()*120)]
+    const ci=Math.floor(rnd()*13); const r=E.simulate(g,tee,'tee',E.DEFAULT_CLUBS[ci],60+rnd()*40,aim,W,g.center,['Straight','Draw','Fade','Hook','Slice'][k%5]||'Straight')
     const lf=E.lieAt(g,r.final)
     if(r.note.includes('water')){ water++
       if(r.penalty!==1) bad.push(`H${g.hole.n} water penalty ${r.penalty}`)
       if(lf==='water') bad.push(`H${g.hole.n} water drop lands in water`)
-      if(E.dist(r.final,g.center)+1<E.dist(r.end,g.center)-30) bad.push(`H${g.hole.n} water drop well nearer the hole`) }
+      { const u=E.norm(r.end,tee); let m=r.end; for(let j=0;j<600&&E.lieAt(g,m)==='water';j++) m=E.add(r.end,u,j) // where it crossed the edge
+        if(E.dist(r.final,g.center)<E.dist(m,g.center)-0.01) bad.push(`H${g.hole.n} water drop nearer the hole than where it crossed`) } }
     if(r.note.includes('Out of bounds')||r.note.includes('out of bounds')){ ob++
       if(r.penalty!==1||E.dist(r.final,tee)>0.01) bad.push(`H${g.hole.n} OB not stroke-and-distance`) }
   }

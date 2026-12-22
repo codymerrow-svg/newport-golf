@@ -259,7 +259,7 @@ export function fairwayDrop(g: Geo, pos: Pt, cup: Pt): Pt | null {
   }
   return null;
 }
-export function waterDrop(g: Geo, entry: Pt, from: Pt): Pt { const d = norm(entry, from); let p = entry; const max = dist(entry, from); for (let k = 0; k < max; k += 1) { p = add(entry, d, k); if (lieAt(g, p) !== "water") { const q = add(p, d, 2); const l = lieAt(g, q); return l === "water" || l === "ob" ? p : q; } } return from; }
+export function waterDrop(g: Geo, entry: Pt, from: Pt): Pt { const d = norm(entry, from); let p = entry; const max = dist(entry, from); for (let k = 0; k < max; k += 1) { p = add(entry, d, k); if (lieAt(g, p) !== "water") { const q = add(p, d, 2); const l = lieAt(g, q); return l === "water" || l === "ob" || dist(q, g.center) < dist(p, g.center) ? p : q; } } return from; } // p is where it crossed the edge; a pond past the green must not give a drop nearer the hole
 export function cupCheck(from: Pt, stop: Pt, cup: Pt, tol: number, maxOver: number): boolean { const L = dist(from, stop); if (L < 0.01) return dist(stop, cup) < tol; const u = norm(from, stop); const along = (cup[0] - from[0]) * u[0] + (cup[1] - from[1]) * u[1]; const lat = Math.abs((cup[0] - from[0]) * u[1] - (cup[1] - from[1]) * u[0]); const over = L - along; if (along < 0 || over < -0.05) return false; return lat < (over > maxOver ? tol * 0.35 : tol); }
 
 // ---------- putting physics on the sloped green ----------
