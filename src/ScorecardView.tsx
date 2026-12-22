@@ -1,10 +1,9 @@
 import { RoundForm } from "./RoundForm";
 import { ScoreImage } from "./ScoreImage";
 import { useState } from "react";
-import { TEES } from "./engine/engine";
 import type { SGTotals } from "./engine/engine";
 import { fmtToPar } from "./game";
-import { shareScorecard } from "./scorecard";
+import { shareScorecard, teesText } from "./scorecard";
 import type { ScorecardModel } from "./scorecard";
 
 const CATEGORIES = [
@@ -64,7 +63,7 @@ export function ScorecardView({ model, tee }: { model: ScorecardModel; tee: numb
   const layout = model.holes.length;
   return <section className="round-scorecard" aria-label={model.label + " scorecard"}>
     <div className="round-scorecard-top">
-      <div><b>{model.label}</b><small>{model.label.toLowerCase().match(/night|frozen/) !== null ? "Fixed tees" : TEES[tee] + " tees"} · {model.played}/{layout} holes</small></div>
+      <div><b>{model.label}</b><small>{teesText(model.label, tee)} · {model.played}/{layout} holes</small></div>
       <div className="round-total"><small>Total</small><b>{model.played ? `${model.total} · ${fmtToPar(model.toPar)}` : "–"}</b></div>
     </div>
     {layout > 0 && <NineTable holes={model.holes.slice(0, 9)} label={layout >= 9 ? "Out" : "Total"} />}
@@ -77,7 +76,7 @@ export function ScorecardView({ model, tee }: { model: ScorecardModel; tee: numb
     {model.highlight && <p className="small">{model.highlight}</p>}
     <SGStrip sg={model.sg} />
     <RoundForm model={model} />
-    {model.played > 0 && <ScoreImage key={JSON.stringify([model, tee])} model={model} tee={/night|frozen/i.test(model.label) ? "Fixed tees" : TEES[tee]+" tees"} />}
+    {model.played > 0 && <ScoreImage key={JSON.stringify([model, tee])} model={model} tee={teesText(model.label, tee)} />}
     {recap && <>
       <button type="button" className="scorecard-copy" onClick={doCopy}>Copy text recap</button>
       {copy?.text === recap && (copy.copied

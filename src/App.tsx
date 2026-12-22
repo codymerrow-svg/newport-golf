@@ -27,7 +27,7 @@ import MapCanvas, { Flight, PuttReadMode } from "./MapCanvas";
 import SwingMeter from "./SwingMeter";
 import { meterOutcome, METER_TOL } from "./engine/engine";
 import { ScorecardView, SGStrip } from "./ScorecardView";
-import { scorecard, recordHole } from "./scorecard";
+import { scorecard, recordHole, teesText } from "./scorecard";
 import { postScore } from "./leaderboard";
 import { CareerLogin, CAREER_KEY, createCareer, loadCareer, pushCareer, playerCard, completedRounds, careerStrokesGained, BALLS, titleFor, validName, validPin } from "./career";
 import { emptySave, storage } from "./engine/save";
@@ -973,7 +973,7 @@ export default function App() {
             <h3>Round history</h3>
             {hist.length ? hist.map(({ r, toPar, total, label, model }) => (
               <div key={r.id} className="hist">
-                <button onClick={() => setOpenRound(openRound === r.id ? null : r.id)} aria-expanded={openRound === r.id}><b>{fmtToPar(toPar)}</b> ({total}) · {label === "Night 9" ? "Fixed tees" : TEES[r.tee] ?? "Tee not recorded"} · {fmtDate(r.date)} · {label}</button>
+                <button onClick={() => setOpenRound(openRound === r.id ? null : r.id)} aria-expanded={openRound === r.id}><b>{fmtToPar(toPar)}</b> ({total}) · {teesText(label, r.tee)} · {fmtDate(r.date)} · {label}</button>
                 {openRound === r.id && (
                   <ScorecardView model={model} tee={r.tee} />
                 )}
