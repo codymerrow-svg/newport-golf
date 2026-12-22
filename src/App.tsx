@@ -610,7 +610,7 @@ export default function App() {
       {rangeOpen && <Suspense fallback={<div role="status">Loading range…</div>}><SmashRange close={()=>setRangeOpen(false)}/></Suspense>}
       {intro && !flight && !night && <Heritage hole={courseHoleIdx} tee={teeIdx} cup={h.cup} onDone={()=>setIntro(false)}/>}
       <MapCanvas h={h} ball={ball} clubs={clubs} s={s} wind={wind} diff={diff} shape={shape} boost={boost}
-        flight={flight} onImpact={onImpact} onFlightDone={onFlightDone} onAim={onAim} onPuttPreview={setDragPace} showRead={showRead} puttReadMode={puttReadMode} ballColor={ballColor} night={night} frozen={frozen} zoom={putt ? puttZoom : 1} />
+        flight={flight} onImpact={onImpact} onFlightDone={onFlightDone} onAim={onAim} onPuttPreview={setDragPace} showRead={showRead} puttReadMode={puttReadMode} ballColor={ballColor} night={night} frozen={frozen} zoom={putt ? puttZoom : 1} meter={swingMode === "Meter"} />
 
       {/* Stack the result below the actual HUD height, even when expanded. */}
       <div className="top-stack">

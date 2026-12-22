@@ -15,7 +15,7 @@ export interface Flight { r: ShotResult; t0: number; d1: number; d2: number; }
 interface Props {
   h: HoleCtx; ball: BallState; clubs: Club[]; s: Setup; wind: Wind; diff: Diff; shape: string; boost: boolean;
   onImpact?: (stage: "land" | "cup", lie: Lie) => void;
-  flight: Flight | null; onFlightDone: () => void; onAim: (p: Pt, ft?: number) => void; onPuttPreview?: (ft: number | null) => void; showRead: boolean; puttReadMode: PuttReadMode; ballColor?: string; night?: boolean; frozen?: boolean; zoom?: number;
+  flight: Flight | null; onFlightDone: () => void; onAim: (p: Pt, ft?: number) => void; onPuttPreview?: (ft: number | null) => void; showRead: boolean; puttReadMode: PuttReadMode; ballColor?: string; night?: boolean; frozen?: boolean; zoom?: number; meter?: boolean;
 }
 type Impact = { stage: "land" | "cup"; lie: Lie; pos: Pt; at: number };
 const IMPACT_MS = 320;
@@ -139,7 +139,7 @@ export default function MapCanvas(p: Props) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const cvRef = useRef<HTMLCanvasElement | null>(null);
   const baseRef = useRef<{ key: string; cv: HTMLCanvasElement | null }>({ key: "", cv: null });
-  const sizeRef = useRef({ w: 390, h: 700, dpr: 2 });
+  const sizeRef = useRef({ w: 390, h: 700, dpr: 2, safeB: 0 });
   const aimRef = useRef<Pt | null>(null); // live aim while dragging
   const paceRef = useRef<number | null>(null);
   const dragRef = useRef<{
@@ -182,13 +182,22 @@ export default function MapCanvas(p: Props) {
     onUp(e);
   };
   const pCancel = (e: React.PointerEvent) => { ptrs.current.delete(e.pointerId); if (panning.current) { if (ptrs.current.size === 0) panning.current = null; return; } onCancel(e); };
+  // The swing meter sits above the dock: lift the ball clear of it, zooming out a touch only if the flag has no room to move up.
   const viewBase = (): View => {
+    const v = viewFit(), P = propsRef.current, { w, h: H, safeB } = sizeRef.current;
+    if (w > H) return { ...v, cx: v.cx + w * 0.18 / v.s }; // sideways, the dock and meter fill the right half
+    if (!P.meter) return v;
+    const y = (q: Pt) => H / 2 - (q[1] - v.cy) * v.s, by = y(P.ball.pos), cy = y(P.h.cup), over = by - (H - safeB - 176); if (over <= 0) return v;
+    const up = Math.min(over, Math.max(0, cy - 130)), k = by - cy > 60 ? (by - over - cy + up) / (by - cy) : 1, s = v.s * Math.max(0.6, k);
+    return { ...v, s, cy: P.ball.pos[1] + (H / 2 - safeB - 176) / s };
+  };
+  const viewFit = (): View => {
     const { h, ball } = propsRef.current; const { w, h: H } = sizeRef.current;
     const mode = dist(ball.pos, h.cup) < 32 ? "green" : "hole";
     const v = computeView(h.g, mode, ball.pos, h.tee, h.cup, w, H);
     if (mode === "hole" && propsRef.current.frozen) { const s2 = v.s * 1.55; const m: Pt = [ball.pos[0] + (h.cup[0] - ball.pos[0]) * 0.5, ball.pos[1] + (h.cup[1] - ball.pos[1]) * 0.5]; return { ...v, s: s2, cx: m[0], cy: m[1] - 40 / s2 }; }
-    // Sideways phones can't fit the whole hole: keep the ball on screen instead of below the edge.
-    if (mode === "hole" && w > H) return { ...v, cy: Math.min(v.cy - 40 / v.s, ball.pos[1] + (H / 2 - 50) / v.s) };
+    // Sideways phones can't fit the whole hole: show the ball and the next 280 yards.
+    if (mode === "hole" && w > H) { const s2 = Math.min(v.s, (H - 120) / Math.max(60, Math.min(280, h.cup[1] - ball.pos[1] + 15))); return { ...v, s: s2, cy: ball.pos[1] + (H / 2 - 50) / s2 }; }
     if (mode === "hole") return { ...v, cy: v.cy - 40 / v.s }; // lift the hole clear of the thumb dock
     const z = propsRef.current.zoom ?? 1; if (z === 1) return v;
     const c = ball.pos, m: Pt = [(ball.pos[0] + h.cup[0]) / 2, (ball.pos[1] + h.cup[1]) / 2]; const f = Math.min(1, 0.4 * z); // zoom toward the ball
@@ -274,6 +283,10 @@ export default function MapCanvas(p: Props) {
         ctx.save();
         ctx.strokeStyle = treeDanger ? "rgba(255,90,78,0.98)" : treeWarn ? "rgba(255,196,80,0.98)" : "rgba(255,255,255,0.85)"; ctx.lineWidth = treeDanger || treeWarn ? 2.5 : 2; ctx.setLineDash([6, 4]);
         ctx.beginPath(); traceAir(ball.pos, di.center, di.bulge); ctx.stroke(); ctx.restore();
+        const col = di.hazardPct >= 34 ? "255,122,110" : di.hazardPct >= 9 ? "255,196,80" : "120,230,140";
+        ctx.save(); ctx.translate(X(di.center), Y(di.center)); ctx.rotate(-di.angle);
+        ctx.beginPath(); ctx.ellipse(0, 0, di.rx * v.s, di.ry * v.s, 0, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(${col},0.16)`; ctx.fill(); ctx.strokeStyle = `rgba(${col},0.9)`; ctx.lineWidth = 1.5; ctx.setLineDash([5, 4]); ctx.stroke(); ctx.setLineDash([]); ctx.restore();
         if (tr.hit && (treeDanger || treeWarn)) {
           const hx = X(tr.hit), hy = Y(tr.hit), c = treeDanger ? "#ff5a4e" : "#ffc450";
           ctx.save(); ctx.setLineDash([]); ctx.lineCap = "round";
@@ -289,10 +302,6 @@ export default function MapCanvas(p: Props) {
           ctx.lineWidth = 4; ctx.strokeStyle = "rgba(4,29,23,.85)"; ctx.strokeText(label, lx, ly); ctx.fillStyle = c; ctx.fillText(label, lx, ly);
           ctx.restore();
         }
-        const col = di.hazardPct >= 34 ? "255,122,110" : di.hazardPct >= 9 ? "255,196,80" : "120,230,140";
-        ctx.save(); ctx.translate(X(di.center), Y(di.center)); ctx.rotate(-di.angle);
-        ctx.beginPath(); ctx.ellipse(0, 0, di.rx * v.s, di.ry * v.s, 0, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(${col},0.16)`; ctx.fill(); ctx.strokeStyle = `rgba(${col},0.9)`; ctx.lineWidth = 1.5; ctx.setLineDash([5, 4]); ctx.stroke(); ctx.setLineDash([]); ctx.restore();
       }
       // Faint straight reference to the aim reticle, separate from estimated flight.
       ctx.strokeStyle = P.frozen ? (putt ? "rgba(20,45,85,0.9)" : "rgba(20,45,85,0.45)") : putt ? "rgba(255,255,255,0.9)" : "rgba(255,255,255,0.35)"; ctx.lineWidth = P.frozen ? 2 : 1.5; ctx.beginPath(); ctx.moveTo(X(ball.pos), Y(ball.pos)); ctx.lineTo(X(target), Y(target)); ctx.stroke();
@@ -367,7 +376,7 @@ export default function MapCanvas(p: Props) {
     const el = wrapRef.current; const cv = cvRef.current; if (!el || !cv) return;
     const upd = () => {
       const r = el.getBoundingClientRect(); const dpr = Math.min(2, window.devicePixelRatio || 1);
-      sizeRef.current = { w: Math.max(200, Math.round(r.width)), h: Math.max(300, Math.round(r.height)), dpr };
+      sizeRef.current = { w: Math.max(200, Math.round(r.width)), h: Math.max(300, Math.round(r.height)), dpr, safeB: parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--safe-b")) || 0 };
       cv.width = sizeRef.current.w * dpr; cv.height = sizeRef.current.h * dpr; cv.style.width = sizeRef.current.w + "px"; cv.style.height = sizeRef.current.h + "px";
       baseRef.current.key = ""; request();
     };
@@ -378,7 +387,7 @@ export default function MapCanvas(p: Props) {
   useEffect(() => {
     if (!dragRef.current) { aimRef.current = null; paceRef.current = null; }
     request();
-  }, [p.h, p.ball, p.s, p.wind, p.diff, p.shape, p.boost, p.flight, p.clubs, p.showRead, p.puttReadMode, p.zoom]);
+  }, [p.h, p.ball, p.s, p.wind, p.diff, p.shape, p.boost, p.flight, p.clubs, p.showRead, p.puttReadMode, p.zoom, p.meter]);
   useEffect(() => () => { if (beadTimer.current) clearTimeout(beadTimer.current); if (rafRef.current) cancelAnimationFrame(rafRef.current); }, []);
 
   const toWorld = (sx: number, sy: number): Pt => { const v = viewOf(); const { w, h } = sizeRef.current; return [v.cx + (sx - w / 2) / v.s, v.cy - (sy - h / 2) / v.s]; };
