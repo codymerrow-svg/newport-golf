@@ -37,3 +37,13 @@ for(const [id,n] of [['arcade-0-t',6],['arcade-1-t',4],['arcade-2-t',6],['arcade
 writeCheckpoint(st,{...base,id:'arcade-1-wrong',holes:holes(9)})
 assert.equal(readCheckpoint(st,"",[]),null)
 console.log('PASS bonus resume lengths')
+for(const id of ['tour-4-invalid','tour-9-invalid','tour-0-','tour-10-invalid']){
+  writeCheckpoint(st,{...base,id})
+  assert.equal(readCheckpoint(st,"",[]),null,id)
+}
+for(let i=0;i<4;i++){
+  const id='tour-'+i+'-valid'
+  writeCheckpoint(st,{...base,id})
+  assert.equal(readCheckpoint(st,"",[])?.id,id)
+}
+console.log('PASS tour checkpoint bounds')

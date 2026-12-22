@@ -38,6 +38,8 @@ export function readCheckpoint(st: KV, owner: string, completed: readonly { id: 
         || completed.some(r => r.id === checkpointCompletedId(x))) return null;
     const ev = checkpointEvent(x);
     if ((x.seasonId || x.dailyDate) && (!ev || !x.preEvent || !int(x.preEvent.tee, 0, 2) || !diffs.includes(x.preEvent.diff) || typeof x.preEvent.gimme !== "boolean" || x.mode !== "day" || x.backNine)) return null;
+    // A missing tour profile would crash the bag and HUD on startup.
+    if (x.id.startsWith("tour-") && !/^tour-[0-3]-.+$/.test(x.id)) return null;
     const challenge=arcade[arcadeId(x.id)];
     if (challenge && (ev || x.backNine || x.mode!=="day")) return null;
     if (!Array.isArray(x.holes) || (challenge ? x.holes.length!==challenge.holes.length : ![3, 9, 18].includes(x.holes.length))

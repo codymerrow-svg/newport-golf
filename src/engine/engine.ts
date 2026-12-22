@@ -303,19 +303,19 @@ export function cupCheck(from: Pt, stop: Pt, cup: Pt, tol: number, maxOver: numb
 export const FRICTION = 0.6; // yd/s^2, about stimp 10
 export const GRAV = 10.73;   // yd/s^2 per unit grade
 // Straight-line energy estimate, not a prediction of break or capture.
+function effectivePuttFrictionMult(g: Geo, frictionMult: number): number { return g.hole.tour28 ? frictionMult * 0.88 : frictionMult; }
 export function puttElevationInfo(g: Geo, from: Pt, cup: Pt, frictionMult = 1): { inches: number; playsFt: number } {
   const riseFt = greenZ(g, cup) - greenZ(g, from);
-  return { inches: Math.round(riseFt * 12), playsFt: Math.max(0, dist(from, cup) * 3 + (GRAV / (FRICTION * frictionMult)) * riseFt) };
+  return { inches: Math.round(riseFt * 12), playsFt: Math.max(0, dist(from, cup) * 3 + (GRAV / (FRICTION * effectivePuttFrictionMult(g, frictionMult))) * riseFt) };
 }
 // Off the green (fringe, collars, runoffs) the ball still feels the ground: lidar slope near the green.
 export function offGreenSlope(g: Geo, p: Pt): Pt { const l = lieAt(g, p); if (l !== "fringe" && l !== "fairway" && l !== "rough") return [0, 0]; const s = slopeAt(g, p); return [Math.max(-0.25, Math.min(0.25, s[0])), Math.max(-0.25, Math.min(0.25, s[1]))]; }
 export function rollPutt(g: Geo, from: Pt, aim: Pt, cup: Pt, vMul: number, angErr: number, cap?: [number, number], frictionMult = 1): { path: Pt[]; end: Pt; holed: boolean } {
-  if (g.hole.tour28) frictionMult *= 0.88; // 2028: tournament-fast greens (pins already USGA-legal)
   if (g.hole.ice) cap = [0.5, Math.max(2.2, (cap ?? [0, 2.2])[1] * 1.25)]; // Frozen Open: the "hole" is a 3-ft circle
   const capR = cap ? cap[0] : 1; const capV = cap ? cap[1] : 5.5;
   const D = Math.max(0.05, dist(from, aim)); const u0 = norm(from, aim);
   const ca = Math.cos(angErr), sa = Math.sin(angErr); const u: Pt = [u0[0] * ca - u0[1] * sa, u0[0] * sa + u0[1] * ca];
-  const fr = FRICTION * frictionMult;
+  const fr = FRICTION * effectivePuttFrictionMult(g, frictionMult);
   const onG0 = inPoly(from, g.green); const k0 = onG0 ? fr : fr * 2.5;
   let v0 = Math.sqrt(2 * k0 * D) * vMul; let p: Pt = [from[0], from[1]]; let vx = u[0] * v0, vy = u[1] * v0;
   const path: Pt[] = [[p[0], p[1]]]; const dt = 0.01;

@@ -27,4 +27,7 @@ export function proBag(i: number): Club[] {
     return { ...c, carry: Math.round(c.carry * k), disp: c.disp * d };
   });
 }
-export const tourPro = (id: string): number => { const m = /^tour-(\d)-/.exec(id); return m ? Number(m[1]) : -1; };
+export const tourPro = (id: string): number => {
+  const m = /^tour-(\d)-.+$/.exec(id);
+  return m && Number(m[1]) < PROS.length ? Number(m[1]) : -1;
+};
