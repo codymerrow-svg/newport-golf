@@ -1010,7 +1010,7 @@ export default function App() {
             { label: "Glow Golf", tip: "Nine crossover holes under the lights. Holes 2–4 are dark tonight.", act: go(startNight) },
             { label: "2027 Trial", tip: "All 18, back nine first: start on 10, make the turn at the clubhouse, finish on 9.", act: go(startTrial) },
             { label: "Frozen Open", tip: "2027 Newport Winter Carnival: 9 snowy holes by the clubhouse, ice greens, neon balls.", act: go(startFrozen) },
-            { label: "Daily 3", tip: "Today's three-hole challenge. Same pins and weather for everyone.", act: go(() => startEvent(dailyLoop(localDateKey()))) },
+            { label: "Daily 3", tip: "Today's three-hole challenge. Same pins and weather for everyone.", act: () => golfer.done.includes(dailyKey(localDateKey())) ? setSheet("career") : go(() => startEvent(dailyLoop(localDateKey())))() },
             { label: "‹ Back", tip: "Main menu.", act: () => setHomeMenu("main") },
           ] : [
             { label: "Quick round", tip: "Front 9, Back 9 or all 18 at Newport.", act: () => setHomeMenu("quick") },
