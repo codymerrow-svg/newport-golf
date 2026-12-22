@@ -13,7 +13,7 @@ try {
  await p.goto('http://127.0.0.1:4247/')
  const tap=text=>p.locator('.home-btn',{hasText:text}).first().tap()
  await tap('Bonus'); await tap('Horizon Golf 2028'); await p.waitForTimeout(400); await p.screenshot({path:'test/shot-horizon.png'})
- await tap('‹ Back'); await p.waitForTimeout(300); await p.screenshot({path:'test/shot-bonus.png'}); await tap('PGA Tour'); await p.screenshot({path:'test/shot-tour-menu.png'})
+ await tap('‹ Back'); await p.waitForTimeout(300); await p.screenshot({path:'test/shot-bonus.png'}); await tap('PGA Tour'); await p.waitForTimeout(500); await p.screenshot({path:'test/shot-tour-menu.png'})
  await tap('Ty Woodward'); await p.locator('.setup .primary').tap(); await p.waitForTimeout(1500); await p.screenshot({path:'test/shot-tour-tee.png'})
  const txt=await p.locator('body').innerText(); assert(/Dr|Driver/.test(txt))
  console.log('tour ok errors', errors.length, errors.slice(0,2))

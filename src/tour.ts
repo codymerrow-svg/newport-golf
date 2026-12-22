@@ -1,18 +1,18 @@
 import { Club, DEFAULT_CLUBS } from "./engine/engine";
 
 // PGA Tour bonus: four made-up tour pros, loosely inspired by real playing styles. Names and stories are fiction.
-export interface Pro { name: string; nick: string; bio: string; carry: number; driver: number; disp: number; wedge: number; putt: number; color: string; accent: string; }
+export interface Pro { name: string; nick: string; bio: string; carry: number; driver: number; disp: number; wedge: number; putt: number; color: string; accent: string; img: string; }
 export const PROS: Pro[] = [
-  { name: "Brock Duchamp", nick: "The Mad Scientist", color: "#0b4fae", accent: "#c8ff3d",
+  { name: "Brock Duchamp", nick: "The Mad Scientist", color: "#2c3a12", accent: "#c8f03a", img: "pro-brock.webp",
     bio: "Physics-degree bomber with single-length irons and a protractor in his bag. Biggest driver on tour, a little wild.",
     carry: 1.12, driver: 1.24, disp: 1.12, wedge: 1.0, putt: 1.0 },
-  { name: "Ronan McAllister", nick: "The Holywood Kid", color: "#0f7a53", accent: "#ffe27a",
+  { name: "Ronan McAllister", nick: "The Holywood Kid", color: "#125b67", accent: "#a9f0f5", img: "pro-ronan.webp",
     bio: "Effortless high draws, the prettiest swing in golf. Long and straight off the tee, a touch streaky with the wedges.",
     carry: 1.1, driver: 1.16, disp: 0.86, wedge: 1.1, putt: 1.05 },
-  { name: "Ty Woodward", nick: "The Closer", color: "#a81e2d", accent: "#ffffff",
-    bio: "Fifteen-time champion in a red Sunday shirt. Surgical irons, stingers on demand and the best short game alive.",
+  { name: "Ty Woodward", nick: "The Closer", color: "#7a1a26", accent: "#ffd9d5", img: "pro-ty.webp",
+    bio: "Closes out leads like nobody else. Surgical irons, stingers on demand and the best short game alive.",
     carry: 1.08, driver: 1.08, disp: 0.74, wedge: 0.7, putt: 0.85 },
-  { name: "Scotty Shepherd", nick: "The Machine", color: "#5a3a9e", accent: "#7df0ff",
+  { name: "Scotty Shepherd", nick: "The Machine", color: "#21447f", accent: "#ffb48a", img: "pro-scotty.webp",
     bio: "World No. 1 who never seems to miss a fairway or a green. Odd footwork, boring golf, unreal results.",
     carry: 1.07, driver: 1.1, disp: 0.66, wedge: 0.85, putt: 0.95 },
 ];

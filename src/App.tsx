@@ -999,7 +999,7 @@ export default function App() {
             ...PROS.map((p,i)=>({label:p.name,tip:proFoe(i).line,act:go(()=>startVersus("match",i))})),
             {label:"‹ Back",tip:"Compete",act:()=>setHomeMenu("compete")},
           ] : homeMenu==="tour" ? [
-            ...PROS.map((p,i)=>({label:p.name+" · "+p.nick,tip:p.bio,act:go(()=>startTour(i))})),
+            ...PROS.map((p,i)=>({label:p.name,tip:p.bio,act:go(()=>startTour(i))})),
             {label:"‹ Back",tip:"Bonus",act:()=>setHomeMenu("bonus")},
           ] : homeMenu==="schools" || homeMenu==="routes" ? [
             ...(homeMenu==="schools" ? schools.map((s,i)=>({label:s[0],tip:s[3],act:go(()=>startSpecial("sugar",i))}))
@@ -1042,9 +1042,10 @@ export default function App() {
               : <div className="home-brand"><small>NEWPORT, NEW HAMPSHIRE</small><h1>Newport<br />Golf Club</h1></div>}
             <nav className="home-nav">
               {items.map((it, i) => (
-                <button key={it.label} className={"home-btn" + (homeMenu==="routes" || it.label==="Horizon Golf 2028" ? " horizon" : homeMenu==="tour" && PROS[i - (inProgress ? 1 : 0)] ? " pro" : it.label==="PGA Tour" ? " tour4" : "") + (homeMenu==="schools" || homeMenu==="routes" || homeMenu==="tour" || homeMenu==="arcade" || homeMenu==="compete" || homeMenu==="match" ? " special-item" : "") + (i === 0 ? " first" : "") + (it.label === "Glow Golf" ? " neon" : "")} style={{ marginLeft: `${Math.abs(i - 2.5) * 10}px`, ...(homeMenu==="tour" && PROS[i - (inProgress ? 1 : 0)] ? { "--pro": PROS[i - (inProgress ? 1 : 0)].color, "--pro2": PROS[i - (inProgress ? 1 : 0)].accent } as CSSProperties : {}) }}
+                <button key={it.label} className={"home-btn" + (homeMenu==="routes" || it.label==="Horizon Golf 2028" ? " horizon" : (homeMenu==="tour" || homeMenu==="match") && PROS[i - (inProgress ? 1 : 0)] ? " pro" : it.label==="PGA Tour" ? " tour4" : "") + (homeMenu==="schools" || homeMenu==="routes" || homeMenu==="tour" || homeMenu==="arcade" || homeMenu==="compete" || homeMenu==="match" ? " special-item" : "") + (i === 0 ? " first" : "") + (it.label === "Glow Golf" ? " neon" : "")} style={{ marginLeft: `${Math.abs(i - 2.5) * 10}px`, ...((homeMenu==="tour" || homeMenu==="match") && PROS[i - (inProgress ? 1 : 0)] ? { "--pro": PROS[i - (inProgress ? 1 : 0)].color, "--pro2": PROS[i - (inProgress ? 1 : 0)].accent } as CSSProperties : {}) }}
                   onClick={it.act} onFocus={() => setHomeTip(it.tip)} onMouseEnter={() => setHomeTip(it.tip)} onTouchStart={() => setHomeTip(it.tip)}>
                                     {it.label === "Frozen Open" && <img className="home-badge" src="frozen-badge.webp" alt="2027 Newport Winter Carnival badge" width={44} height={44} loading="lazy" />}
+                  {(homeMenu==="tour" || homeMenu==="match") && PROS[i - (inProgress ? 1 : 0)] && <img className="pro-pic" src={PROS[i - (inProgress ? 1 : 0)].img} alt="" />}
                   {homeMenu==="schools" && schools.some(s=>s[0]===it.label) && <SchoolMark i={schools.findIndex(s=>s[0]===it.label)}/>}
                   <span>{it.label}{(homeMenu==="schools"||homeMenu==="routes"||homeMenu==="tour"||homeMenu==="arcade"||homeMenu==="compete"||homeMenu==="match") && it.label!=="‹ Back" && <small>{it.tip}</small>}</span>
                 </button>
