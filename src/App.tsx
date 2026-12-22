@@ -6,7 +6,7 @@ import {PROS, proBag, tourPro} from "./tour";
 import {SchoolMark} from "./SchoolMark";
 import { Boards, MainBoard, BadgeGrid, VersusCard } from "./Compete";
 import { GUESTS, guestScore, invite, inviteId, inviteState } from "./invitational";
-import { InviteCard, InvitePicker } from "./Invitational";
+import { InviteCard, InvitePicker } from "./InvitePicker";
 import { versus, versusState, foeScore, proFoe, RIVAL, RIVAL_CHAPTERS, rivalKey, rivalNext } from "./versus";
 import { weekKey, weeklyEvent, clubEvent, weeklyBag, weeklyById, weeklyKind } from "./weekly";
 import { BADGES, badgeKey, earned, playStreak } from "./badges";
