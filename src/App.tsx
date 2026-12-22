@@ -99,7 +99,8 @@ export default function App() {
   const pro = tourPro(roundId.current);
   const vs = versus(roundId.current);
   const weekGame = weeklyKind(roundId.current);
-  const clubs: Club[] = useMemo(() => pro >= 0 ? proBag(pro) : weeklyBag(challengeBag(schoolBag(bagToClubs(prof.bag),team),gameId), roundId.current), [prof.bag,team,gameId,pro,weekGame?.kind,weekGame?.week]);
+  const clubsFor = (bag: BagEntry[]): Club[] => pro >= 0 ? proBag(pro) : weeklyBag(challengeBag(schoolBag(bagToClubs(bag),team),gameId), roundId.current);
+  const clubs: Club[] = useMemo(() => clubsFor(prof.bag), [prof.bag,team,gameId,pro,weekGame?.kind,weekGame?.week]);
   const [caddie, setCaddie] = useState<CaddieId>(() => { try { const v = localStorage.getItem("newport-caddie"); return CADDIES.find((c) => c.id === v)?.id ?? "walt"; } catch { return "walt"; } });
   const pickCaddie = (id: CaddieId) => { setCaddie(id); try { localStorage.setItem("newport-caddie", id); } catch { /* optional */ } };
   const [newBadges, setNewBadges] = useState<string[]>([]);
@@ -579,7 +580,7 @@ export default function App() {
     const clean = tidyBag(bag);
     const p = profileByName(save, PLAYER); p.bag = clean;
     const n = { ...save }; setSave(n); persist(n);
-    setS(autoSetup(h, ball, challengeBag(schoolBag(bagToClubs(clean),team),gameId), wind, diff));
+    setS(autoSetup(h, ball, clubsFor(clean), wind, diff));
     setDraft(clean); if (setupOpen) setHome(false); setSetupOpen(false); setSheet(null);
   };
   const setDriver = (v: number) => { setDrv(v); setDraft(bagFromDriver(v)); };
