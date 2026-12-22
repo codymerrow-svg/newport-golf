@@ -11,7 +11,7 @@ export function initEngine(course: CourseRaw, random?: () => number): void {
   COURSE = course;
   ELEV = decodeElev();
   GEOS = DAY_GEOS = COURSE.H.map(buildGeo); NIGHT_GEOS = [];
-  fixTees(); fixPins(); clearCorridors();
+  fixGreens(); fixTees(); fixPins(); clearCorridors();
   if (random) rng = random;
 }
 export function getGeos(): Geo[] { return GEOS; }
@@ -27,8 +27,8 @@ export function frozenGeos(): Geo[] {
   if (!FROZEN_GEOS.length && DAY_GEOS.length >= 18) FROZEN_GEOS = buildFrozen();
   return FROZEN_GEOS;
 }
-export function setCourseMode(night: boolean | "frozen" | number): void {
-  GEOS = typeof night === "number" ? build2028(night) : night === "frozen" ? frozenGeos() : night ? nightGeos() : DAY_GEOS;
+export function setCourseMode(night: boolean | "frozen" | "tiger" | number): void {
+  GEOS = typeof night === "number" ? build2028(night) : night === "tiger" ? tigerGeos() : night === "frozen" ? frozenGeos() : night ? nightGeos() : DAY_GEOS;
 }
 export const isNight = (): boolean => GEOS === NIGHT_GEOS && GEOS.length > 0;
 // world <-> hole frame
@@ -49,7 +49,7 @@ export const AUTO_CARRY: Record<string, number[]> = { Men: [170, 200, 225, 250],
 export const AUTO_LEVELS = ["Just starting", "Casual", "Regular", "Low handicap"];
 export function autoTee(carry: number, who: string): { tee: number; ladies: boolean } { if (who === "Ladies") return { tee: 2, ladies: true }; return { tee: carry < 175 ? 2 : carry < 230 ? 1 : 0, ladies: false }; }
 export const TEE_COLORS = ["#2f6fe0", "#f4f4f4", "#e8b83a"];
-export const RATING: [number, number][] = [[71.9, 127], [70.0, 125], [64.3, 111]];
+export const RATING: [number, number][] = [[71.9, 127], [70.0, 125], [63.3, 105]];
 export const ATTRIB = "Imagery: Esri, Maxar, Earthstar Geographics, and the GIS User Community · Powered by Esri · Map data © OpenStreetMap contributors (ODbL) · Elevation: USGS 3DEP lidar · Weather: National Weather Service";
 export const ATTRIB_SHORT = "© Esri, Maxar, Earthstar · © OpenStreetMap · USGS · NWS";
 export const PILL_SHADOW = "0 2px 8px rgba(0,0,0,0.35)";
@@ -868,7 +868,7 @@ function fixPins(): void {
     const legal = spots.filter((q) => q.sl <= PIN_MAX_SLOPE); const pool = legal.length ? legal : spots.slice().sort((a, c) => a.sl - c.sl).slice(0, Math.max(1, Math.ceil(spots.length / 5)));
     g.hole.pins = g.hole.pins.map((pin) => {
       const p: Pt = [pin[1], pin[2]]; if (pinLegal(g, p)) return pin;
-      let best = pool[0]; for (const q of pool) if (dist(q.p, p) < dist(best.p, p)) best = q;
+      const others = g.hole.pins.filter((o) => o !== pin && pinLegal(g, [o[1], o[2]])).map((o) => [o[1], o[2]] as Pt); const far = pool.filter((q) => others.every((o) => dist(q.p, o) >= 5)); const pick = far.length ? far : pool; let best = pick[0]; for (const q of pick) if (dist(q.p, p) < dist(best.p, p)) best = q;
       PIN_MOVES++; return [pin[0], best.p[0], best.p[1]] as [string, number, number];
     });
   }
@@ -880,13 +880,16 @@ function fixPins(): void {
 // matches the card; the yardage shown becomes the real distance from that box. Hole 3 Gold uses the club
 // scorecard yardage (259; the data had 334).
 const TEE_FIXES: { hole: number; tee: number; target: number }[] = [
-  { hole: 2, tee: 0, target: 357 }, { hole: 3, tee: 2, target: 259 }, { hole: 8, tee: 0, target: 313 }, { hole: 8, tee: 2, target: 209 },
-  { hole: 10, tee: 2, target: 379 }, { hole: 13, tee: 0, target: 420 }, { hole: 16, tee: 2, target: 105 },
+  { hole: 2, tee: 0, target: 337 }, { hole: 3, tee: 0, target: 334 }, { hole: 3, tee: 2, target: 334 }, { hole: 8, tee: 0, target: 285 }, { hole: 8, tee: 2, target: 209 },
+  { hole: 10, tee: 2, target: 379 }, { hole: 11, tee: 0, target: 151 }, { hole: 13, tee: 0, target: 420 }, { hole: 16, tee: 2, target: 105 },
 ];
+// green slopes checked against the club's 3D green maps (12/21/2026): [hole, gk index, new value]
+const GREEN_FIXES: [number, number, number][] = [[5, 1, 0.4], [8, 2, 0.6], [9, 1, 0.3], [11, 2, 0.8], [13, 2, 0.95], [15, 2, 0.85]];
+function fixGreens(): void { for (const [n, i, v] of GREEN_FIXES) { const g = DAY_GEOS[n - 1]; if (!g || DAY_GEOS.length !== 18) continue; const k = g.hole.gk.slice(); k[i] = v; g.hole.gk = k; } }
 function fixTees(): void {
-  const g3 = DAY_GEOS[2]; if (g3 && g3.hole.yd[2] === 334) g3.hole.yd = [g3.hole.yd[0], g3.hole.yd[1], 259];
   for (const f of TEE_FIXES) {
     const g = DAY_GEOS[f.hole - 1]; if (!g) continue;
+    { const yd0 = g.hole.yd.slice(); yd0[f.tee] = f.target; g.hole.yd = yd0; const tf0 = g.hole.tf ? g.hole.tf.slice() : [null, null, null]; tf0[f.tee] = null; g.hole.tf = tf0; }
     const line = teePos(g, g.hole.yd[f.tee]);
     let best: { c: Pt; d: number; score: number } | null = null;
     for (const q of g.polys) {
@@ -894,7 +897,7 @@ function fixTees(): void {
       const c: Pt = [r.reduce((a, p) => a + p[0], 0) / r.length, r.reduce((a, p) => a + p[1], 0) / r.length];
       if (dist(c, line) > 70 || lieAt(g, c) === "trees") continue;
       const d = dist(c, g.center); const score = Math.abs(d - f.target);
-      if (!best || score < best.score) best = { c, d, score };
+      if (score <= 6 && (!best || score < best.score)) best = { c, d, score };
     }
     if (!best) {
       // no mapped tee box nearby: find the closest grass spot (within 40 yds) with an open first 30 yds toward the fairway
@@ -910,7 +913,7 @@ function fixTees(): void {
       const tf = g.hole.tf || [null, null, null]; tf[f.tee] = alt.c; g.hole.tf = tf; continue;
     }
     const tf = g.hole.tf || [null, null, null]; tf[f.tee] = best.c; g.hole.tf = tf;
-    const yd = g.hole.yd.slice(); yd[f.tee] = Math.round(best.d); g.hole.yd = yd;
+    const yd = g.hole.yd.slice(); yd[f.tee] = f.target; g.hole.yd = yd;
   }
 }
 /** Where a tee shot starts: the corrected tee box if there is one, else the card yardage along the centre line. */
@@ -971,18 +974,30 @@ function safeLand(g: Geo, pos: Pt, max: number, cup: Pt): Pt | null {
 
 // ---------- Newport 2028 course improvements (Tour / USGA / PGA review, Dec 2026) ----------
 // Only the 2028 bonus geos change; the day course is untouched.
+// Organic bunker outline: lobed "cloud" edges (MacKenzie/Ross style) instead of plain ovals. Deterministic per spot.
+function blob2028(c: Pt, rx: number, ry: number, lobes: number, seed: number, rot = 0): Pt[] {
+  const r: Pt[] = []; const ph = (seed * 2.399) % (Math.PI * 2), cr = Math.cos(rot), sr = Math.sin(rot);
+  for (let k = 0; k < 36; k++) { const t = (k / 36) * Math.PI * 2; const m = 1 + 0.18 * Math.sin(lobes * t + ph) + 0.08 * Math.sin((lobes + 2) * t + ph * 1.7);
+    const x = Math.cos(t) * rx * m, y = Math.sin(t) * ry * m; r.push([c[0] + x * cr - y * sr, c[1] + x * sr + y * cr]); }
+  return r;
+}
 function ring2028(c: Pt, rx: number, ry: number): Pt[] { const r: Pt[] = []; for (let k = 0; k < 20; k++) { const t = (k / 20) * Math.PI * 2; r.push([c[0] + Math.cos(t) * rx, c[1] + Math.sin(t) * ry]); } return r; }
 function improve2028(g: Geo): Geo {
   const h = g.hole; const polys = g.polys.slice(); let trees = g.trees;
-  const bunker = (c: Pt, rx: number, ry: number) => { const r = ring2028(c, rx, ry); if (r.some((p) => inPoly(p, g.green))) return; polys.push({ k: "b", rings: [r], bb: bbox([r]) } as Poly); };
+  let seed = h.n * 7;
+  const bunker = (c: Pt, rx: number, ry: number, lobes = 4, rot = 0) => { const r = blob2028(c, rx, ry, lobes, ++seed, rot); if (r.some((p) => inPoly(p, g.green))) return; polys.push({ k: "b", rings: [r], bb: bbox([r]) } as Poly); };
   const along = (fromTee: number, side: number): Pt => { const p = teePos(g, Math.max(0, h.yd[0] - fromTee)); return [p[0] + side, p[1]]; };
   const okTurf = (p: Pt) => lieAt(g, p) === "tee" && !treeAt(g, p); // markers only on existing tee surfaces
   const gc = g.center, gb = g.green.bb, gfront = gb[1];
-  if (h.n === 8) bunker([gc[0] - 9, gfront - 7], 5, 3.5);                       // guard the go-for-it drive, leave the right lay-up open
-  if (h.n === 6) bunker(along(235, 13), 7, 5);                                    // three look-alike par 4s: each gets its own question
-  if (h.n === 14) bunker(along(225, -13), 7, 5);
-  if (h.n === 17) bunker([gc[0] - 10, gfront - 12], 6, 4);
-  if (h.n === 10) { bunker(along(245, 14), 8, 5); bunker([gc[0] + 10, gfront - 6], 5, 4); } // stronger par 5: driving bunker + front-right greenside
+  // Horizon Golf 2028: each change borrows a signature from a classic architect.
+  if (h.n === 8) bunker([gc[0] - 9, gfront - 7], 6, 4, 5);                                   // MacKenzie: cloud bunker guarding the go-for-it drive
+  if (h.n === 6) bunker(along(235, 13), 8, 5, 3, 0.3);                                       // Donald Ross: flashed driving bunker
+  if (h.n === 14) { bunker(along(222, -12), 2.4, 2.4, 2); bunker(along(230, -15), 2.2, 2.2, 2); bunker(along(238, -11), 2.4, 2.4, 2); } // Pete Dye: pot-bunker trio
+  if (h.n === 17) bunker([gc[0] - 10, gfront - 12], 7, 4.5, 5);                              // MacKenzie: lobed greenside
+  if (h.n === 10) { bunker(along(250, 15), 16, 4.5, 6, 0.08); bunker([gc[0] + 10, gfront - 6], 5.5, 4, 4); } // Coore & Crenshaw: long scalloped waste area
+  if (h.n === 11) bunker([gc[0] - 6, gfront - 4], 9, 3, 3, -0.35);                           // Raynor Redan: deep front-left bunker on the angle
+  if (h.n === 16) { bunker([gc[0] - (gb[2] - gb[0]) / 2 - 4, gc[1]], 2.6, 4, 2); bunker([gc[0] + (gb[2] - gb[0]) / 2 + 4, gc[1]], 2.6, 4, 2); } // Macdonald "Short": pots each side
+  if (h.n === 18) bunker(along(Math.min(330, h.yd[0] - 120), 0), 13, 3.5, 5);               // Tillinghast: "Hell's Half Acre" cross bunker on the second shot
   const tf = (h.tf?.slice() ?? [null, null, null]) as (Pt | null)[]; const yd = h.yd.slice();
   if (h.n === 11) { const t = teeSpot(g, 0), d = norm(t, gc); for (let k = 15; k >= 4; k--) { const p = add(t, d, k); if (okTurf(p)) { tf[0] = p; yd[0] -= k; break; } } } // Blue forward: a different club than 4 and 16
   if (h.n === 18) { const t = teeSpot(g, 0), d = norm(t, gc); const want = Math.max(0, 545 - yd[0]); for (let k = want; k >= 4; k -= 2) { const p = add(t, d, -k); if (okTurf(p) && pipRing(p, g.bound)) { tf[0] = p; yd[0] += k; break; } } } // longer closer
@@ -992,4 +1007,24 @@ function improve2028(g: Geo): Geo {
     for (let i = 0; i < trees.length; i++) { if (!trees[i]) continue; const cx = i % tw, cy = (i - cx) / tw; const p: Pt = [fr[0] + cx * 2 + 1, fr[1] - cy * 2 - 1]; if (segs.some(([a, b]) => distSeg(p, a, b) < 3)) trees[i] = 0; }
   }
   return { ...g, polys, trees, hole: { ...h, tf, yd } };
+}
+
+// PGA Tour bonus: the black "Tiger Tees". Each hole's tee goes back from the Blue box along the opening line,
+// as far as 40 yds, onto open turf (tee, fairway or rough, no trees, inside the property). Every tee slot plays it.
+let TIGER_GEOS: Geo[] = [];
+export function tigerGeos(): Geo[] {
+  if (TIGER_GEOS.length === DAY_GEOS.length && TIGER_GEOS[0]?.hole.yd[0] >= (DAY_GEOS[0]?.hole.yd[0] ?? 0)) return TIGER_GEOS;
+  TIGER_GEOS = DAY_GEOS.map((g) => {
+    const h = g.hole, start = teeSpot(g, 0), dir = norm(start, g.line[1] || g.center);
+    let spot: Pt = start, add_ = 0;
+    for (let k = 40; k >= 4; k -= 2) {
+      const p = add(start, dir, -k); const l = lieAt(g, p);
+      if ((l !== "tee" && l !== "fairway" && l !== "rough") || treeAt(g, p) || !pipRing(p, g.bound)) continue;
+      let blocked = 0; for (let j = 2; j <= k + 30; j += 2) if (treeAt(g, add(p, dir, j))) blocked++;
+      if (blocked) continue; spot = p; add_ = k; break;
+    }
+    const yd0 = h.yd[0] + add_;
+    return { ...g, hole: { ...h, yd: [yd0, yd0, yd0], tf: [spot, spot, spot] } };
+  });
+  return TIGER_GEOS;
 }

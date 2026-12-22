@@ -14,10 +14,10 @@ try {
  const tap=text=>p.locator('.home-btn',{hasText:text}).first().tap()
  await tap('Quick round');await tap('18 holes');await p.locator('.setup .primary').tap()
  await p.locator('.hud').waitFor()
- for(const [i,name] of ['River Run','Tiger Lines','Sunday','Newport Tigers','Kearsarge','Sunapee','Stevens','Lebanon','Hanover','Springfield','Kimball Union','Three Club','Pin Hunt','Birdie Bank','Upstream'].entries()){
+ for(const [i,name] of ['River Run','Horizon Lines','Sunday','Newport Tigers','Kearsarge','Sunapee','Stevens','Lebanon','Hanover','Springfield','Kimball Union','Three Club','Pin Hunt','Birdie Bank','Upstream'].entries()){
    await p.reload();await p.locator(".home").waitFor()
    await tap('Bonus')
-   await tap(i<3?'Newport 2028':i<11?'Sugar River Championship':'Arcade')
+   await tap(i<3?'Horizon Golf 2028':i<11?'Sugar River Championship':'Arcade')
    await tap(name)
    const tag=p.locator(i<3?'.route-tag':i<11?'.school-tag':'.arc-goal')
    await tag.waitFor()

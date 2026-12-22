@@ -15,6 +15,11 @@ export const EVENTS: Event[] = [
   // Side events (weekly drops): unlocked by a named event, never shift the main ladder.
   { id: "goldsprint", name: "Gold Tee Sprint", blurb: "Front nine from the Gold tees: a scoring test, not a distance test.", holes: 9, tee: 2, diff: "Pro", target: 1, xp: 200, seed: 120719, pinShift: 0, requires: "twilight" },
   { id: "windcup", name: "White Tee Wind Cup", blurb: "Eighteen from the Whites where club choice beats swinging harder.", holes: 18, tee: 1, diff: "Pro", target: 7, xp: 350, seed: 120721, pinShift: 3, requires: "memberguest" },
+  { id: "sugarbowl", name: "Sugar River Scramble", blurb: "Back nine from the Whites. Make birdies before the river makes bogeys.", holes: 9, tee: 1, diff: "Amateur", target: 2, xp: 220, seed: 130801, pinShift: 1, requires: "qualifier" },
+  { id: "seniorsmixer", name: "Tuesday Seniors Mixer", blurb: "Gold tees, Pro greens and the old guard watching every putt.", holes: 18, tee: 2, diff: "Pro", target: 2, xp: 300, seed: 130803, pinShift: 2, requires: "twilight" },
+  { id: "foliage", name: "Foliage Four-Ball", blurb: "Peak color, back pins, Blue tees. Keep it under five over.", holes: 18, tee: 0, diff: "Pro", target: 5, xp: 420, seed: 130807, pinShift: 4, requires: "clubchamp" },
+  { id: "carnival", name: "Winter Carnival Warm-up", blurb: "One cold nine from the Blues before the course closes for snow.", holes: 9, tee: 0, diff: "Tour", target: 2, xp: 380, seed: 130809, pinShift: 5, requires: "fallclassic" },
+  { id: "legends", name: "Newport Legends Invitational", blurb: "Tour greens, Sunday pins, Blue tees. Two under wins the jacket.", holes: 18, tee: 0, diff: "Tour", target: -2, xp: 1000, seed: 130811, pinShift: 5, requires: "open" },
 ];
 export const wonKey = (e: Event) => "ev_" + e.id;
 export const roundPrefix = (e: Event) => "ev-" + e.id + "-";

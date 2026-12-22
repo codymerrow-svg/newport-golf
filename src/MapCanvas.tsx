@@ -166,7 +166,7 @@ export default function MapCanvas(p: Props) {
   const pDown = (e: React.PointerEvent) => {
     ptrs.current.set(e.pointerId, [e.clientX, e.clientY]);
     if (ptrs.current.size >= 2) { if (dragRef.current) clearDrag(); const [mx, my] = mid(); panning.current = { mx, my, d: spread() }; try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* ignore */ } return; }
-    if (!panning.current) onDown(e);
+    if (!panning.current) { const top = Math.min(...[".dock", ".meter", ".punch-btn"].map((q) => document.querySelector(q)?.getBoundingClientRect().top ?? 1e9)); if (e.clientY >= top - 10) { ptrs.current.delete(e.pointerId); return; } onDown(e); } // never aim from the hit bar or below
   };
   const pMove = (e: React.PointerEvent) => {
     if (ptrs.current.has(e.pointerId)) ptrs.current.set(e.pointerId, [e.clientX, e.clientY]);
@@ -210,14 +210,9 @@ export default function MapCanvas(p: Props) {
     if (baseRef.current.key !== key) {
       const b = baseRef.current.cv || document.createElement("canvas"); b.width = W * dpr; b.height = H * dpr;
       const bx = b.getContext("2d"); if (bx) { bx.setTransform(dpr, 0, 0, dpr, 0, 0); if (P.frozen) drawFrozen(bx, P.h.g, X, Y, v.s, W, H); else drawCourse(bx, P.h.g, P.h.holeIdx, X, Y, v.s, W, H);
-        if (P.h.g.hole.tour28) {
-          const shade=bx.createLinearGradient(0,0,0,H);
-          shade.addColorStop(0,"#110d0cb0"); shade.addColorStop(.38,"#ff781409"); shade.addColorStop(1,"#110d0c85");
-          bx.fillStyle=shade; bx.fillRect(0,0,W,H);
-        }
-        if ((P.h.g.hole as { tour28?: boolean }).tour28) { // Newport 2028: black-and-orange tiger night palette
-          bx.fillStyle = "rgba(14,9,4,0.5)"; bx.fillRect(0, 0, W, H);
-          bx.globalCompositeOperation = "overlay"; bx.fillStyle = "rgba(255,120,30,0.35)"; bx.fillRect(0, 0, W, H); bx.globalCompositeOperation = "source-over";
+        if (P.h.g.hole.tour28) { // Horizon Golf 2028: clean early-morning light, a warm horizon glow up top
+          const sky = bx.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, "rgba(255,190,120,0.22)"); sky.addColorStop(0.35, "rgba(255,220,170,0.06)"); sky.addColorStop(1, "rgba(40,90,140,0.10)");
+          bx.fillStyle = sky; bx.fillRect(0, 0, W, H);
         }
         if (P.frozen) { // light flurries
           let sd = P.h.holeIdx * 977 + 13; const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);

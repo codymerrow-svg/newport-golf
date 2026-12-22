@@ -2,7 +2,7 @@ import { Club, HoleRec, mulberry } from "./engine/engine";
 
 export const routes = [
   { name: "River Run", detail: "Forward markers and front pins. Play for birdies." },
-  { name: "Tiger Lines", detail: "Alternating tees and left/right pins. Pick your angle." },
+  { name: "Horizon Lines", detail: "Alternating tees and left/right pins. Pick your angle." },
   { name: "Sunday", detail: "Back markers and Sunday pins. Protect par." },
 ];
 export const schools = [
@@ -19,7 +19,7 @@ export function bonus(id = "") {
   const m = /^(nwp28|sugar)-([0-7])-/.exec(id);
   const route = m?.[1] === "nwp28" && routes[+m[2]] ? +m[2] : -1;
   const school = m?.[1] === "sugar" ? +m[2] : -1;
-  const title = route >= 0 ? "Newport 2028 · " + routes[route].name :
+  const title = route >= 0 ? "Horizon Golf 2028 · " + routes[route].name :
     school >= 0 ? "Sugar River Championship · " + schools[school][0] : "";
   return { route, school, title };
 }

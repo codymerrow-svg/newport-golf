@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { dayGeos, build2028, teeSpot, greenZ, greenGrad, treeAt, TEES, type Geo, type Pt } from "./engine/engine";
 
-// Info menu: what each mode is, tee-marker maps, 3D green maps and the Newport 2028 before/after changes.
+// Info menu: what each mode is, tee-marker maps, 3D green maps and the Horizon Golf 2028 before/after changes.
 
 const MODES: [string, string][] = [
   ["Quick round", "18 holes, Front 9 or Back 9 at Newport. Your tees, your difficulty, live or simulated weather."],
@@ -11,7 +11,7 @@ const MODES: [string, string][] = [
   ["Glow Golf", "Nine crossover holes under the lights with neon balls. Holes 2–4 are dark."],
   ["2027 Trial", "All 18, back nine first. Grab-and-go menu at the turn."],
   ["Frozen Open", "2027 Newport Winter Carnival: nine 65–120 yd holes on snow, ice greens, 3-ft cups, always 20°F."],
-  ["Newport 2028", "Tiger-themed future course with Tour/USGA-style changes. River Run, Tiger Lines or Sunday setups; faster greens."],
+  ["Horizon Golf 2028", "Newport rebranded for 2028: USGA-sound changes styled after classic architects (MacKenzie, Ross, Dye, Raynor, Macdonald, Tillinghast, Coore & Crenshaw). River Run, Horizon Lines or Sunday setups; faster greens."], ["PGA Tour · Tiger Tees", "Play the black tees (about 6,870 yd) as one of four made-up tour pros, each with their own distance and accuracy."],
   ["Sugar River Championship", "Front-nine high school match: you plus two teammates against seven local schools, best two of three count."],
   ["Arcade", "Challenges on the course: Three Club Shuffle, Pin Hunt, Birdie Bank and Upstream."],
   ["Sugar River Smash", "Driving range game: 12 balls, 3 stages of drifting targets, double-or-nothing and a best score."],
@@ -19,13 +19,15 @@ const MODES: [string, string][] = [
 
 const CHANGES: Record<number, string> = {
   2: "Only the branches over the normal tee line are trimmed. The corner shortcut is still risky.",
-  6: "New right-side driving bunker so it no longer plays like 14 and 17.",
-  8: "Small front-left bunker guards the go-for-it drive; the right-side lay-up stays open.",
-  10: "Driving bunker on the right plus a front-right greenside bunker: a tougher par 5.",
-  11: "Blue marker moved about 6 yd forward so it asks for a different club than 4 and 16.",
+  6: "Donald Ross: a flashed-face driving bunker on the right, so 6 no longer plays like 14 and 17.",
+  8: "Alister MacKenzie: a cloud-edged bunker front-left guards the go-for-it drive; the right lay-up stays open.",
+  10: "Coore & Crenshaw: a long scalloped waste bunker down the right plus a front-right greenside bunker.",
+  11: "Seth Raynor's Redan: a deep front-left bunker on the angle, and the Blue marker moves forward for a new club.",
   13: "Safe aim for shorter hitters avoids the water and the trees on launch and landing.",
-  14: "New left-side driving bunker: a different look from 6 and 17.",
-  17: "Front-left greenside bunker; on fast greens the hardest (Sunday) pin is retired.",
+  14: "Pete Dye: a trio of small, deep pot bunkers on the left side of the landing area.",
+  16: "C.B. Macdonald's Short: a small pot bunker on each side of the green.",
+  17: "MacKenzie again: a lobed front-left greenside bunker; on fast greens the Sunday pin is retired.",
+  18: "A.W. Tillinghast's Hell's Half Acre: a cross bunker that asks whether to lay up or carry it.",
 };
 
 const COL: Record<string, string> = { d: "#6aa64a", f: "#79b852", t: "#86c45c", w: "#3f86c9", b: "#eadfb4", g: "#9bd874" };
@@ -113,7 +115,7 @@ export default function Info() {
     {tab === "2028" && (() => { const before = day[hn - 1], after = build2028(1)[hn - 1], box = holeBox(before); return <>
       <p className="small"><b>Hole {hn}</b>: {CHANGES[hn]} <span style={{ color: "#ff9a4a" }}>New features are circled in orange.</span></p>
       <div className="info-ba"><div><small>Before (today)</small><Canvas h={300} draw={(cv) => drawHole(cv, before, box)} /></div>
-        <div><small>After (Newport 2028)</small><Canvas h={300} draw={(cv) => drawHole(cv, after, box, after.polys.filter((q) => !before.polys.includes(q)))} /></div></div>
+        <div><small>After (Horizon 2028)</small><Canvas h={300} draw={(cv) => drawHole(cv, after, box, after.polys.filter((q) => !before.polys.includes(q)))} /></div></div>
     </>; })()}
   </div>;
 }
