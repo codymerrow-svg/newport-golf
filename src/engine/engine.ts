@@ -458,7 +458,8 @@ function teeAim(g: Geo, pos: Pt, clubs: Club[], maxE: number, cup: Pt): Pt | nul
     const on = lieAt(g, p); if (on !== "fairway" && on !== "rough") continue; const w = Math.max(6, d * 0.05); let edge = 0, bad = false;
     for (const q of [[u[1], -u[0]], [-u[1], u[0]], u, [-u[0], -u[1]]] as Pt[]) { const l = lieAt(g, add(p, q, w)); if (l !== "fairway") edge++; if (l === "water" || l === "ob" || l === "trees") bad = true; }
     for (const m of [1.07, 1.13]) { const q = add(pos, u, d * m), l = lieAt(g, q); if (l === "trees" || l === "ob" || l === "water" || treeAt(g, q)) edge += 2; } // leave room for one hit a little long
-    const sc = toPlay(g, p) + (on === "rough" ? 60 : 0) + edge * 7 + (bad ? 18 : 0); if (sc >= bs || cutsCorner(g, pos, p)) continue;
+    let wet = 0; for (const m of [1, 1.08, 1.14]) for (const o of [-w, 0, w]) if (lieAt(g, add(add(pos, u, d * m), [u[1], -u[0]], o)) === "water") wet++; // where it can land and run out: a ball in the water costs about 100 yards
+    const sc = toPlay(g, p) + (on === "rough" ? 60 : 0) + edge * 7 + (bad ? 18 : 0) + wet * 12; if (sc >= bs || cutsCorner(g, pos, p)) continue;
     const c = clubs[pickClub(clubs, d, "tee").idx]; if (!laneOpen(g, pos, p, c.apex, d * 0.07)) continue;
     bs = sc; best = p;
   }

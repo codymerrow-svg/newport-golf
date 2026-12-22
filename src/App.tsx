@@ -27,7 +27,7 @@ import MapCanvas, { Flight, PuttReadMode } from "./MapCanvas";
 import SwingMeter from "./SwingMeter";
 import { meterOutcome, METER_TOL } from "./engine/engine";
 import { ScorecardView, SGStrip } from "./ScorecardView";
-import { scorecard, recordHole } from "./scorecard";
+import { scorecard, recordHole, teesText } from "./scorecard";
 import { postScore } from "./leaderboard";
 import { CareerLogin, CAREER_KEY, createCareer, loadCareer, pushCareer, playerCard, completedRounds, careerStrokesGained, BALLS, titleFor, validName, validPin } from "./career";
 import { emptySave, storage } from "./engine/save";
@@ -432,7 +432,7 @@ export default function App() {
         } else if (night) {
           const best = save.rounds.filter((r) => r.id.startsWith(frozen ? "frozen-" : "night-") && r.id !== roundId.current && r.holes.length === 9 && r.holes.every((x) => x.score !== null))
             .map((r) => r.holes.reduce((t, x, i) => t + (x.score as number) - getGeos()[i].hole.par, 0)).sort((a, b) => a - b)[0];
-          const msg = `${frozen ? "Frozen Open" : "Night Nine"} done: ${fmtToPar(tp)}${best === undefined ? "" : tp < best ? " · new best!" : ` · best ${fmtToPar(best)}`}. Menu → Night Nine to go again, or New round for the day course.`;
+          const msg = `${frozen ? "Frozen Open" : "Night Nine"} done: ${fmtToPar(tp)}${best === undefined ? "" : tp < best ? " · new best!" : ` · best ${fmtToPar(best)}`}. ${frozen ? "Main menu → Bonus → Frozen Open" : "Menu → Night Nine"} to go again, or New round for the day course.`;
           sayLater(msg);
         } else {
           sayLater(`Round complete: ${fmtToPar(tp)}. Saved. Menu → New round to play again.`);
@@ -845,7 +845,7 @@ export default function App() {
           ))}</div>
           {event && <p className="small">Playing <b>{event.name}</b> (target {fmtToPar(event.target)}). <button className="linkish" onClick={quitEvent}>Quit event</button></p>}
           <button type="button" className="info-btn" onClick={() => setSheet("info")}>Info: modes, tee maps, 3D greens, Horizon 2028 changes</button>
-          <button onClick={() => { startNight(); setHome(false); }} className="nightbtn">{night ? "Restart Night Nine" : "Night Nine (under the lights)"}</button>
+          <button onClick={() => { startNight(); setHome(false); }} className="nightbtn">{night && !frozen ? "Restart Night Nine" : "Night Nine (under the lights)"}</button>
           <button className="primary" onClick={() => { startQuick(18, false); setHome(false); }}>New round</button>
           <div className="row">
             <button onClick={() => { setCMsg(""); setSheet("career"); }}>{login ? `Career · ${login.name}` : "Career (save profile)"}</button>
@@ -864,7 +864,7 @@ export default function App() {
           <h3>Tees</h3>
           <div className="seg">{TEES.map((t, i) => <button key={t} className={i === teeIdx && !(ladies && i === 2) ? "on" : ""} disabled={!!event || night} onClick={() => { setTeeIdx(i); setLadies(false); }}>{t}</button>)}
             <button className={ladies && teeIdx === 2 ? "on" : ""} disabled={!!event || night} onClick={() => { setTeeIdx(2); setLadies(true); }} aria-label="Ladies tees (plays from Gold, Newport's women's tee)">Ladies</button></div>
-          {night && <p className="muted small">Fixed tees on Night Nine.</p>}
+          {night && <p className="muted small">Fixed tees on {frozen ? "the Frozen Open" : "Night Nine"}.</p>}
           <h3>Sound</h3>
           <div className="seg feedback-setting" role="group" aria-label="Sound">{[true, false].map((on) => <button key={String(on)} className={sfx === on ? "on" : ""} aria-pressed={sfx === on} onClick={() => setSfx(on)}>{on ? "On" : "Off"}</button>)}</div>
           <h3>Vibration</h3>
@@ -976,7 +976,7 @@ export default function App() {
             <h3>Round history</h3>
             {hist.length ? hist.map(({ r, toPar, total, label, model }) => (
               <div key={r.id} className="hist">
-                <button onClick={() => setOpenRound(openRound === r.id ? null : r.id)} aria-expanded={openRound === r.id}><b>{fmtToPar(toPar)}</b> ({total}) · {label === "Night 9" ? "Fixed tees" : TEES[r.tee] ?? "Tee not recorded"} · {fmtDate(r.date)} · {label}</button>
+                <button onClick={() => setOpenRound(openRound === r.id ? null : r.id)} aria-expanded={openRound === r.id}><b>{fmtToPar(toPar)}</b> ({total}) · {teesText(label, r.tee)} · {fmtDate(r.date)} · {label}</button>
                 {openRound === r.id && (
                   <ScorecardView model={model} tee={r.tee} />
                 )}

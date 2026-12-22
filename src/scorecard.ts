@@ -57,6 +57,8 @@ export function scorecard(records: readonly HoleRec[], layout: readonly HoleLayo
   };
 }
 const scoreSign = (n: number): string => n === 0 ? "E" : n > 0 ? "+" + n : String(n);
+/** Which tees a round was played from. Night, Frozen and PGA Tour rounds ignore the tee setting. */
+export function teesText(label: string, tee: number): string { return /^(night|frozen)/i.test(label) ? "Fixed tees" : /^PGA Tour/.test(label) ? "Black tees" : TEES[tee] ? TEES[tee] + " tees" : "Tee not recorded"; }
 export function shareScorecard(model: ScorecardModel, tee: number, url = "https://codymerrow-svg.github.io/newport-golf/"): string {
   const marks = model.holes.map(h => h.toPar === null ? "·" : h.toPar < 0 ? "🟢" : h.toPar > 0 ? "🟧" : "⬜");
   const markLine = model.in ? marks.slice(0, 9).join("") + " / " + marks.slice(9).join("") : marks.join("");
@@ -65,7 +67,7 @@ export function shareScorecard(model: ScorecardModel, tee: number, url = "https:
   if (model.gir.known) stats.push(`GIR ${model.gir.made}/${model.gir.known}`);
   if (model.putts !== null) stats.push(`${model.putts} putts`);
   if (model.sg) stats.push(`Est. SG ${model.sg.total >= 0 ? "+" : ""}${model.sg.total.toFixed(1)}`);
-  const teeLabel = (model.label === "Night 9" || model.label === "Frozen Open") ? "Fixed tees" : (TEES[tee] ?? "Unknown tees");
+  const teeLabel = teesText(model.label, tee);
   return [
     `Newport Golf Club · ${model.label} · ${teeLabel} · ${model.total} (${scoreSign(model.toPar)})${model.complete ? "" : " through " + model.played}`,
     model.in ? `Front ${model.out.total} · Back ${model.in.total}` : "",
