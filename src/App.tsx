@@ -1121,7 +1121,6 @@ export default function App() {
             { label: "Quick round", tip: "Front 9, Back 9 or all 18 at Newport.", act: () => setHomeMenu("quick") },
             { label: "Career", tip: "Take your golfer from Rookie to Newport Legend: season events, profile and unlocks.", act: () => { setCMsg(""); setSheet("career"); } },
             { label: "Bonus", tip: "Compete, Internet Invitational, PGA Tour, Horizon Golf 2028, Sugar River, Arcade, Glow Golf, the 2027 Trial, Frozen Open and the Daily 3.", act: () => setHomeMenu("bonus") },
-            ...(standalone ? [] : [{ label: "Add to Home Screen", tip: "Put Newport Golf on your home screen as an app, with its own NGC icon.", act: () => { if (installEvt) { installEvt.prompt().catch(() => {}); setInstallEvt(null); } else setSheet("install"); } }]),
           { label: "Leaderboard", tip: "A separate board for every tee and difficulty. Look up anyone.", act: () => { setGoToBoard(true); setSheet("menu"); } },
             { label: "My bag", tip: "Set your driver carry and fine-tune every club.", act: () => { setDraft(prof.bag.length ? prof.bag : bagFromDriver(drv)); setSheet("bag"); } },
             { label: "Options", tip: "Tees, difficulty, swing style, flyovers and backup.", act: () => { setSheet("menu"); } },
@@ -1129,6 +1128,8 @@ export default function App() {
         ];
         return (
           <div className="home" role="dialog" aria-label="Main menu">
+            {homeMenu === "main" && !standalone && <button type="button" className="home-flag" onClick={() => { if (installEvt) { installEvt.prompt().catch(() => {}); setInstallEvt(null); } else setSheet("install"); }}>
+              <img src="apple-touch-icon.png" alt="" width={34} height={34} /><span><b>Hey!</b> Add to your Home Screen</span></button>}
             {homeMenu==="arcade" ? <div className="special-title"><strong>Arcade</strong><small>Four challenges · Pick your game</small></div> : homeMenu==="compete" || homeMenu==="match" ? <div className="special-title"><strong>{homeMenu==="match"?"Match Play":"Compete"}</strong><small>{homeMenu==="match"?"Nine holes · Pick your opponent":"This week’s games, matches and boards"}</small></div> : homeMenu==="schools" || homeMenu==="routes" || homeMenu==="tour" ? <div className="special-title">
               {homeMenu==="routes" ? <img className="horizon-logo" src="horizon-2028.png" alt="Horizon Golf 2028" width={220} /> : <strong>{homeMenu==="schools"?"Sugar River Championship":"PGA Tour · Tiger Tees"}</strong>}
               <small>{homeMenu==="schools"?"Front 9 · Pick a school. Best two scores of three count each hole. Simulated teammates and opponents.":homeMenu==="tour"?"Black tees · about 6,870 yd · Pick your pro":"18 holes · Pick a setup"}</small>
