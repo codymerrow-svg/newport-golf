@@ -855,7 +855,7 @@ export default function App() {
           <h3>Backup</h3>
           <div className="row">
             <button onClick={() => { setIoText(exportSave(save)); setIoMsg("Copy this text somewhere safe."); }}>Export</button>
-            <button onClick={() => { const r = importSave(save, ioText, PLAYER); setSave(r.save); persist(r.save); setIoMsg(r.message); }} disabled={!ioText}>Import</button>
+            <button onClick={() => { const r = importSave(save, ioText, PLAYER); setSave(r.save); setGolfer(profileByName(r.save, PLAYER).golfer); persist(r.save); setIoMsg(r.message); }} disabled={!ioText}>Import</button>
           </div>
           <textarea value={ioText} onChange={(e) => setIoText(e.target.value)} rows={3} placeholder="Paste a backup here (v9 or v10)" />
           {ioMsg && <p className="muted small">{ioMsg}</p>}
