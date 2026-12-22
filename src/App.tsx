@@ -12,7 +12,7 @@ import { CADDIES, caddieLine, moment, type CaddieId } from "./caddie";
 import { claim, sync, LD_HOLES } from "./feats";
 import { unlockSound, playStrike, playLand, playCup, vibrate } from "./audio";
 import type { Lie } from "./engine/engine";
-import { checkpointEvent, readCheckpoint, writeCheckpoint, type RoundCheckpoint } from "./resume";
+import { checkpointEvent, moveCheckpoint, readCheckpoint, writeCheckpoint, type RoundCheckpoint } from "./resume";
 import {Heritage} from './Heritage'
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
@@ -138,7 +138,7 @@ export default function App() {
     try {
       if (mode === "create") {
         const lg = await createCareer(cName, cPin, exportSave(save));
-        storage().setItem(CAREER_KEY, JSON.stringify(lg)); setLogin(lg); setMyName(lg.name); setCMsg("Career created. Your progress now saves to the cloud.");
+        storage().setItem(CAREER_KEY, JSON.stringify(lg)); moveCheckpoint(storage(), login?.id ?? "", lg.id); setLogin(lg); setMyName(lg.name); setCMsg("Career created. Your progress now saves to the cloud.");
       } else {
         const r = await loadCareer(cName, cPin);
         const merged = importSave(emptySave(), r.save, PLAYER).save; merged.prefs = { ...merged.prefs, name: r.login.name };
@@ -148,7 +148,7 @@ export default function App() {
     } catch (err) { setCMsg(err instanceof Error ? err.message : "Couldn't reach the server."); }
     setCBusy(false); setCPin("");
   };
-  const signOut = () => { storage().removeItem(CAREER_KEY); setLogin(null); setCMsg("Signed out. Progress on this phone stays here."); };
+  const signOut = () => { storage().removeItem(CAREER_KEY); moveCheckpoint(storage(), login?.id ?? "", ""); setLogin(null); setCMsg("Signed out. Progress on this phone stays here."); };
   const [myName, setMyName] = useState<string>(save.prefs.name ?? "");
   const [gimme, setGimme] = useState<boolean>(resume?.gimme ?? save.prefs.gimme ?? true);
   const [holeIdx, setHoleIdx] = useState(resume?.holeIdx ?? 0);

@@ -55,3 +55,7 @@ export function readCheckpoint(st: KV, owner: string, completed: readonly { id: 
 export function writeCheckpoint(st: KV, x: RoundCheckpoint | null): void {
   try { if (x) st.setItem(RESUME_KEY, JSON.stringify(x)); else st.removeItem(RESUME_KEY); } catch { /* storage is optional */ }
 }
+/** Creating a career or signing out mid-round changes who owns the save; the round in progress goes with it. */
+export function moveCheckpoint(st: KV, from: string, to: string): void {
+  try { const x = JSON.parse(st.getItem(RESUME_KEY) || "null") as RoundCheckpoint | null; if (x && x.owner === from) writeCheckpoint(st, { ...x, owner: to }); } catch { /* nothing to move */ }
+}
