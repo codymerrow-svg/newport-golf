@@ -8,8 +8,8 @@ const pct = (p: number) => ((p - LO) / (HI - LO)) * 100;
 const REST = 0.9; // pause between practice swings, seconds
 const calm = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export default function SwingMeter({ taps, diff, target, shot, sound, onDone }: {
-  taps: number; diff: string; target: number; shot: Shot; sound: boolean; onDone: (pPos: number, acc: number) => void;
+export default function SwingMeter({ taps, tapAt, diff, target, shot, sound, onDone }: {
+  taps: number; tapAt: { current: number }; diff: string; target: number; shot: Shot; sound: boolean; onDone: (pPos: number, acc: number) => void;
 }) {
   const m = useRef({ phase: 0, t0: 0, t1: 0, pPos: 0, beat: 0 });
   const [, force] = useState(0);
@@ -23,7 +23,9 @@ export default function SwingMeter({ taps, diff, target, shot, sound, onDone }: 
   const last = useRef(taps);
   useEffect(() => {
     if (taps === last.current) return; last.current = taps;
-    const now = performance.now(), s = m.current, L = live.current;
+    const clock = performance.now(), late = clock - tapAt.current, now = late > 0 && late < 250 ? tapAt.current : clock; // the moment of the touch, not of this redraw
+    const s = m.current, L = live.current;
+    if (s.phase === 1 && now - s.t0 < 150 || s.phase === 2 && now - s.t1 < 60) return; // a bounced finger, not a swing
     if (s.phase === 0) { m.current = { phase: 1, t0: now, t1: 0, pPos: 0, beat: 0 }; beat(0); }
     else if (s.phase === 1) { s.pPos = backPos((now - s.t0) / 1000, L.back, L.tgt); s.phase = 2; s.t1 = now; if (!s.beat) beat(1); s.beat = 1; }
     else if (s.phase === 2) finish(Math.max(LO, (L.down - (now - s.t1) / 1000) / L.win * L.tol)); // seconds early (+) or late (-), in meter units

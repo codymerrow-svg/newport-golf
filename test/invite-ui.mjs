@@ -40,6 +40,10 @@ try {
   hit.click(); const t0=performance.now(); let prev=-99; while(performance.now()-t0<3000){await new Promise(requestAnimationFrame);const x=parseFloat(mk('pos')),t=parseFloat(mk('tgt'));if(x>=t){out.back=performance.now()-t0;break}} hit.click(); const t1=performance.now(); const zero=100*.25/1.35
   while(performance.now()-t1<2000){await new Promise(requestAnimationFrame);const x=parseFloat(mk('pos'));if(!(x>zero)){out.down=performance.now()-t1;break}} hit.click(); return out})
  console.log('measured on screen: back',Math.round(r.back),'ms, down',Math.round(r.down),'ms, ratio',(r.back/r.down).toFixed(2)); assert(r.back/r.down>2.4&&r.back/r.down<3.4)
+ // a real thumb: 80 ms presses in perfect tempo must be a pure strike (a click only fires on release, too late)
+ await p.waitForTimeout(4500); {const cdp=await p.context().newCDPSession(p),b=await p.locator('.hit').boundingBox(),at={x:b.x+b.width/2,y:b.y+b.height/2},w=ms=>new Promise(r=>setTimeout(r,ms)); let pure=0
+  for(let k=0;k<3;k++){await p.waitForFunction(()=>{const b=document.querySelector('.hit');return b&&!b.disabled});await w(500);const t=performance.now(),press=async()=>{await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[at]});await w(80);await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})}
+   press();await w(1000-(performance.now()-t));press();await w(1333-(performance.now()-t));await press();await w(1200);if(/pure strike/.test(await p.locator('.chip').innerText().catch(()=>'')))pure++} console.log('pure strikes from real taps',pure,'of 3');assert(pure>=2)}
  await p.waitForTimeout(4500); console.log(await p.locator('.chip').innerText().catch(()=>'')); assert((await cp()).ball.strokes>=1); await shot('meter-after')
  console.log('paths',[...new Set(commits.map(c=>c.path.split('/').slice(0,2).join('/')))].join(' ')); assert.equal(errors.length,0,errors.join()); console.log('invite-ui ok')
 } finally { await browser.close(); await server.close() }

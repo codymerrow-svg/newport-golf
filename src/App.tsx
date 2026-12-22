@@ -117,6 +117,9 @@ export default function App() {
   const [swingMode, setSwingMode] = useState<"Tap" | "Meter">(save.prefs.swingMode === "Meter" ? "Meter" : "Tap");
   const [taps, setTaps] = useState(0);
   const [meterActive, setMeterActive] = useState(false);
+  const tapAt = useRef(0), touchAt = useRef(-1e9); // when the finger landed on HIT: a click only fires once it lifts, far too late for a swing
+  const meterDown = (e: React.PointerEvent) => { if (swingMode !== "Meter" || e.button) return; tapAt.current = touchAt.current = e.timeStamp; hitTap(); };
+  const hitClick = (e: React.MouseEvent) => { if (swingMode === "Meter") { if (performance.now() - touchAt.current < 1500) return; tapAt.current = e.timeStamp; } hitTap(); };
   const [meterMiss, setMeterMiss] = useState<boolean | null>(null);
   const [sfx, setSfx] = useState(save.prefs.sfx ?? true);
   const [haptics, setHaptics] = useState(save.prefs.haptics ?? true);
@@ -620,7 +623,7 @@ export default function App() {
     if(autoIntro && !window.matchMedia('(prefers-reduced-motion: reduce)').matches)setIntro(true)
   },[courseHoleIdx,setupOpen,autoIntro,flight,ball.strokes,night,home,sheet])
   return (
-    <div className={(home && !setupOpen ? "app is-home" : "app") + (hudOpen ? " hud-open" : "")}>
+    <div className={(home && !setupOpen ? "app is-home" : "app") + (hudOpen ? " hud-open" : "") + (meterActive ? " map-lock" : "")}>
       {rangeOpen && <Suspense fallback={<div role="status">Loading range…</div>}><SmashRange close={()=>setRangeOpen(false)}/></Suspense>}
       {intro && !flight && !night && <Heritage hole={courseHoleIdx} tee={teeIdx} cup={h.cup} onDone={()=>setIntro(false)}/>}
       <MapCanvas h={h} ball={ball} clubs={clubs} s={s} wind={wind} diff={diff} shape={shape} boost={boost}
@@ -687,11 +690,11 @@ export default function App() {
 
       {flight && meterMiss !== null && <div className="meter meter-impact" aria-hidden="true"><div className={`meter-bar impact-pulse${meterMiss ? " is-miss" : ""}`} /></div>}
       {!setupOpen && swingMode === "Meter" && !flight && !ball.holed && (
-        <SwingMeter key={holeIdx + "-" + ball.strokes} taps={taps} diff={diff} target={s.power / 100} shot={putt ? "putt" : toPin < 40 ? "short" : "full"} sound={sfx} onDone={onMeter} />
+        <SwingMeter key={holeIdx + "-" + ball.strokes} taps={taps} tapAt={tapAt} diff={diff} target={s.power / 100} shot={putt ? "putt" : toPin < 40 ? "short" : "full"} sound={sfx} onDone={onMeter} />
       )}
 
       {!setupOpen && putt && !flight && !ball.holed && (
-        <div className="pacebar" aria-label="Putt distance">
+        <div className={"pacebar" + (meterActive ? " swinging" : "")} aria-label="Putt distance">
           <small>{barMax} ft</small>
           <div className="pb-track" role="slider" tabIndex={0} aria-label="Putt distance in feet" aria-valuemin={1} aria-valuemax={barMax} aria-valuenow={shownFeet}
             onKeyDown={(e) => { const d = e.key === "ArrowUp" ? 1 : e.key === "ArrowDown" ? -1 : 0; if (d) { e.preventDefault(); setS((cur) => ({ ...cur, puttFt: Math.max(1, Math.min(barMax, Math.min(barMax, cur.puttFt) + d)) })); } }}
@@ -708,13 +711,13 @@ export default function App() {
       )}
 
       {/* bottom dock: Club · HIT · Shot */}
-      {!setupOpen && <div className="dock">
+      {!setupOpen && <div className={"dock" + (meterActive ? " swinging" : "")}>
         <button className="dock-side" onClick={() => setSheet(sheet === "club" ? null : "club")}>
           <b>{club.short}</b><small>{putt ? "putter" : `${Math.round(club.carry + club.sb)}y${s.manualClub ? " · set" : ""}`}</small>
         </button>
         <div className="dock-hit">
           <button className="nudge" onClick={() => nudge(-1)} aria-label={putt ? "Shorter putt" : "Less power"}>−</button>
-          <button className="hit" onClick={hitTap} disabled={!!flight || ball.holed}>
+          <button className="hit" onPointerDown={meterDown} onClick={hitClick} disabled={!!flight || ball.holed}>
             <span>{putt ? "PUTT" : "HIT"}</span><small>{putt ? `${shownFeet} ft` : `${s.power}%`}</small>
           </button>
           <button className="nudge" onClick={() => nudge(1)} aria-label={putt ? "Longer putt" : "More power"}>+</button>
