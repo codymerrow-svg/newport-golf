@@ -3,15 +3,17 @@
 // No React, no DOM, no storage. Call initEngine(course) once before anything else.
 // Changes from v9 are mechanical only (see extract_engine.py): course passed in, Math.random -> rng(), exports.
 
+import { LAND } from "./landscape.ts";
+
 export let COURSE: CourseRaw;
 /** Random source for all shot physics. Default Math.random; pass a seeded one (mulberry(seed)) to replay shots exactly. */
 export let rng: () => number = Math.random;
 export function setRng(r: () => number): void { rng = r; }
 export function initEngine(course: CourseRaw, random?: () => number): void {
-  COURSE = course;
+  COURSE = course; plantTrees(); aimMemo.clear();
   ELEV = decodeElev();
   GEOS = DAY_GEOS = COURSE.H.map(buildGeo); NIGHT_GEOS = [];
-  fixGreens(); fixTees(); fixPins(); clearCorridors(); clearLanes(TEE_LANES);
+  fixGreens(); fixTees(); fixPins(); clearCorridors();
   if (random) rng = random;
 }
 export function getGeos(): Geo[] { return GEOS; }
@@ -85,7 +87,7 @@ export function elevWorld(wx: number, wy: number): number {
 }
 
 export interface Poly { k: string; rings: Pt[][]; bb: number[]; }
-export interface Geo { hole: HoleRaw; polys: Poly[]; rivers: Pt[][]; bound: Pt[]; line: Pt[]; center: Pt; green: Poly; xmin: number; xmax: number; ymax: number; trees: Uint8Array | null; ca: number; sa: number; }
+export interface Geo { hole: HoleRaw; polys: Poly[]; rivers: Pt[][]; streams: { p: Pt[]; bb: number[] }[]; bound: Pt[]; line: Pt[]; center: Pt; green: Poly; xmin: number; xmax: number; ymax: number; trees: Uint8Array | null; ca: number; sa: number; }
 export function bbox(rings: Pt[][]): number[] { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const r of rings) for (const p of r) { if (p[0] < a) a = p[0]; if (p[1] < b) b = p[1]; if (p[0] > c) c = p[0]; if (p[1] > d) d = p[1]; } return [a, b, c, d]; }
 export function decodeTrees(h: HoleRaw): Uint8Array {
   const w = h.tw, ht = h.th, m = h.tm; const out = new Uint8Array(w * ht); let i = 0;
@@ -100,7 +102,7 @@ export function buildGeo(h: HoleRaw): Geo {
   let xmin = 1e9, xmax = -1e9, ymax = -1e9;
   for (const p of line) { xmin = Math.min(xmin, p[0]); xmax = Math.max(xmax, p[0]); ymax = Math.max(ymax, p[1]); }
   const green = polys[h.g]; ymax = Math.max(ymax, green.bb[3]);
-  return { hole: h, polys, rivers: COURSE.R.map((r: Pt[]) => r.map(tr)), bound: COURSE.B.map(tr), line, center: tr(h.pin), green, xmin, xmax, ymax, trees: null, ca, sa };
+  return { hole: h, polys, rivers: COURSE.R.map((r: Pt[]) => r.map(tr)), streams: landed ? LAND.streams.map((r) => { const p = r.map((q) => tr(q as Pt)); return { p, bb: bbox([p]) }; }) : [], bound: COURSE.B.map(tr), line, center: tr(h.pin), green, xmin, xmax, ymax, trees: null, ca, sa };
 }
 export let GEOS: Geo[] = [];
 export function elevHole(g: Geo, p: Pt): number { const h = g.hole; return elevWorld(h.o[0] + p[0] * g.ca + p[1] * g.sa, h.o[1] - p[0] * g.sa + p[1] * g.ca); }
@@ -130,19 +132,54 @@ export function norm(a: Pt, b: Pt): Pt { const d = dist(a, b) || 1; return [(b[0
 export function gauss(): number { let u = 0, v = 0; while (u === 0) u = rng(); while (v === 0) v = rng(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
 export function mulberry(seed: number): () => number { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
+// ---------- real trees ----------
+// Every tree on and around the course, measured: where it stands, how wide its crown is and how tall it is. The map
+// draws these and the ball hits these, so what you see is what you get. A made-up test course has none (`landed` false)
+// and falls back to its own tree squares.
+let landed = false; const TREES = { n: 0, x: new Float32Array(0), y: new Float32Array(0), r: new Float32Array(0), h: new Float32Array(0), pine: new Uint8Array(0) };
+const TOP = { w: 0, h: 0, d: new Uint8Array(0) }; // canopy height, half-yards, on a 1-yd grid
+export const landTrees = (): typeof TREES | null => (landed ? TREES : null);
+export const land = (): typeof LAND | null => (landed ? LAND : null);
+function plantTrees(): void {
+  const o = COURSE.H[0]?.o; landed = COURSE.H.length === 18 && Math.abs(o[0] - 129.9) < 0.1 && Math.abs(o[1] + 230.6) < 0.1; if (!landed) return;
+  const B = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_", at: Record<string, number> = {}; for (let i = 0; i < 64; i++) at[B[i]] = i;
+  const n = LAND.trees.reduce((t, s) => t + s.length / 5, 0); TREES.n = n; TREES.x = new Float32Array(n); TREES.y = new Float32Array(n); TREES.r = new Float32Array(n); TREES.h = new Float32Array(n); TREES.pine = new Uint8Array(n);
+  let k = 0; LAND.trees.forEach((s, q) => { for (let i = 0; i < s.length; i += 5) { let v = 0; for (let c = 0; c < 5; c++) v = v * 64 + at[s[i + c]];
+    TREES.x[k] = LAND.x0 + (q & 1) * 1024 + (v >>> 20); TREES.y[k] = LAND.y0 + ((v >>> 9) & 2047); TREES.r[k] = 1.5 + ((v >>> 5) & 15) * 0.6; TREES.h[k] = 2 + (v & 31); TREES.pine[k++] = q < 2 ? 1 : 0; } });
+  rasterTrees();
+}
+function rasterTrees(): void {
+  TOP.w = 1760; TOP.h = 1680; TOP.d = new Uint8Array(TOP.w * TOP.h);
+  for (let k = 0; k < TREES.n; k++) { const r = TREES.r[k], h = TREES.h[k], cx = TREES.x[k] - LAND.x0, cy = TREES.y[k] - LAND.y0; if (r <= 0) continue;
+    for (let y = Math.max(0, Math.floor(cy - r)); y <= Math.min(TOP.h - 1, cy + r); y++) for (let x = Math.max(0, Math.floor(cx - r)); x <= Math.min(TOP.w - 1, cx + r); x++) {
+      const d = Math.hypot(x + 0.5 - cx, y + 0.5 - cy) / r; if (d > 1) continue; // pines taper to a point, hardwoods are domes
+      const t = Math.round(2 * h * (TREES.pine[k] ? 1 - 0.6 * d : 1 - 0.4 * d * d)), i = y * TOP.w + x; if (t > TOP.d[i]) TOP.d[i] = t; } }
+}
+const topWorld = (w: Pt): number => { const x = Math.floor(w[0] - LAND.x0), y = Math.floor(w[1] - LAND.y0); return x < 0 || y < 0 || x >= TOP.w || y >= TOP.h ? 0 : TOP.d[y * TOP.w + x] / 2; };
+/** Height of the canopy over a spot, yards; 0 in the open. */
+export function treeTop(g: Geo, p: Pt): number { return landed ? topWorld(toWorld(g, p)) : treeAt(g, p) ? TREE_H : 0; }
+/** True when a ball `t` of the way along its flight is still below the tree standing there, hills included. */
+export function hitsTree(g: Geo, p: Pt, t: number, apex: number, from: Pt, to: Pt): boolean {
+  const top = treeTop(g, p); if (!top) return false; const ball = 4 * apex * t * (1 - t); if (!landed) return ball < top;
+  const z0 = elevHole(g, from), z1 = elevHole(g, to); return ball + (z0 + (z1 - z0) * t - elevHole(g, p)) / 3 < top;
+}
 export function treeAt(g: Geo, p: Pt): boolean {
+  if (landed) return topWorld(toWorld(g, p)) > 0;
   if (g.hole.src !== undefined) { const w = toWorld(g, p); for (const o of DAY_GEOS) if (treeAt(o, toFrame(o, w))) return true; return false; }
   if (!g.trees) g.trees = decodeTrees(g.hole);
   const fr = g.hole.fr; const cx = Math.floor((p[0] - fr[0]) / 2), cy = Math.floor((fr[1] - p[1]) / 2);
   if (cx < 0 || cy < 0 || cx >= g.hole.tw || cy >= g.hole.th) return false;
   return g.trees[cy * g.hole.tw + cx] === 1;
 }
+/** Half the width of the small streams, yards. */
+export const STREAM_HALF = 1.1;
 export function lieAt(g: Geo, p: Pt): Lie {
   if (!pipRing(p, g.bound)) return distRing(p, g.bound, true) > 30 ? "ob" : "trees";
   if (inPoly(p, g.green)) return "green";
   for (const q of g.polys) if (q.k === "b" && inPoly(p, q)) return "sand";
   for (const q of g.polys) if (q.k === "w" && inPoly(p, q)) return "water";
   for (const r of g.rivers) if (distRing(p, r, false) < 5) return "water";
+  for (const s of g.streams) if (p[0] > s.bb[0] - 2 && p[0] < s.bb[2] + 2 && p[1] > s.bb[1] - 2 && p[1] < s.bb[3] + 2 && distRing(p, s.p, false) < STREAM_HALF) return "water";
   if (distRing(p, g.green.rings[0], true) < 2.5) return "fringe";
   for (const q of g.polys) if (q.k === "g" && inPoly(p, q)) return "fringe";
   for (const q of g.polys) if (q.k === "t" && inPoly(p, q)) return "tee";
@@ -237,9 +274,9 @@ export function treeRisk(g: Geo, from: Pt, di: DispEllipse, lie: Lie): { pct: nu
   for (const [o, wt] of lanes) {
     tot += wt; const land = add(di.center, right, o * di.rx); const L = dist(from, land);
     for (let k = skip; k < L - 1; k += 1.5) {
-      const t = k / L; if (4 * di.apex * t * (1 - t) >= TREE_H) continue;
+      const t = k / L;
       const p = airPoint(from, land, di.bulge, t);
-      if (treeAt(g, p)) { w += wt; if (o === 0) center = true; if (!hit || o === 0) hit = p; break; }
+      if (hitsTree(g, p, t, di.apex, from, land)) { w += wt; if (o === 0) center = true; if (!hit || o === 0) hit = p; break; }
     }
   }
   return { pct: Math.round((w / tot) * 100), center, hit };
@@ -376,7 +413,7 @@ export function simulate(g: Geo, from: Pt, lie: Lie, club: Club, power: number, 
   carry = Math.max(3, carry);
   let land = elevatedLanding(g, from, d, right, carry, lat);
   if (sw && sw.land) land = sw.land;
-  // Trees are a wall up to TREE_H yds. The ball flies over them only where its arc is above the canopy,
+  // Trees stop a ball flying lower than they are tall. It clears them only where its arc is above that tree,
   // so getting over a close tree line takes a high, shorter shot (High shape, more loft).
   // Wind already contributes to landing. Delay that drift until later in flight.
   // Small timing misses remain pushes/pulls. Severe ones also bend.
@@ -386,9 +423,9 @@ export function simulate(g: Geo, from: Pt, lie: Lie, club: Club, power: number, 
   let clipped = false;
   { const L = dist(from, land); const u = norm(from, land); const skip = lie === "trees" ? 10 : 2;
     for (let k = skip; k < L - 1; k += 1.5) {
-      const t = k / L; if (4 * apex * t * (1 - t) >= TREE_H) continue;
+      const t = k / L;
       const p = airPoint(from,land,bulge,t);
-      if (treeAt(g, p)) { impact={target:land,fraction:t}; land = add(add(p, u, -(1 + rng() * 3)), right, gauss() * 2); carry = Math.max(1, dist(from, land)); clipped = true; break; }
+      if (hitsTree(g, p, t, apex, from, land)) { impact={target:land,fraction:t}; land = add(add(p, u, -(1 + rng() * 3)), right, gauss() * 2); carry = Math.max(1, dist(from, land)); clipped = true; break; }
     } }
   const landLie = lieAt(g, land);
   const mk = (end: Pt, final: Pt, fl: Lie, penalty: number, holed: boolean, note: string): ShotResult => ({ from, land, end, final, lie: fl, penalty, holed, note, carry: dist(from, land), total: dist(from, end), putt: false, apex, path: null, bulge, impact });
@@ -445,16 +482,16 @@ export function cutsCorner(g: Geo, a: Pt, p: Pt): boolean {
 /** True when a ball on this arc clears the canopy, for the centre line and a normal push or pull. */
 function laneOpen(g: Geo, from: Pt, to: Pt, apex: number, spread: number): boolean {
   const u = norm(from, to), d = dist(from, to);
-  for (const o of [0, -1, 1]) for (let k = 3; k < d - 1; k += 3) { const t = k / d; if (4 * apex * t * (1 - t) >= TREE_H) continue; if (treeAt(g, add(add(from, u, k), [u[1], -u[0]], o * spread * t))) return false; }
+  for (const o of [0, -1, 1]) for (let k = 3; k < d - 1; k += 3) { const t = k / d; if (hitsTree(g, add(add(from, u, k), [u[1], -u[0]], o * spread * t), t, apex, from, to)) return false; }
   return true;
 }
 /** Tee-shot aim on par 4s and 5s: the furthest fairway spot this player reaches through an open lane. */
 export type AimStyle = "normal" | "safe" | "bold";
-let aimMemo: { k: string; p: Pt | null } = { k: "", p: null };
+const aimMemo = new Map<string, Pt | null>();
 function teeAim(g: Geo, pos: Pt, clubs: Club[], maxE: number, cup: Pt, style: AimStyle = "normal"): Pt | null {
   const bold = style === "bold", safe = style === "safe";
-  const key = [DAY_GEOS === GEOS, g.hole.n, g.hole.src ?? "", !!g.hole.tour28, pos[0].toFixed(1), pos[1].toFixed(1), Math.round(maxE), style].join("|"); if (aimMemo.k === key) return aimMemo.p;
-  const base = norm(pos, g.line[1] || cup); let best: Pt | null = null, bs = 1e9;
+  const key = [DAY_GEOS === GEOS, g.hole.n, g.hole.src ?? "", !!g.hole.tour28, pos[0].toFixed(1), pos[1].toFixed(1), Math.round(maxE), style].join("|"); const seen = aimMemo.get(key); if (seen !== undefined) return seen;
+  const base = norm(pos, g.line[1] || cup); let best: Pt | null = null, bs = 1e9; const list: [number, Pt, number][] = [];
   for (let d = maxE * 0.98; d >= Math.min(100, maxE * 0.5); d -= 6) for (let deg = bold ? -45 : -36; deg <= (bold ? 45 : 36); deg += 3) {
     const a = (deg * Math.PI) / 180, u: Pt = [base[0] * Math.cos(a) - base[1] * Math.sin(a), base[0] * Math.sin(a) + base[1] * Math.cos(a)]; const p = add(pos, u, d);
     const on = lieAt(g, p); if (on !== "fairway" && on !== "rough" && !(bold && on === "green")) continue; const w = safe ? Math.max(9, d * 0.075) : Math.max(6, d * 0.05); let edge = 0, bad = false;
@@ -464,11 +501,20 @@ function teeAim(g: Geo, pos: Pt, clubs: Club[], maxE: number, cup: Pt, style: Ai
     const sc = bold ? Math.min(toPlay(g, p), dist(p, cup) + 12) + (on === "rough" ? 40 : 0) + edge * 3 + (bad ? 6 : 0) + wet * 7 // closest to the hole that still has a gap
       : safe ? toPlay(g, p) * 0.55 + (on === "rough" ? 90 : 0) + edge * 11 + (bad ? 45 : 0) + wet * 22 // short grass on every side
       : toPlay(g, p) + (on === "rough" ? 60 : 0) + edge * 7 + (bad ? 18 : 0) + wet * 12;
-    if (sc >= bs || (!bold && cutsCorner(g, pos, p))) continue;
-    const c = clubs[pickClub(clubs, d, "tee").idx]; if (!laneOpen(g, pos, p, c.apex, d * (bold ? 0.04 : 0.07))) continue;
-    bs = sc; best = p;
+    if (!bold && cutsCorner(g, pos, p)) continue; list.push([sc, p, d]);
   }
-  aimMemo = { k: key, p: best }; return best;
+  // Best-looking spots first, then hit a few dozen practice balls down each line (same luck for every line) and count trouble.
+  list.sort((x, y) => x[0] - y[0]); let looked = 0; const keep = rng, calm: Wind = { mph: 0, v: [0, 0], tempF: 70 }, N = landed ? 40 : 0, near: Pt[] = [];
+  try {
+    for (const [sc, p, d] of list) {
+      if (sc >= bs || looked >= 14) break; if (near.some((q) => dist(q, p) < 7)) continue;
+      const pk = pickClub(clubs, d, "tee"), c = clubs[pk.idx]; if (!laneOpen(g, pos, p, c.apex, d * 0.03)) continue; looked++; near.push(p);
+      let hit = 0; rng = mulberry(4242); for (let i = 0; i < N; i++) { const r = simulate(g, pos, "tee", c, pk.power, p, calm, cup, "Straight"); if (r.impact) hit++; else if (r.lie === "trees") hit += 0.4; if (r.penalty) hit += bold ? 0.5 : 1; }
+      let over = 0; if (!bold && landed) { const v = norm(pos, p); for (let k = 6; k < d; k += 6) if (treeTop(g, add(pos, v, k)) > 5) over++; } // play around the woods, not over them
+      const t = sc + (N ? hit / N : 0) * (bold ? 60 : safe ? 260 : 170) + Math.min(18, over * 2); if (t < bs) { bs = t; best = p; }
+    }
+  } finally { rng = keep; }
+  if (aimMemo.size > 200) aimMemo.clear(); aimMemo.set(key, best); return best;
 }
 /** Tee aim for the Safe and Bold buttons. Null when this hole has no such line. */
 export function styledAim(g: Geo, pos: Pt, clubs: Club[], cup: Pt, style: AimStyle): Pt | null {
@@ -797,7 +843,7 @@ export const NIGHT_ROUTE: { from: number | "start"; to: number; name: string }[]
   { from: 12, to: 15, name: "Moonrise" }, { from: 15, to: 16, name: "Searchlight" }, { from: 16, to: 14, name: "Short Fuse" },
   { from: 14, to: 18, name: "Glow Stick" }, { from: 18, to: 6, name: "Long Way Home" }, { from: 6, to: 9, name: "Last Call" },
 ];
-const treeWorld = (w: Pt): boolean => DAY_GEOS.some((o) => treeAt(o, toFrame(o, w)));
+const treeWorld = (w: Pt): boolean => landed ? topWorld(w) > 0 : DAY_GEOS.some((o) => treeAt(o, toFrame(o, w)));
 function nightTee(fromHole: number | "start", target: Pt): Pt {
   // Search around the previous green (or the 10th tee) for a spot on grass with the clearest line through the trees.
   const dg = DAY_GEOS[0];
@@ -883,39 +929,13 @@ function clearCorridors(): void {
   for (const c of CORRIDORS) {
     const h = DAY_GEOS[c.hole - 1]; if (!h) continue;
     const segs: [Pt, Pt][] = [0, 1, 2].map((t) => [toWorld(h, teeSpot(h, t)), toWorld(h, h.center)]);
+    if (landed) { for (let k = 0; k < TREES.n; k++) for (const [a, b] of segs) TREES.r[k] = Math.max(0, Math.min(TREES.r[k], distSeg([TREES.x[k], TREES.y[k]], a, b) - c.clearYd)); rasterTrees(); continue; }
     for (const g of DAY_GEOS) {
       if (!g.trees) g.trees = decodeTrees(g.hole); const fr = g.hole.fr, tw = g.hole.tw;
       for (let i = 0; i < g.trees.length; i++) { if (!g.trees[i]) continue;
         const cx = i % tw, cy = (i - cx) / tw; const w = toWorld(g, [fr[0] + cx * 2 + 1, fr[1] - cy * 2 - 1]);
         if (segs.some(([a, b]) => distSeg(w, a, b) < c.clearYd)) g.trees[i] = 0; }
     }
-  }
-}
-
-// ---------- open tee shots ----------
-// The canopy map (traced from imagery) crowded lanes that are open on the real course. From every tee, clear the
-// flight lane to where 200 to 300 yd drivers aim: 15 yd each side for the first 100, then 10, a little more where
-// noted. Woods outside the lane are untouched, so a real miss is still in the trees. (Cody, Dec 21, 2026)
-// The lanes are worked out ahead of time by test/make-lanes.mjs and stored here, so nothing is searched on the phone.
-// Each row: hole, tee x/y, landing x/y, yards kept clear each side at the landing end.
-export const TEE_LANES: number[][] = [[1,0.5,-5.6,-18.7,189.5,10],[1,0.5,-5.6,-21.6,218.8,10],[1,0.5,-5.6,-11.2,249,10],[1,0.5,-5.6,-13,288.1,10],[1,-1.2,12.4,-20.5,207.4,10],[1,-1.2,12.4,-23.4,236.7,10],[1,-1.2,12.4,-13,266.9,10],[1,-1.2,12.4,-14.8,306,10],[1,-8.5,86,-17.5,281.8,10],[1,-8.5,86,-18.9,311.2,10],[1,-8.5,86,-6.9,340.8,10],[1,-8.5,86,-6.6,380,10],[2,-0.5,-0.1,-49,189.8,10],[2,-0.5,-0.1,-44.8,220.9,10],[2,-0.5,-0.1,-35.7,240.2,10],[2,-0.5,-0.1,-26.7,280.7,10],[2,-1.9,12.5,-50.8,202.3,10],[2,-1.9,12.5,-35,235.5,10],[2,-1.9,12.5,-25.5,260.2,10],[2,-1.9,12.5,-14.2,300.2,10],[2,-19.9,134.2,-9.7,299.9,10],[2,-19.9,134.2,-9.7,299.3,10],[2,-19.9,134.2,-9.7,298.7,10],[2,-19.9,134.2,-9.2,307.8,10],[3,7.5,7.7,95.5,182.9,10],[3,7.5,7.7,108.7,209.2,10],[3,7.5,7.7,105,230.1,10],[3,7.5,7.7,106.2,233.1,10],[3,30.5,67,100.1,243.9,10],[3,30.5,67,90.6,246.7,10],[3,30.5,67,90.4,246.1,10],[3,30.5,67,91.4,249.1,10],[3,7.5,7.7,95.5,182.9,10],[3,7.5,7.7,108.7,209.2,10],[3,7.5,7.7,83,244.8,10],[3,7.5,7.7,82.1,242.2,10],[4,0,-6,0,202,11],[4,0,23,0,202,11],[4,0,111,0,202,11],[5,0.5,1.4,69.6,184.8,10],[5,0.5,1.4,80,212.3,10],[5,0.5,1.4,102.7,234.8,10],[5,0.5,1.4,97.8,259.7,10],[5,16,42.6,85.1,226,10],[5,16,42.6,95.5,253.5,10],[5,16,42.6,97.4,258.6,10],[5,16,42.6,96.4,255.9,10],[5,38.2,101.5,98.9,262.5,10],[5,38.2,101.5,98.6,261.9,10],[5,38.2,101.5,98.4,261.4,10],[5,38.2,101.5,97.4,258.7,10],[6,0,0.4,-21.8,195.2,10],[6,0,0.4,-12.9,219.5,10],[6,0,0.4,-15,254.8,10],[6,0,0.4,-17.3,293.9,10],[6,-1,16.4,-12.5,212.1,10],[6,-1,16.4,-14.2,241.4,10],[6,-1,16.4,-15.9,270.8,10],[6,-1,16.4,-2.8,310.4,10],[6,-4.7,80.3,-16.2,276,10],[6,-4.7,80.3,-6.2,305.7,10],[6,-4.7,80.3,-6.3,335.1,10],[6,-4.7,80.3,-6.5,362.3,10],[7,0,-9.2,0,157.8,11],[7,0,12.8,0,157.8,11],[7,0,38.8,0,157.8,11],[8,5.4,-21.2,45.9,170.6,10],[8,5.4,-21.2,16.9,204,10],[8,5.4,-21.2,17.8,221.3,10],[8,5.4,-21.2,17.6,218.5,10],[8,-0.7,-8.3,35.6,184.4,10],[8,-0.7,-8.3,17.6,216.4,10],[8,-0.7,-8.3,18.1,221.8,10],[8,-0.7,-8.3,17.8,219,10],[8,12.2,51.5,8.4,241.5,10],[8,12.2,51.5,8.4,240.9,10],[8,12.2,51.5,8.4,240.3,10],[8,12.2,51.5,18,231.4,10],[9,-0.4,-9.3,18.2,185.9,10],[9,-0.4,-9.3,21,215.1,10],[9,-0.4,-9.3,10.4,245.3,10],[9,-0.4,-9.3,12.1,284.5,10],[9,0.2,4.7,18.8,199.9,10],[9,0.2,4.7,21.6,229.1,10],[9,0.2,4.7,11,259.3,10],[9,0.2,4.7,12.2,286.5,10],[9,3.1,72.7,11.4,268.5,10],[9,3.1,72.7,12.7,297.9,10],[9,3.1,72.7,0.6,327.5,10],[9,3.1,72.7,0.4,342.7,10],[10,0.1,-1.7,-22.9,192.9,10],[10,0.1,-1.7,-14.6,223.2,10],[10,0.1,-1.7,-16.5,252.5,10],[10,0.1,-1.7,-3.7,292.3,10],[10,-0.7,11.2,-23.8,205.9,10],[10,-0.7,11.2,-15.5,236.2,10],[10,-0.7,11.2,-4,266,10],[10,-0.7,11.2,-4.6,305.2,10],[10,-19.7,110.4,-14.6,306.3,10],[10,-19.7,110.4,-13.8,335.7,10],[10,-19.7,110.4,-13.2,359.1,10],[10,-19.7,110.4,-12,404.3,10],[11,0,31.4,0,182.4,11],[11,0,44.4,0,182.4,11],[11,0,86.4,0,182.4,11],[12,-0.3,-3.4,8.1,192.5,10],[12,-0.3,-3.4,20.6,215,10],[12,-0.3,-3.4,23.4,244.3,10],[12,-0.3,-3.4,12.3,290.4,10],[12,0.7,7.6,9.2,203.4,10],[12,0.7,7.6,22.2,232,10],[12,0.7,7.6,24.4,255.3,10],[12,0.7,7.6,13.4,301.3,10],[12,7.3,76.3,15.7,272.1,10],[12,7.3,76.3,17,301.5,10],[12,7.3,76.3,4.9,331.1,10],[12,7.3,76.3,4.7,358.3,10],[13,-2.8,2.6,-36.9,179.3,10],[13,-2.8,2.6,-68.4,218.2,10],[13,-2.8,2.6,-49.9,246.9,10],[13,-2.8,2.6,-28,295.5,10],[13,-3.7,18.3,-72.1,202,10],[13,-3.7,18.3,-48.3,239.2,10],[13,-3.7,18.3,-41,270.3,10],[13,-3.7,18.3,-31.5,311,10],[13,-20.7,102.6,-29,298.4,10],[13,-20.7,102.6,-30,321.8,10],[13,-20.7,102.6,-30,321.2,10],[13,-20.7,102.6,-30.1,324.4,10],[14,0,0,6.9,195.9,10],[14,0,0,8,225.3,10],[14,0,0,9,254.7,10],[14,0,0,10.4,293.9,10],[14,1.4,40,8.3,235.9,10],[14,1.4,40,9.4,265.3,10],[14,1.4,40,10.4,294.7,10],[14,1.4,40,11.8,333.8,10],[14,3.8,107,21,302.2,10],[14,3.8,107,23.5,331.5,10],[14,3.8,107,12.8,361.6,10],[14,3.8,107,-0.9,382.9,10],[15,0.6,-1.9,-83.4,168.5,10],[15,0.6,-1.9,-51.9,205,10],[15,0.6,-1.9,-45.6,230.4,10],[15,0.6,-1.9,-41.5,210,10],[15,-3,9.6,-61.1,196.8,10],[15,-3,9.6,-44.6,218.9,10],[15,-3,9.6,-44.5,218.3,10],[15,-3,9.6,-53.2,207.3,10],[15,-23.1,74.5,-36.6,221.9,10],[15,-23.1,74.5,-36.6,221.3,10],[15,-23.1,74.5,-36.5,220.7,10],[15,-23.1,74.5,-36.8,223.9,10],[16,0,-4.6,0,180.4,11],[16,0,11.4,0,180.4,11],[16,11.5,79.4,0,180.4,11],[17,1,6.2,53.2,195.1,10],[17,1,6.2,49.6,226.3,10],[17,1,6.2,56,255,10],[17,1,6.2,49.3,296.2,10],[17,9.2,55.5,51.5,246.9,10],[17,9.2,55.5,57.8,275.6,10],[17,9.2,55.5,51.1,306.9,10],[17,9.2,55.5,40.9,335.7,10],[17,22.7,136.4,44.7,331.2,10],[17,22.7,136.4,35.5,349.4,10],[17,22.7,136.4,24.5,367.2,10],[17,22.7,136.4,24.5,364.4,10],[18,2.4,-7.6,-65.8,176.2,10],[18,2.4,-7.6,-73.9,198.1,10],[18,2.4,-7.6,-73.6,235.6,10],[18,2.4,-7.6,-70.5,277.2,10],[18,-3.6,11.5,-71.7,195.3,10],[18,-3.6,11.5,-82,222.8,10],[18,-3.6,11.5,-66.7,258.4,10],[18,-3.6,11.5,-59.1,288,10],[18,-23.3,74.5,-61.8,266.7,10],[18,-23.3,74.5,-66.4,289.6,10],[18,-23.3,74.5,-66.3,289,10],[18,-23.3,74.5,-81.1,362.8,10],[1,-8.5,86,-6.9,340.8,12],[1,-8.5,86,-6.8,360.4,12],[1,-8.5,86,-6.6,380,12],[2,-0.5,-0.1,-54.5,173,12],[2,-0.5,-0.1,-24.2,253.6,12],[2,-0.5,-0.1,-24.9,261.2,12],[2,-0.5,-0.1,-26.7,280.7,12],[2,-1.9,12.5,-14.2,300.2,12],[3,7.5,7.7,95.3,240.6,12],[3,7.5,7.7,95.9,242.1,12],[3,7.5,7.7,96.4,243.6,12],[3,30.5,67,92.6,252.9,12],[3,30.5,67,91.6,249.8,12],[3,30.5,67,92.5,252.4,12],[3,30.5,67,91.4,249.2,12],[3,30.5,67,92.3,251.8,12],[3,30.5,67,92.8,253.3,12],[3,7.5,7.7,97.4,246.2,12],[3,7.5,7.7,98,247.7,12],[3,7.5,7.7,98.5,249.2,12],[5,0.5,1.4,85.1,226.1,12],[5,0.5,1.4,90.3,239.8,12],[5,0.5,1.4,97.2,258.2,12],[5,0.5,1.4,97.8,259.7,12],[5,16,42.6,90.3,239.7,12],[5,16,42.6,95.5,253.5,12],[5,16,42.6,96.4,256,12],[5,16,42.6,97.4,258.6,12],[6,0,0.4,-14.1,240.1,12],[6,0,0.4,-15,254.8,12],[6,0,0.4,-15.4,262.4,12],[6,0,0.4,-15.5,264,12],[6,-1,16.4,-14.2,241.4,12],[6,-1,16.4,-15.1,256.1,12],[6,-1,16.4,-15.9,270.8,12],[6,-1,16.4,-17.1,290.3,12],[6,-1,16.4,-18.2,309.9,12],[6,-4.7,80.3,-6.1,291,12],[6,-4.7,80.3,-6.2,305.7,12],[6,-4.7,80.3,-6.3,320.4,12],[6,-4.7,80.3,-6.3,335.1,12],[6,-4.7,80.3,-6.4,348.7,12],[6,-4.7,80.3,-6.5,362.3,12],[9,-0.4,-9.3,26.2,170.1,12],[9,-0.4,-9.3,21,215.1,12],[9,-0.4,-9.3,22.3,229.8,12],[9,-0.4,-9.3,10.4,245.3,12],[9,-0.4,-9.3,11.3,264.9,12],[9,-0.4,-9.3,12.1,284.5,12],[9,0.2,4.7,11,259.3,12],[9,0.2,4.7,11.9,278.9,12],[9,0.2,4.7,12.2,286.5,12],[9,3.1,72.7,12.7,297.9,12],[9,3.1,72.7,12.8,300.6,12],[9,3.1,72.7,12.9,303.3,12],[9,3.1,72.7,-14,346.5,12],[9,3.1,72.7,0.5,336.7,12],[10,0.1,-1.7,-13.6,208.5,12],[10,0.1,-1.7,-14.6,223.2,12],[10,0.1,-1.7,-15.6,237.9,12],[10,0.1,-1.7,-16.5,252.5,12],[10,0.1,-1.7,-3.5,272.7,12],[10,0.1,-1.7,-19.1,291.6,12],[10,-0.7,11.2,-4,266,12],[10,-0.7,11.2,-18.7,285.1,12],[10,-0.7,11.2,-19.9,304.6,12],[10,-19.7,110.4,-14.6,306.3,12],[10,-19.7,110.4,-14.2,321,12],[10,-19.7,110.4,-13.8,335.7,12],[10,-19.7,110.4,-13.4,350.4,12],[10,-19.7,110.4,-13.2,359.1,12],[10,-19.7,110.4,-12.7,378.7,12],[10,-19.7,110.4,-12.6,380.3,12],[12,-0.3,-3.4,19.7,206.4,12],[12,-0.3,-3.4,20.6,215,12],[12,-0.3,-3.4,22,229.7,12],[12,-0.3,-3.4,23.4,244.3,12],[12,-0.3,-3.4,11.5,270.8,12],[12,-0.3,-3.4,12.3,290.4,12],[12,0.7,7.6,20.8,217.3,12],[12,0.7,7.6,22.2,232,12],[12,0.7,7.6,22.4,234.6,12],[12,0.7,7.6,24.4,255.3,12],[12,0.7,7.6,12.5,281.7,12],[12,0.7,7.6,13.4,301.3,12],[13,-2.8,2.6,-49.9,246.9,12],[13,-3.7,18.3,-50.1,247.8,12],[15,0.6,-1.9,-62.1,168.2,12],[15,0.6,-1.9,-43.4,219.2,12],[15,0.6,-1.9,-41.5,210.1,12],[15,0.6,-1.9,-43.2,218.6,12],[15,0.6,-1.9,-41.5,210,12],[15,-3,9.6,-42.9,210.3,12],[15,-3,9.6,-44.6,218.9,12],[15,-3,9.6,-42.8,209.8,12],[16,0,-4.6,0,180.4,12],[16,0,-4.6,0,180.4,12],[16,0,-4.6,0,180.4,12],[17,1,6.2,57.2,209.3,12],[18,2.4,-7.6,-81.1,217.5,12],[18,2.4,-7.6,-65.6,258.3,12],[18,2.4,-7.6,-70.5,277.2,12],[18,-3.6,11.5,-82,222.8,12],[18,-3.6,11.5,-66.7,258.4,12],[18,-3.6,11.5,-71.6,277.3,12],[18,-3.6,11.5,-73.5,284.7,12],[18,-23.3,74.5,-61.8,266.7,12],[18,-23.3,74.5,-64.7,281.1,12],[18,-23.3,74.5,-66.4,289.6,12],[18,-23.3,74.5,-67,292.3,12],[18,-23.3,74.5,-66.6,290.6,12],[18,-23.3,74.5,-81.1,362.8,12],[1,-8.5,86,-6.8,360.4,15],[1,-8.5,86,-6.6,380,15],[2,-0.5,-0.1,-54.5,173,15],[2,-0.5,-0.1,-24.2,253.6,15],[2,-0.5,-0.1,-24.9,261.2,15],[2,-0.5,-0.1,-26.7,280.7,15],[2,-1.9,12.5,-14.2,300.2,15],[3,7.5,7.7,97.4,246.2,15],[3,7.5,7.7,98,247.7,15],[3,7.5,7.7,98.5,249.2,15],[3,30.5,67,92.6,252.9,15],[3,7.5,7.7,97.4,246.2,15],[3,7.5,7.7,98,247.7,15],[3,7.5,7.7,98.5,249.2,15],[5,0.5,1.4,85.1,226.1,15],[5,0.5,1.4,90.3,239.8,15],[5,0.5,1.4,97.2,258.2,15],[5,0.5,1.4,97.8,259.7,15],[5,16,42.6,90.3,239.7,15],[5,16,42.6,95.5,253.5,15],[5,16,42.6,96.4,256,15],[5,16,42.6,97.4,258.6,15],[6,0,0.4,-14.1,240.1,15],[6,0,0.4,-15,254.8,15],[6,0,0.4,-15.4,262.4,15],[6,0,0.4,-15.5,264,15],[6,-1,16.4,-14.2,241.4,15],[6,-1,16.4,-15.1,256.1,15],[6,-1,16.4,-15.9,270.8,15],[6,-1,16.4,-17.1,290.3,15],[6,-1,16.4,-18.2,309.9,15],[6,-4.7,80.3,-6.1,291,15],[6,-4.7,80.3,-6.2,305.7,15],[6,-4.7,80.3,-6.3,320.4,15],[6,-4.7,80.3,-6.3,335.1,15],[6,-4.7,80.3,-6.4,348.7,15],[9,-0.4,-9.3,26.2,170.1,15],[9,0.2,4.7,12.7,298.5,15],[9,3.1,72.7,0.5,335.1,15],[10,0.1,-1.7,-16.5,252.5,15],[10,0.1,-1.7,-3.5,272.7,15],[10,0.1,-1.7,-19.1,291.6,15],[10,-0.7,11.2,-18.7,285.1,15],[10,-0.7,11.2,-19.9,304.6,15],[10,-19.7,110.4,-14.6,306.3,15],[10,-19.7,110.4,-14.2,321,15],[10,-19.7,110.4,-13.8,335.7,15],[10,-19.7,110.4,-13.4,350.4,15],[10,-19.7,110.4,-13.2,359.1,15],[10,-19.7,110.4,-12.7,378.7,15],[10,-19.7,110.4,-12.6,380.3,15],[12,-0.3,-3.4,20.6,215,15],[12,-0.3,-3.4,22,229.7,15],[12,-0.3,-3.4,23.4,244.3,15],[12,-0.3,-3.4,11.5,270.8,15],[12,-0.3,-3.4,12.3,290.4,15],[12,0.7,7.6,20.8,217.3,15],[12,0.7,7.6,22.2,232,15],[12,0.7,7.6,22.4,234.6,15],[12,0.7,7.6,24.4,255.3,15],[12,0.7,7.6,12.5,281.7,15],[12,0.7,7.6,13.4,301.3,15],[13,-3.7,18.3,-50.1,247.8,15],[15,0.6,-1.9,-43.4,219.2,15],[15,0.6,-1.9,-41.5,210.1,15],[15,0.6,-1.9,-43.2,218.6,15],[15,-3,9.6,-42.9,210.3,15],[15,-3,9.6,-44.6,218.9,15],[16,0,-4.6,0,180.4,15],[16,0,-4.6,0,180.4,15],[16,0,-4.6,0,180.4,15],[18,2.4,-7.6,-81.1,217.5,15],[18,2.4,-7.6,-65.6,258.3,15],[18,2.4,-7.6,-70.5,277.2,15],[18,-3.6,11.5,-82,222.8,15],[18,-3.6,11.5,-66.7,258.4,15],[18,-3.6,11.5,-71.6,277.3,15],[18,-3.6,11.5,-73.5,284.7,15],[18,-23.3,74.5,-66.4,289.6,15],[18,-23.3,74.5,-67,292.3,15],[18,-23.3,74.5,-81.1,362.8,15],[1,-8.5,86,-6.8,360.4,18],[1,-8.5,86,-6.6,380,18],[2,-0.5,-0.1,-54.5,173,18],[2,-1.9,12.5,-14.2,300.2,18],[3,7.5,7.7,97.4,246.2,18],[3,7.5,7.7,98,247.7,18],[3,7.5,7.7,98.5,249.2,18],[3,30.5,67,92.6,252.9,18],[3,7.5,7.7,97.4,246.2,18],[3,7.5,7.7,98,247.7,18],[3,7.5,7.7,98.5,249.2,18],[5,0.5,1.4,85.1,226.1,18],[5,0.5,1.4,90.3,239.8,18],[5,0.5,1.4,97.2,258.2,18],[5,0.5,1.4,97.8,259.7,18],[5,16,42.6,90.3,239.7,18],[5,16,42.6,95.5,253.5,18],[5,16,42.6,96.4,256,18],[5,16,42.6,97.4,258.6,18],[6,0,0.4,-14.1,240.1,18],[6,0,0.4,-15,254.8,18],[6,0,0.4,-15.4,262.4,18],[6,0,0.4,-15.5,264,18],[6,-1,16.4,-14.2,241.4,18],[6,-1,16.4,-15.1,256.1,18],[6,-1,16.4,-15.9,270.8,18],[6,-1,16.4,-17.1,290.3,18],[6,-1,16.4,-18.2,309.9,18],[6,-4.7,80.3,-6.1,291,18],[6,-4.7,80.3,-6.2,305.7,18],[6,-4.7,80.3,-6.3,320.4,18],[6,-4.7,80.3,-6.3,335.1,18],[9,-0.4,-9.3,26.2,170.1,18],[9,0.2,4.7,12.7,298.5,18],[9,3.1,72.7,0.5,335.1,18],[10,0.1,-1.7,-19.1,291.6,18],[10,-0.7,11.2,-18.7,285.1,18],[10,-0.7,11.2,-19.9,304.6,18],[10,-19.7,110.4,-14.2,321,18],[10,-19.7,110.4,-13.8,335.7,18],[10,-19.7,110.4,-13.4,350.4,18],[10,-19.7,110.4,-13.2,359.1,18],[10,-19.7,110.4,-12.5,384.7,18],[10,-19.7,110.4,-12,404.3,18],[12,-0.3,-3.4,22,229.7,18],[12,-0.3,-3.4,23.4,244.3,18],[12,-0.3,-3.4,11.5,270.8,18],[12,-0.3,-3.4,12.3,290.4,18],[12,0.7,7.6,22.2,232,18],[12,0.7,7.6,22.4,234.6,18],[12,0.7,7.6,24.4,255.3,18],[12,0.7,7.6,12.5,281.7,18],[12,0.7,7.6,13.4,301.3,18],[15,0.6,-1.9,-43.4,219.2,18],[15,0.6,-1.9,-41.5,210.1,18],[15,0.6,-1.9,-43.2,218.6,18],[15,-3,9.6,-42.9,210.3,18],[15,-3,9.6,-44.6,218.9,18],[16,0,-4.6,0,180.4,18],[16,0,-4.6,0,180.4,18],[16,0,-4.6,0,180.4,18],[18,2.4,-7.6,-81.1,217.5,18],[18,2.4,-7.6,-65.6,258.3,18],[18,2.4,-7.6,-70.5,277.2,18],[18,-3.6,11.5,-82,222.8,18],[18,-3.6,11.5,-71.6,277.3,18],[18,-3.6,11.5,-73.5,284.7,18],[18,-23.3,74.5,-81.1,362.8,18],[1,-8.5,86,-6.8,360.4,21],[1,-8.5,86,-6.6,380,21],[2,-0.5,-0.1,-54.5,173,21],[2,-1.9,12.5,-14.2,300.2,21],[3,7.5,7.7,97.4,246.2,21],[3,7.5,7.7,98,247.7,21],[3,7.5,7.7,98.5,249.2,21],[3,7.5,7.7,97.4,246.2,21],[3,7.5,7.7,98,247.7,21],[3,7.5,7.7,98.5,249.2,21],[5,0.5,1.4,85.1,226.1,21],[5,0.5,1.4,90.3,239.8,21],[5,0.5,1.4,97.2,258.2,21],[5,0.5,1.4,97.8,259.7,21],[5,16,42.6,90.3,239.7,21],[5,16,42.6,95.5,253.5,21],[5,16,42.6,96.4,256,21],[5,16,42.6,97.4,258.6,21],[6,0,0.4,-14.1,240.1,21],[6,0,0.4,-15,254.8,21],[6,0,0.4,-16.1,274.4,21],[6,0,0.4,-17.3,293.9,21],[6,-1,16.4,-14.2,241.4,21],[6,-1,16.4,-15.1,256.1,21],[6,-1,16.4,-15.9,270.8,21],[6,-1,16.4,-17.1,290.3,21],[6,-1,16.4,-18.2,309.9,21],[6,-4.7,80.3,-6.1,291,21],[6,-4.7,80.3,-6.2,305.7,21],[6,-4.7,80.3,-6.3,320.4,21],[6,-4.7,80.3,-6.3,335.1,21],[9,-0.4,-9.3,26.2,170.1,21],[9,0.2,4.7,12.7,298.5,21],[9,3.1,72.7,0.5,335.1,21],[10,0.1,-1.7,-19.1,291.6,21],[10,-0.7,11.2,-18.7,285.1,21],[10,-0.7,11.2,-19.9,304.6,21],[10,-19.7,110.4,-14.2,321,21],[10,-19.7,110.4,-13.8,335.7,21],[10,-19.7,110.4,-13.4,350.4,21],[10,-19.7,110.4,-13.2,359.1,21],[10,-19.7,110.4,-12.5,384.7,21],[10,-19.7,110.4,-12,404.3,21],[12,-0.3,-3.4,22,229.7,21],[12,-0.3,-3.4,23.4,244.3,21],[12,-0.3,-3.4,11.5,270.8,21],[12,-0.3,-3.4,12.3,290.4,21],[12,0.7,7.6,22.2,232,21],[12,0.7,7.6,22.4,234.6,21],[12,0.7,7.6,24.4,255.3,21],[12,0.7,7.6,12.5,281.7,21],[12,0.7,7.6,13.4,301.3,21],[15,0.6,-1.9,-43.4,219.2,21],[15,0.6,-1.9,-43.2,218.6,21],[15,-3,9.6,-44.6,218.9,21],[16,0,-4.6,0,180.4,21],[16,0,-4.6,0,180.4,21],[18,2.4,-7.6,-81.1,217.5,21],[18,2.4,-7.6,-65.6,258.3,21],[18,2.4,-7.6,-70.5,277.2,21],[18,-3.6,11.5,-82,222.8,21],[18,-3.6,11.5,-71.6,277.3,21],[18,-3.6,11.5,-73.5,284.7,21],[18,-23.3,74.5,-81.1,362.8,21],[1,-8.5,86,-6.8,360.4,24],[1,-8.5,86,-6.6,380,24],[2,-0.5,-0.1,-54.5,173,24],[2,-1.9,12.5,-14.2,300.2,24],[3,7.5,7.7,97.4,246.2,24],[3,7.5,7.7,98,247.7,24],[3,7.5,7.7,98.5,249.2,24],[3,7.5,7.7,97.4,246.2,24],[3,7.5,7.7,98,247.7,24],[3,7.5,7.7,98.5,249.2,24],[5,0.5,1.4,85.1,226.1,24],[5,0.5,1.4,90.3,239.8,24],[5,0.5,1.4,97.2,258.2,24],[5,0.5,1.4,97.8,259.7,24],[5,16,42.6,96.4,256,24],[6,0,0.4,-14.1,240.1,24],[6,0,0.4,-15,254.8,24],[6,0,0.4,-16.1,274.4,24],[6,0,0.4,-17.3,293.9,24],[6,-1,16.4,-14.2,241.4,24],[6,-1,16.4,-15.1,256.1,24],[6,-1,16.4,-15.9,270.8,24],[6,-1,16.4,-17.1,290.3,24],[6,-1,16.4,-18.2,309.9,24],[6,-4.7,80.3,-6.1,291,24],[6,-4.7,80.3,-6.2,305.7,24],[6,-4.7,80.3,-6.3,320.4,24],[6,-4.7,80.3,-6.3,335.1,24],[9,0.2,4.7,12.7,298.5,24],[10,0.1,-1.7,-19.1,291.6,24],[10,-0.7,11.2,-18.7,285.1,24],[10,-0.7,11.2,-19.9,304.6,24],[10,-19.7,110.4,-14.2,321,24],[10,-19.7,110.4,-13.8,335.7,24],[10,-19.7,110.4,-13.4,350.4,24],[10,-19.7,110.4,-13.2,359.1,24],[10,-19.7,110.4,-12.5,384.7,24],[10,-19.7,110.4,-12,404.3,24],[12,-0.3,-3.4,22,229.7,24],[12,-0.3,-3.4,23.4,244.3,24],[12,-0.3,-3.4,11.5,270.8,24],[12,-0.3,-3.4,12.3,290.4,24],[12,0.7,7.6,24.4,255.3,24],[12,0.7,7.6,12.5,281.7,24],[12,0.7,7.6,13.4,301.3,24],[18,2.4,-7.6,-81.1,217.5,24],[18,2.4,-7.6,-65.6,258.3,24],[18,2.4,-7.6,-70.5,277.2,24],[18,-3.6,11.5,-71.6,277.3,24],[18,-3.6,11.5,-73.5,284.7,24],[18,-23.3,74.5,-81.1,362.8,24],[3,7.5,7.7,108.7,209.2,27],[3,30.5,67,82.8,255.9,27],[3,7.5,7.7,108.7,209.2,27],[5,0.5,1.4,86.9,230.7,27],[6,0,0.4,-14.4,245,27],[10,-19.7,110.4,-13.3,355.3,27],[12,0.7,7.6,24.1,251.5,27],[12,7.3,76.3,5,321.3,27],[15,0.6,-1.9,-41.4,209.6,27],[17,1,6.2,53.2,195.1,27],[3,7.5,7.7,108.7,209.2,31],[6,-4.7,80.3,-6.3,325.3,31],[10,-19.7,110.4,-13.3,355.3,31],[5,0.5,1.4,80,212.3,35],[5,0.5,1.4,98.8,225.8,35],[17,22.7,136.4,35.7,351.6,35],[18,2.4,-7.6,-82.8,222.1,35],[5,0.5,1.4,98.8,225.8,39]];
-export function clearLanes(lanes: number[][]): void {
-  if (DAY_GEOS.length !== 18) return;
-  const cells = (g: Geo): Uint8Array => g.trees ?? (g.trees = decodeTrees(g.hole));
-  for (const h of DAY_GEOS) {
-    const own = lanes.filter((l) => l[0] === h.hole.n); if (!own.length) continue;
-    const { fr, tw, th } = h.hole, open = new Uint8Array(tw * th);
-    for (const [, ax, ay, bx, by, far] of own) {
-      const a: Pt = [ax, ay], b: Pt = [bx, by], d = dist(a, b), u = norm(a, b);
-      for (let k = 0; k <= d + (far > 10 ? 36 : 8); k += 1.8) { const w = k < 100 ? Math.max(15, far) : Math.max(far, 15 - (k - 100) * 0.12);
-        for (let o = -w; o <= w; o += 1.8) { const cx = Math.floor((ax + u[0] * k + u[1] * o - fr[0]) / 2), cy = Math.floor((fr[1] - ay - u[1] * k + u[0] * o) / 2); if (cx >= 0 && cx < tw && cy >= 0 && cy < th) open[cy * tw + cx] = 1; } }
-    }
-    const mine = cells(h); for (let i = 0; i < open.length; i++) if (open[i]) mine[i] = 0;
-    // neighbouring holes share the same woods: open the same ground on their maps
-    for (const g of DAY_GEOS) { if (g === h) continue; const t = cells(g), G = g.hole, o = G.o;
-      for (let i = 0; i < open.length; i++) { if (!open[i]) continue; const x = fr[0] + (i % tw) * 2, y = fr[1] - Math.floor(i / tw) * 2;
-        for (let q = 0; q < 4; q++) { const w = toWorld(h, [x + 0.5 + (q & 1), y - 0.5 - (q >> 1)]), dx = w[0] - o[0], dy = w[1] - o[1], cx = Math.floor((dx * g.ca - dy * g.sa - G.fr[0]) / 2), cy = Math.floor((G.fr[1] - dx * g.sa - dy * g.ca) / 2);
-          if (cx < -40 || cx > G.tw + 40 || cy < -40 || cy > G.th + 40) break; if (cx >= 0 && cx < G.tw && cy >= 0 && cy < G.th) t[cy * G.tw + cx] = 0; } } }
   }
 }
 
@@ -1100,7 +1120,7 @@ function improve2028(g: Geo): Geo {
   const tf = (h.tf?.slice() ?? [null, null, null]) as (Pt | null)[]; const yd = h.yd.slice();
   if (h.n === 11) { const t = teeSpot(g, 0), d = norm(t, gc); for (let k = 15; k >= 4; k--) { const p = add(t, d, k); if (okTurf(p)) { tf[0] = p; yd[0] -= k; break; } } } // Blue forward: a different club than 4 and 16
   if (h.n === 18) { const t = teeSpot(g, 0), d = norm(t, gc); const want = Math.max(0, 545 - yd[0]); for (let k = want; k >= 4; k -= 2) { const p = add(t, d, -k); if (okTurf(p) && pipRing(p, g.bound)) { tf[0] = p; yd[0] += k; break; } } } // longer closer
-  if (h.n === 2) { // trim only branches on the stock line, not the whole corner
+  if (h.n === 2 && !landed) { // trim only branches on the stock line, not the whole corner
     if (!trees) trees = decodeTrees(h); trees = new Uint8Array(trees);
     const fr = h.fr, tw = h.tw; const segs = [0, 1, 2].map((t) => [teeSpot(g, t), teePos(g, Math.max(0, h.yd[t] - 215))] as [Pt, Pt]);
     for (let i = 0; i < trees.length; i++) { if (!trees[i]) continue; const cx = i % tw, cy = (i - cx) / tw; const p: Pt = [fr[0] + cx * 2 + 1, fr[1] - cy * 2 - 1]; if (segs.some(([a, b]) => distSeg(p, a, b) < 3)) trees[i] = 0; }

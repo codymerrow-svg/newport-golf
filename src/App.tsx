@@ -291,7 +291,7 @@ export default function App() {
   // Auto punch out: when trees block the way, find the best open spot (fairway first) within 60 yds and hit it, no meter.
   const punchSpot = (): Pt | null => {
     if (putt || ball.holed || ball.lie === "green") return null;
-    const g = h.g, to = norm(ball.pos, h.cup); const clear = (a: Pt, b: Pt) => { const d = dist(a, b), u = norm(a, b); for (let k = 2; k < d; k += 2) if (treeAt(g, add(a, u, k))) return false; return true; };
+    const g = h.g, to = norm(ball.pos, h.cup); const clear = (a: Pt, b: Pt) => { const d = dist(a, b), u = norm(a, b); for (let k = ball.lie === "trees" ? 10 : 2; k < d; k += 2) if (treeAt(g, add(a, u, k))) return false; return true; };
     if (ball.lie !== "trees" && clear(ball.pos, add(ball.pos, to, Math.min(30, dist(ball.pos, h.cup))))) return null;
     let best: { p: Pt; sc: number } | null = null; const base = Math.atan2(to[1], to[0]);
     for (let deg = -100; deg <= 100; deg += 10) for (let d = 12; d <= 60; d += 6) {
@@ -737,7 +737,7 @@ export default function App() {
         <button className="round" onClick={() => { setSheet(sheet === "menu" ? null : "menu"); }} aria-label="Menu">☰</button>
         <button className="round" onClick={openCaddie} aria-label="Caddie" disabled={!!flight || ball.holed}>🧢</button>
         {ball.strokes === 0 && h.par >= 4 && !flight && !frozen && <button className={"round aim-btn " + aimStyle} onClick={cycleAim} aria-label={`Tee line: ${aimStyle}. Tap to change`}><small>AIM</small>{aimStyle === "normal" ? "Norm" : aimStyle === "safe" ? "Safe" : "Bold"}</button>}
-        {punch && <button className="round punch-btn" onClick={autoPunch} aria-label="Auto punch out: hits the safest gap back into play, no meter">PUNCH</button>}
+        {punch && ball.strokes > 0 && <button className="round punch-btn" onClick={autoPunch} aria-label="Auto punch out: hits the safest gap back into play, no meter">PUNCH</button>}
         {DROP_LIES.includes(ball.lie) && !ball.holed && !flight && !night && !event && <button className={"round drop-btn" + (dropArmed ? " armed" : "")} aria-label={dropArmed ? "Confirm penalty drop: plus 1 stroke" : "Take a penalty drop in the fairway"}
           onClick={() => {
             if (!dropArmed || performance.now() >= dropArm.expiresAt) {

@@ -1,6 +1,7 @@
 // The hole map: drawn course from OSM geometry (no satellite tiles), aim, dispersion, putt read, ball flight.
 // Draws on demand only (no idle loop). Aim drags live in refs and redraw once per frame; the parent
 // hears about the aim once, on release.
+import { drawLandscape } from "./landscape-draw";
 import { useEffect, useRef } from "react";
 import {
   Club, BallState, Pt, Wind, ShotResult, View, Geo, Lie, lieAt,
@@ -114,7 +115,8 @@ function drawFrozen(ctx: CanvasRenderingContext2D, g: Geo, X: (p: Pt) => number,
 }
 const reduceMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-function drawCourse(ctx: CanvasRenderingContext2D, g: Geo, holeIdx: number, X: (p: Pt) => number, Y: (p: Pt) => number, vs: number, W: number, H: number) {
+function drawCourse(ctx: CanvasRenderingContext2D, g: Geo, holeIdx: number, X: (p: Pt) => number, Y: (p: Pt) => number, vs: number, W: number, H: number, ready: () => void) {
+  if (drawLandscape(ctx, g, X, Y, vs, W, H, ready)) return;
   ctx.fillStyle = "#4a7a36"; ctx.fillRect(0, 0, W, H);
   const fr = g.hole.fr;
   ctx.imageSmoothingEnabled = true;
@@ -220,7 +222,7 @@ export default function MapCanvas(p: Props) {
     const key = `${P.frozen ? "f" : P.night ? "n" : P.h.g.hole.tour28 ? "28" : "d"}|${readMode}|${dpr}|${P.h.holeIdx}|${W}x${H}|${v.cx.toFixed(1)},${v.cy.toFixed(1)},${v.s.toFixed(3)}`;
     if (baseRef.current.key !== key) {
       const b = baseRef.current.cv || document.createElement("canvas"); b.width = W * dpr; b.height = H * dpr;
-      const bx = b.getContext("2d"); if (bx) { bx.setTransform(dpr, 0, 0, dpr, 0, 0); if (P.frozen) drawFrozen(bx, P.h.g, X, Y, v.s, W, H); else drawCourse(bx, P.h.g, P.h.holeIdx, X, Y, v.s, W, H);
+      const bx = b.getContext("2d"); if (bx) { bx.setTransform(dpr, 0, 0, dpr, 0, 0); if (P.frozen) drawFrozen(bx, P.h.g, X, Y, v.s, W, H); else drawCourse(bx, P.h.g, P.h.holeIdx, X, Y, v.s, W, H, () => { baseRef.current.key = ""; request(); });
         if (P.h.g.hole.tour28) { // Horizon Golf 2028: clean early-morning light, a warm horizon glow up top
           const sky = bx.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, "rgba(255,190,120,0.22)"); sky.addColorStop(0.35, "rgba(255,220,170,0.06)"); sky.addColorStop(1, "rgba(40,90,140,0.10)");
           bx.fillStyle = sky; bx.fillRect(0, 0, W, H);
