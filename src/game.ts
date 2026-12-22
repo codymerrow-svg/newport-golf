@@ -81,8 +81,8 @@ export function finishShot(x: ShotInput, r: ShotResult): ShotOutcome {
   const { h, ball: b, diff } = x; const par = h.par;
   let strokes = b.strokes + 1 + r.penalty; let putts = b.putts + (r.putt && b.lie === "green" ? 1 : 0); const strokes0 = strokes;
   let holed = r.holed; let note = r.note; let gimmed = false;
-  if (holed) note = (strokes === 1 ? "HOLE IN ONE! " : "") + scoreName(strokes - par) + "! Holed in " + strokes + ".";
-  else if (strokes >= 10) { holed = true; note = "Picked up at 10 strokes."; }
+  if (holed && strokes <= 10) note = (strokes === 1 ? "HOLE IN ONE! " : "") + scoreName(strokes - par) + "! Holed in " + strokes + ".";
+  else if (strokes >= 10) { holed = true; strokes = 10; note = "Picked up at 10 strokes."; } // a penalty or drop never pushes the card past 10
   if (!holed && x.gimme && diff !== "Tour" && r.penalty === 0 && r.lie === "green" && dist(r.final, h.cup) < PUTT_GIMME) {
     gimmed = true; holed = true; strokes += 1; putts += 1; note = "Gimme! Inside 3 ft: " + scoreName(strokes - par) + ", " + strokes + ".";
   }
