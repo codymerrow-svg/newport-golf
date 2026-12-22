@@ -818,8 +818,8 @@ export default function App() {
           ))}</div>
           {event && <p className="small">Playing <b>{event.name}</b> (target {fmtToPar(event.target)}). <button className="linkish" onClick={quitEvent}>Quit event</button></p>}
           <button type="button" className="info-btn" onClick={() => setSheet("info")}>Info: modes, tee maps, 3D greens, Horizon 2028 changes</button>
-          <button onClick={startNight} className="nightbtn">{night ? "Restart Night Nine" : "Night Nine (under the lights)"}</button>
-          <button className="primary" onClick={() => startQuick(18, false)}>New round</button>
+          <button onClick={() => { startNight(); setHome(false); }} className="nightbtn">{night ? "Restart Night Nine" : "Night Nine (under the lights)"}</button>
+          <button className="primary" onClick={() => { startQuick(18, false); setHome(false); }}>New round</button>
           <div className="row">
             <button onClick={() => { setCMsg(""); setSheet("career"); }}>{login ? `Career · ${login.name}` : "Career (save profile)"}</button>
             <button onClick={() => { setDraft(prof.bag.length ? prof.bag : bagFromDriver(drv)); setSheet("bag"); }}>My Bag</button>
