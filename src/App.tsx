@@ -83,7 +83,7 @@ export default function App() {
     setCourseMode(restored.route >= 0 ? restored.route : x?.id?.startsWith("tour-") ? "tiger" : x?.mode === "frozen" ? "frozen" : x?.mode === "glow");
     if (!x) return null;
     const ev = checkpointEvent(x);
-    const i = (arcade[arcadeId(x.id)]?.holes[x.holeIdx] ?? x.holeIdx+1) - 1 + (ev && "dateKey" in ev ? ev.startIdx : x.backNine ? 9 : 0);
+    const i = x.id.startsWith("trial27-") ? (x.holeIdx + 9) % 18 : (arcade[arcadeId(x.id)]?.holes[x.holeIdx] ?? x.holeIdx+1) - 1 + (ev && "dateKey" in ev ? ev.startIdx : x.backNine ? 9 : 0);
     if (getGeos()[i]?.hole.pins[x.pin]) return x;
     setCourseMode(false);
     return null;
@@ -161,7 +161,7 @@ export default function App() {
   const [night, setNight] = useState(!!resume && resume.mode !== "day");
   const [frozen, setFrozen] = useState(resume?.mode === "frozen");
   const [backNine, setBackNine] = useState(resume?.backNine ?? false);
-  const [trial, setTrial] = useState(false); // 2027 Trial: back nine first, then the front // Quick round: holes 10-18
+  const [trial, setTrial] = useState(!!resume?.id.startsWith("trial27-")); // 2027 Trial: back nine first, then the front // Quick round: holes 10-18
   const [rangeOpen,setRangeOpen]=useState(false);
   const [homeMenu, setHomeMenu] = useState<"main" | "quick" | "bonus" | "routes" | "schools" | "arcade" | "tour" | "compete" | "match">("main"); // Frozen Open rides on the Night Nine flow (9 fixed holes)
   const daily = event && "dateKey" in event ? event : null;
