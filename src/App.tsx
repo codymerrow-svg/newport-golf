@@ -412,8 +412,8 @@ export default function App() {
           let g2 = out.golfer;
           const firstWin = won && !g2.done.includes(wonKey(ev));
           if (firstWin) { g2 = addXp(g2, ev.xp, wonKey(ev)); setGolfer(g2); p2.golfer = g2; }
-          const idx = EVENTS.findIndex(e => e.id === ev.id); const nxt = EVENTS[idx + 1];
-          const msg = won ? `${ev.name}: WON at ${fmtToPar(tp)} (target ${fmtToPar(ev.target)})!${firstWin ? ` +${ev.xp} XP.` : ""}${firstWin && nxt ? ` ${nxt.name} unlocked.` : !nxt ? " Season complete!" : ""}` : `${ev.name}: ${fmtToPar(tp)}, target was ${fmtToPar(ev.target)}. Try again from Career.`;
+          const nxt = EVENTS[EVENTS.findIndex(e => e.id === ev.id) + 1]; const opened = EVENTS.filter((_, i) => unlocked(i, g2.done) && !unlocked(i, out.golfer.done)).map(e => e.name).join(", ");
+          const msg = won ? `${ev.name}: WON at ${fmtToPar(tp)} (target ${fmtToPar(ev.target)})!${firstWin ? ` +${ev.xp} XP.` : ""}${opened ? ` ${opened} unlocked.` : !nxt ? " Season complete!" : ""}` : `${ev.name}: ${fmtToPar(tp)}, target was ${fmtToPar(ev.target)}. Try again from Career.`;
           endEvent(); setHoleIdx(0); setHoles(emptyHoles()); visited.current.add(0);
           roundId.current = Math.random().toString(36).slice(2);
           sayLater(msg);
