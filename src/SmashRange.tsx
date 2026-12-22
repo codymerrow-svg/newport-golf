@@ -82,6 +82,7 @@ export default function SmashRange({close}:{close:()=>void}){
   useEffect(()=>{
     if(done && turn.total>best){setBest(turn.total);try{localStorage.setItem(recordKey,String(turn.total))}catch{}}
   },[best,done,turn.total]);
+  const touched=useRef(-1e9); // act when the finger lands, not when it lifts
   function swing(){
     if(state.current.phase==="ready"){
       p.distance=60;phaseStart.current=p.time;state.current={phase:"power",bet};setPhase("power");
@@ -116,7 +117,7 @@ export default function SmashRange({close}:{close:()=>void}){
           <div className="smash-meter"><div ref={meter} style={{transform:phase==="ready"?"scaleX(0)":undefined}}/>
             <i style={{left:100*(yards[target]-60-radii[target])/190+"%",width:200*radii[target]/190+"%"}}/>
           </div>
-          <button className="smash-hit" disabled={phase==="flight"} onClick={swing}>
+          <button className="smash-hit" disabled={phase==="flight"} onPointerDown={(e)=>{if(e.button)return;touched.current=e.timeStamp;swing()}} onClick={()=>{if(performance.now()-touched.current>1500)swing()}}>
             {phase==="ready"?"Swing":phase==="power"?"Strike":"In flight"} <span ref={needle} hidden={phase!=="power"}/>
           </button>
         </div>
