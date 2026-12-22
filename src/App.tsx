@@ -315,7 +315,7 @@ export default function App() {
   const roundLayout = () => Array.from({ length: holesInRound }, (_, i) => getGeos()[cIdx(i)]).map(({ hole }) => ({ n: hole.n, par: hole.par }));
   const teamTable = team < 0 ? [] : standings(seed, team, holes, dayGeos().map(g=>g.hole.par));
   const goal = challenge ? progress(gameId,holes,roundLayout().map(g=>g.par)) : "";
-  const roundLabel = challenge?.name || special.title || (night ? (frozen ? "Frozen Open" : "Night 9") : event?.name ?? (trial ? "2027 Trial" : holesInRound === 9 ? (backNine ? "Back 9" : "Front 9") : "Day 18"));
+  const roundLabel = challenge?.name || special.title || (pro >= 0 ? "PGA Tour · " + PROS[pro].name : "") || (night ? (frozen ? "Frozen Open" : "Night 9") : event?.name ?? (trial ? "2027 Trial" : holesInRound === 9 ? (backNine ? "Back 9" : "Front 9") : "Day 18"));
   const openScorecard = () => { setHudOpen(false); setSheet("scorecard"); };
   const submitFinished = async () => {
     const entry = finishedScore;
@@ -348,7 +348,7 @@ export default function App() {
         completedRound = true;
         const date = daily?.dateKey ?? new Date().toISOString().slice(0, 10);
         addRound(save, { id: daily ? dailyRoundId(date) : roundId.current, date, player: PLAYER, tee: teeIdx, holes: nh.slice(0, holesInRound) });
-        const full18 = !challenge && !special.title && !daily && !night && nh.length === 18 && nh.every((x) => x.score !== null);
+        const full18 = pro < 0 && !challenge && !special.title && !daily && !night && nh.length === 18 && nh.every((x) => x.score !== null);
         setFinishedScore({ id: roundId.current, date, tee: teeIdx, eligible: full18, model: scorecard(nh, roundLayout(), roundLabel) });
         postingRound.current = null;
         setScoreName(myName.trim()); setPosting("idle"); setSheet("scorecard");
@@ -776,7 +776,7 @@ export default function App() {
           })() : <p className="muted small">No rounds yet. Finish 18 holes to claim the top spot.</p>}
           {(() => {
             const geos = getGeos();
-            const best = save.rounds.filter((r) => !bonus(r.id).title && arcadeId(r.id)<0 && r.holes.length === geos.length && r.holes.every((x) => x.score !== null))
+            const best = save.rounds.filter((r) => !bonus(r.id).title && tourPro(r.id)<0 && arcadeId(r.id)<0 && r.holes.length === geos.length && r.holes.every((x) => x.score !== null))
               .map((r) => r.holes.reduce((t, x, i) => t + (x.score as number) - geos[i].hole.par, 0)).sort((a, b) => a - b)[0];
             return best !== undefined ? <p className="muted small">Your best: {fmtToPar(best)}</p> : null;
           })()}
