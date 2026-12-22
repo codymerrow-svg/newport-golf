@@ -369,6 +369,8 @@ export default function App() {
     }
     const p2 = profileByName(save, PLAYER); p2.golfer = out.golfer;
     let completedRound = false;
+    // The result shows once the summary settles, but never on top of the next round.
+    const sayLater = (text: string) => { const id = roundId.current; setTimeout(() => { if (roundId.current === id) setChip({ text, key: Date.now() }); }, 2600); };
     if (out.holeRec) {
       const nh = recordHole(holes, holeIdx, out.holeRec); setHoles(nh);
       const done = nh.slice(0, holesInRound).every((x) => x.score !== null);
@@ -397,14 +399,14 @@ export default function App() {
           const msg = `${event.name}: ${fmtToPar(tp)}${best ? ", your best this week" : ""}.${first ? ` +${event.xp} XP.` : ""} See Bonus → Compete → Boards.`;
           endEvent(); setHoleIdx(0); setHoles(emptyHoles()); visited.current.add(0);
           roundId.current = Math.random().toString(36).slice(2);
-          setTimeout(() => setChip({ text: msg, key: Date.now() }), 2600);
+          sayLater(msg);
         } else if (vs) {
           const st = versusState(vs, seed, nh, roundLayout()); let msg = `${vs.title}: ${st.line}.`;
           if (st.won) {
             const key = vs.kind === "rival" ? rivalKey(vs.i) : vs.kind === "cup" ? "won_cup" : "won_match", xp = vs.kind === "rival" ? RIVAL_CHAPTERS[vs.i].xp : vs.kind === "cup" ? 250 : 150;
             if (!out.golfer.done.includes(key)) { const g2 = addXp(out.golfer, xp, key); setGolfer(g2); p2.golfer = g2; msg += ` +${xp} XP.${vs.kind === "rival" && RIVAL_CHAPTERS[vs.i + 1] ? ` Next chapter: ${RIVAL_CHAPTERS[vs.i + 1].title}.` : ""}`; }
           }
-          setTimeout(() => setChip({ text: msg, key: Date.now() }), 2600);
+          sayLater(msg);
         } else if (event && !("dateKey" in event)) {
           const ev = event; const won = tp <= ev.target;
           let g2 = out.golfer;
@@ -414,14 +416,14 @@ export default function App() {
           const msg = won ? `${ev.name}: WON at ${fmtToPar(tp)} (target ${fmtToPar(ev.target)})!${firstWin ? ` +${ev.xp} XP.` : ""}${firstWin && nxt ? ` ${nxt.name} unlocked.` : !nxt ? " Season complete!" : ""}` : `${ev.name}: ${fmtToPar(tp)}, target was ${fmtToPar(ev.target)}. Try again from Career.`;
           endEvent(); setHoleIdx(0); setHoles(emptyHoles()); visited.current.add(0);
           roundId.current = Math.random().toString(36).slice(2);
-          setTimeout(() => setChip({ text: msg, key: Date.now() }), 2600);
+          sayLater(msg);
         } else if (night) {
           const best = save.rounds.filter((r) => r.id.startsWith(frozen ? "frozen-" : "night-") && r.id !== roundId.current && r.holes.length === 9 && r.holes.every((x) => x.score !== null))
             .map((r) => r.holes.reduce((t, x, i) => t + (x.score as number) - getGeos()[i].hole.par, 0)).sort((a, b) => a - b)[0];
           const msg = `${frozen ? "Frozen Open" : "Night Nine"} done: ${fmtToPar(tp)}${best === undefined ? "" : tp < best ? " · new best!" : ` · best ${fmtToPar(best)}`}. Menu → Night Nine to go again, or New round for the day course.`;
-          setTimeout(() => setChip({ text: msg, key: Date.now() }), 2600);
+          sayLater(msg);
         } else {
-          setTimeout(() => setChip({ text: `Round complete: ${fmtToPar(tp)}. Saved. Menu → New round to play again.`, key: Date.now() }), 2600);
+          sayLater(`Round complete: ${fmtToPar(tp)}. Saved. Menu → New round to play again.`);
         }
         const fresh = earned(save.rounds, p2.golfer.done, localDateKey()).filter((id) => !p2.golfer.done.includes(badgeKey(id)));
         if (fresh.length) { let g3 = p2.golfer; for (const id of fresh) g3 = addXp(g3, 50, badgeKey(id)); p2.golfer = g3; setGolfer(g3); }
