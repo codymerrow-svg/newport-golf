@@ -27,7 +27,7 @@ button:disabled { opacity: 0.4; }
 .hud-hole b { font-size: 17px; margin-right: 2px; }
 .hud-dist { flex: 1; text-align: center; overflow: hidden; text-overflow: ellipsis; display: flex; flex-direction: column; line-height: 1.15; }
 .hud-dist b { font-size: 18px; } .hud-dist small { white-space: normal; } /* wrap rather than cut the plays-like number on narrow phones */
-.hud-hole { display: flex; flex-direction: column; line-height: 1.15; }
+.hud-hole { display: flex; flex-direction: column; line-height: 1.15; max-width: 44%; white-space: normal; } /* long Frozen and Night hole names wrap instead of squeezing out the yardage */
 .hud-right { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.15; }
 .hud small { color: var(--muted); font-size: 12px; }
 .hud-score { font-weight: 700; }
