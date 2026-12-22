@@ -102,7 +102,7 @@ export function buildGeo(h: HoleRaw): Geo {
   let xmin = 1e9, xmax = -1e9, ymax = -1e9;
   for (const p of line) { xmin = Math.min(xmin, p[0]); xmax = Math.max(xmax, p[0]); ymax = Math.max(ymax, p[1]); }
   const green = polys[h.g]; ymax = Math.max(ymax, green.bb[3]);
-  return { hole: h, polys, rivers: COURSE.R.map((r: Pt[]) => r.map(tr)), streams: landed ? LAND.streams.map((r) => { const p = r.map((q) => tr(q as Pt)); return { p, bb: bbox([p]) }; }) : [], bound: COURSE.B.map(tr), line, center: tr(h.pin), green, xmin, xmax, ymax, trees: null, ca, sa };
+  return { hole: h, polys, rivers: COURSE.R.map((r: Pt[]) => r.map(tr)), streams: landed ? LAND.streams.map((r) => { const p = r.map((q) => tr(q as Pt)); return { p, bb: bbox([p]) }; }) : [], bound: (landed ? LAND.ob as Pt[] : COURSE.B).map(tr), line, center: tr(h.pin), green, xmin, xmax, ymax, trees: null, ca, sa };
 }
 export let GEOS: Geo[] = [];
 export function elevHole(g: Geo, p: Pt): number { const h = g.hole; return elevWorld(h.o[0] + p[0] * g.ca + p[1] * g.sa, h.o[1] - p[0] * g.sa + p[1] * g.ca); }
@@ -174,7 +174,7 @@ export function treeAt(g: Geo, p: Pt): boolean {
 /** Half the width of the small streams, yards. */
 export const STREAM_HALF = 1.1;
 export function lieAt(g: Geo, p: Pt): Lie {
-  if (!pipRing(p, g.bound)) return distRing(p, g.bound, true) > 30 ? "ob" : "trees";
+  if (!pipRing(p, g.bound)) return landed || distRing(p, g.bound, true) > 30 ? "ob" : "trees";
   if (inPoly(p, g.green)) return "green";
   for (const q of g.polys) if (q.k === "b" && inPoly(p, q)) return "sand";
   for (const q of g.polys) if (q.k === "w" && inPoly(p, q)) return "water";

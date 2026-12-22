@@ -65,5 +65,8 @@ export function drawLandscape(ctx: CanvasRenderingContext2D, g: Geo, X: Fn, Y: F
   ctx.fill("nonzero");
   seen.sort((p, q) => T.h[p] - T.h[q]);
   for (const i of seen) { const r = T.r[i] * vs * 1.08, v = (i * 7 + Math.round(T.x[i])) & 3; ctx.drawImage((T.pine[i] ? S.pine : S.leaf)[v], sx[i] - r, sy[i] - r, r * 2, r * 2); }
+  // white out-of-bounds stakes
+  const sr = Math.max(1.5, Math.min(3, 0.9 * vs));
+  for (const w of L.stakes) { const x = WX(w), y = WY(w); if (x < -5 || y < -5 || x > W + 5 || y > H + 5) continue; ctx.beginPath(); ctx.arc(x, y, sr, 0, 6.2832); ctx.fillStyle = "#fff"; ctx.strokeStyle = "rgba(0,0,0,.55)"; ctx.lineWidth = 1; ctx.fill(); ctx.stroke(); }
   return true;
 }
