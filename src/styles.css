@@ -495,3 +495,14 @@ textarea { width: 100%; margin-top: 8px; border-radius: 10px; border: 1px solid 
   .pacebar { right: auto; left: calc(var(--safe-l) + 12px); top: 64px !important; bottom: calc(var(--safe-b) + 24px) !important; }
 }
 @media (max-width: 350px) { .hit span { font-size: 18px; } }
+
+/* Internet Invitational */
+.invite { display: grid; gap: 8px; } .invite > input { width: 100%; box-sizing: border-box; min-height: 44px; padding: 0 12px; font-size: 16px; border-radius: 10px; border: 1px solid #ffffff33; background: #0f1613; color: #fff; } .invite p { margin: 0; }
+.invite-top { position: sticky; top: 0; z-index: 2; display: grid; gap: 8px; padding: 6px 0 8px; background: #1b2420; }
+.invite-picks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; } .invite-picks > * { min-height: 44px; padding: 4px 6px; border-radius: 10px; font-size: 13px; display: flex; align-items: center; justify-content: center; gap: 4px; text-align: center; box-sizing: border-box; }
+.invite-picks span { border: 1px dashed #ffffff55; color: #c9d4cc; } .invite .invite-picks .on, .invite .invite-list .on { background: #2fbf71; color: #04231a; }
+.invite-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; } .invite-list button { width: 100%; border-radius: 10px; min-height: 52px; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 12px; text-align: left; }
+.invite-list small { display: block; opacity: .8; font-weight: 400; } .invite-list span:last-child { text-align: right; flex: none; }
+.invite-table { overflow-x: auto; margin: 8px 0; } .invite-table table { border-collapse: collapse; font-size: 13px; white-space: nowrap; } .invite-table th, .invite-table td { padding: 5px 7px; text-align: center; } .invite-table td:nth-child(2), .invite-table th:nth-child(2) { text-align: left; } .invite-table .you { background: #2fbf7140; font-weight: 700; } .invite-table small { opacity: .75; font-weight: 400; }
+.mk.ghost { opacity: .38; }
+.meter .mk.imp { background: #7a4b00; width: 3px; top: 0; bottom: 0; }

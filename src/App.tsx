@@ -5,6 +5,8 @@ import {bonus, routes, schools, schoolBag, standings} from "./bonus28";
 import {PROS, proBag, tourPro} from "./tour";
 import {SchoolMark} from "./SchoolMark";
 import { Boards, MainBoard, BadgeGrid, VersusCard } from "./Compete";
+import { GUESTS, guestScore, invite, inviteId, inviteState } from "./invitational";
+import { InviteCard, InvitePicker } from "./Invitational";
 import { versus, versusState, foeScore, proFoe, RIVAL, RIVAL_CHAPTERS, rivalKey, rivalNext } from "./versus";
 import { weekKey, weeklyEvent, clubEvent, weeklyBag, weeklyById, weeklyKind } from "./weekly";
 import { BADGES, badgeKey, earned, playStreak } from "./badges";
@@ -39,7 +41,7 @@ import { dropBall, DROP_LIES,
 
 const PLAYER = "Player 1";
 const CREDITS = "Map data © OpenStreetMap contributors (ODbL) · Elevation: USGS 3DEP lidar · Weather: National Weather Service";
-type Sheet = null | "club" | "shot" | "menu" | "caddie" | "bag" | "career" | "scorecard" | "turn" | "info" | "install" | "boards";
+type Sheet = null | "club" | "shot" | "menu" | "caddie" | "bag" | "career" | "scorecard" | "turn" | "info" | "install" | "boards" | "invite";
 const Info = lazy(() => import("./Info"));
 /** 2027 Trial "grab and go" at the turn: bulk-prepped, ready the moment you ask, nothing cooked to order. */
 const TURN_FOOD: [string, string][] = [
@@ -98,6 +100,7 @@ export default function App() {
   const team = special.school;
   const pro = tourPro(roundId.current);
   const vs = versus(roundId.current);
+  const inv = invite(roundId.current);
   const weekGame = weeklyKind(roundId.current);
   const clubsFor = (bag: BagEntry[]): Club[] => pro >= 0 ? proBag(pro) : weeklyBag(challengeBag(schoolBag(bagToClubs(bag),team),gameId), roundId.current);
   const clubs: Club[] = useMemo(() => clubsFor(prof.bag), [prof.bag,team,gameId,pro,weekGame?.kind,weekGame?.week]);
@@ -331,7 +334,9 @@ export default function App() {
   const teamTable = team < 0 ? [] : standings(seed, team, holes, dayGeos().map(g=>g.hole.par));
   const goal = challenge ? progress(gameId,holes,roundLayout().map(g=>g.par)) : "";
   const vsState = vs ? versusState(vs, seed, holes, roundLayout()) : null;
-  const roundLabel = vs?.title || challenge?.name || special.title || (pro >= 0 ? "PGA Tour · " + PROS[pro].name : "") || (night ? (frozen ? "Frozen Open" : "Night 9") : event?.name ?? (trial ? "2027 Trial" : holesInRound === 9 ? (backNine ? "Back 9" : "Front 9") : "Day 18"));
+  const coursePar = () => dayGeos().reduce((t, g) => t + g.hole.par, 0);
+  const invState = inv ? inviteState(inv, seed, holes, roundLayout(), coursePar()) : null;
+  const roundLabel = inv?.title || vs?.title || challenge?.name || special.title || (pro >= 0 ? "PGA Tour · " + PROS[pro].name : "") || (night ? (frozen ? "Frozen Open" : "Night 9") : event?.name ?? (trial ? "2027 Trial" : holesInRound === 9 ? (backNine ? "Back 9" : "Front 9") : "Day 18"));
   const openScorecard = () => { setHudOpen(false); setSheet("scorecard"); };
   const submitFinished = async () => {
     const entry = finishedScore;
@@ -355,7 +360,7 @@ export default function App() {
     const out = pending.current; pending.current = null; setFlight(null); firing.current = false; if (!out) return;
     setBall(out.ball); setGolfer(out.golfer);
     const said = caddieLine(caddie, moment({ holed: out.holed, score: out.ball.strokes, par: h.par, lie: out.r.penalty && out.r.lie !== "water" && out.r.lie !== "ob" ? (/out of bounds|\bOB\b/i.test(out.r.note) ? "ob" : "water") : out.r.lie, toCupYd: dist(out.r.final, h.cup), putt: !!out.r.putt, penalty: out.r.penalty }));
-    const foeSaid = out.holeRec && vs && vs.kind !== "cup" ? ` ${vs.foe.name} made ${foeScore(vs.foe, seed, holeIdx, h.par)}.` : "";
+    const foeSaid = out.holeRec && vs && vs.kind !== "cup" ? ` ${vs.foe.name} made ${foeScore(vs.foe, seed, holeIdx, h.par)}.` : out.holeRec && inv ? " " + inv.ids.map((k) => `${GUESTS[k].name} ${guestScore(k, seed, holeIdx, h.par, inv.tee, coursePar())}`).join(", ") + "." : "";
     setChip({ text: out.chip + " · " + out.note + foeSaid + (said ? ` ${CADDIES.find((c) => c.id === caddie)!.name}: “${said}”` : ""), key: Date.now(), shotHole: h });
     // Shared boards: only the regular course with the player's own bag.
     if (pro < 0 && !tiger && team < 0 && !night && !challenge) {
@@ -399,6 +404,10 @@ export default function App() {
           const msg = `${event.name}: ${fmtToPar(tp)}${best ? ", your best this week" : ""}.${first ? ` +${event.xp} XP.` : ""} See Bonus → Compete → Boards.`;
           endEvent(); setHoleIdx(0); setHoles(emptyHoles()); visited.current.add(0);
           roundId.current = Math.random().toString(36).slice(2);
+          sayLater(msg);
+        } else if (inv) {
+          const st = inviteState(inv, seed, nh, roundLayout(), coursePar()); let msg = `Internet Invitational: ${st.line}.`;
+          if (st.you.place === 1 && !out.golfer.done.includes("won_invite")) { const g2 = addXp(out.golfer, 200, "won_invite"); setGolfer(g2); p2.golfer = g2; msg += " +200 XP."; }
           sayLater(msg);
         } else if (vs) {
           const st = versusState(vs, seed, nh, roundLayout()); let msg = `${vs.title}: ${st.line}.`;
@@ -488,6 +497,11 @@ export default function App() {
     setSeed(Math.floor(Math.random() * 1e9)); setBall(freshBall(holeCtx(0, teeIdx)));
     const v = versus(roundId.current)!;
     setChip({ text: kind === "cup" ? "Twin State Cup: four-ball on 1–4, singles on 5–9. New Hampshire needs more points than Vermont." : `${v.title}. ${v.foe.line}`, key: Date.now() });
+  };
+  const startInvite = (ids: number[], n: 9 | 18) => {
+    startQuick(n, false); roundId.current = inviteId(ids, n, teeIdx) + Math.random().toString(36).slice(2);
+    setSeed(Math.floor(Math.random() * 1e9)); setBall(freshBall(holeCtx(0, teeIdx)));
+    setChip({ text: `Internet Invitational: you, ${ids.map((i) => GUESTS[i].name).join(", ")}. ${n} holes, lowest score wins.`, key: Date.now() });
   };
   const startTour = (i: number) => {
     startQuick(18, false); setCourseMode("tiger");
@@ -622,6 +636,7 @@ export default function App() {
             <small className="hud-wind"><i style={{ transform: `rotate(${windArrowDeg(wind, putt ? dirToPin : norm(ball.pos, target))}deg)` }}>↑</i> {cond.hudShort}</small></span>
         </div>
         {challenge && <div className="arc-goal">{challenge.name} · {goal}</div>}
+        {invState && <div className="arc-goal">{invState.line}</div>}
         {vs && vsState && <div className="arc-goal">{vs.kind === "cup" ? "" : `${vs.foe.name} · `}{vsState.line}</div>}
         {pro >= 0 && <div className="arc-goal" style={{ background: PROS[pro].color, color: PROS[pro].accent }}>{PROS[pro].name} · {PROS[pro].nick}</div>}
         {tiger && <div className="route-tag">{special.title}</div>}
@@ -672,7 +687,7 @@ export default function App() {
 
       {flight && meterMiss !== null && <div className="meter meter-impact" aria-hidden="true"><div className={`meter-bar impact-pulse${meterMiss ? " is-miss" : ""}`} /></div>}
       {!setupOpen && swingMode === "Meter" && !flight && !ball.holed && (
-        <SwingMeter key={holeIdx + "-" + ball.strokes} taps={taps} diff={diff} target={s.power / 100} putt={putt} onDone={onMeter} />
+        <SwingMeter key={holeIdx + "-" + ball.strokes} taps={taps} diff={diff} target={s.power / 100} shot={putt ? "putt" : toPin < 40 ? "short" : "full"} sound={sfx} onDone={onMeter} />
       )}
 
       {!setupOpen && putt && !flight && !ball.holed && (
@@ -747,6 +762,7 @@ export default function App() {
           <SheetHeader title={finishedScore ? "Round summary" : "Scorecard"} onClose={() => { setSheet(null); if (finishedScore) { setHudOpen(false); setHome(true); } }} />
           {challenge && <div className="arc-goal"><b>{goal}</b><p>{challenge.detail}</p></div>}
           {finishedScore && newBadges.length > 0 && <div className="new-badges"><b>New badge{newBadges.length > 1 ? "s" : ""}</b> · {newBadges.map((id) => BADGES.find((b) => b.id === id)!.name).join(", ")}</div>}
+          {invState && <InviteCard st={invState} holes={roundLayout().filter((_, i) => holes[i]?.score != null).map((l) => l.n)} />}
           {vs && vsState && <VersusCard v={vs} st={vsState} />}
           {team>=0 && <section className="school-board">
             <b>Sugar River Championship · {teamTable[0].cards.length}/9</b>
@@ -799,6 +815,12 @@ export default function App() {
           <h3>Who's on the bag</h3>
           <div className="seg info-tabs">{CADDIES.map((c) => <button key={c.id} className={caddie === c.id ? "on" : ""} onClick={() => pickCaddie(c.id)}>{c.name}</button>)}</div>
           <p className="muted small">{CADDIES.find((c) => c.id === caddie)!.about}</p>
+        </div>
+      )}
+      {sheet === "invite" && (
+        <div className="sheet tall">
+          <SheetHeader title="Internet Invitational" onClose={() => setSheet(null)} />
+          <InvitePicker tee={teeIdx} diff={diff} start={(ids, n) => { startInvite(ids, n); setHome(false); }} />
         </div>
       )}
       {sheet === "boards" && (
@@ -1004,6 +1026,7 @@ export default function App() {
             { label: "‹ Back", tip: "Main menu.", act: () => setHomeMenu("main") },
           ] : homeMenu === "bonus" ? [
             { label:"Compete", tip:"Weekly Tournament, Three-Club Week, match play, the Twin State Cup and boards", act:()=>setHomeMenu("compete") },
+            { label:"Internet Invitational", tip:"Pick three from 100 celebrities, athletes and YouTube golfers. 9 or 18 holes, lowest score wins.", act:()=>setSheet("invite") },
             { label:"PGA Tour", tip:"Tiger Tees · play the black tees as one of four tour pros", act:()=>setHomeMenu("tour") },
             { label:"Horizon Golf 2028", tip:"Three layouts · holes inspired by MacKenzie, Ross, Dye, Raynor and more", act:()=>setHomeMenu("routes") },
             { label:"Sugar River Championship", tip:"Nine holes · Eight high school teams", act:()=>setHomeMenu("schools") },
@@ -1017,7 +1040,7 @@ export default function App() {
           ] : [
             { label: "Quick round", tip: "Front 9, Back 9 or all 18 at Newport.", act: () => setHomeMenu("quick") },
             { label: "Career", tip: "Take your golfer from Rookie to Newport Legend: season events, profile and unlocks.", act: () => { setCMsg(""); setSheet("career"); } },
-            { label: "Bonus", tip: "Compete, PGA Tour, Horizon Golf 2028, Sugar River, Arcade, Glow Golf, the 2027 Trial, Frozen Open and the Daily 3.", act: () => setHomeMenu("bonus") },
+            { label: "Bonus", tip: "Compete, Internet Invitational, PGA Tour, Horizon Golf 2028, Sugar River, Arcade, Glow Golf, the 2027 Trial, Frozen Open and the Daily 3.", act: () => setHomeMenu("bonus") },
             ...(standalone ? [] : [{ label: "Add to Home Screen", tip: "Put Newport Golf on your home screen as an app, with its own NGC icon.", act: () => { if (installEvt) { installEvt.prompt().catch(() => {}); setInstallEvt(null); } else setSheet("install"); } }]),
           { label: "Leaderboard", tip: "A separate board for every tee and difficulty. Look up anyone.", act: () => { setGoToBoard(true); setSheet("menu"); } },
             { label: "My bag", tip: "Set your driver carry and fine-tune every club.", act: () => { setDraft(prof.bag.length ? prof.bag : bagFromDriver(drv)); setSheet("bag"); } },

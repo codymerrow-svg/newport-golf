@@ -1,0 +1,22 @@
+// Swing tempo for the meter, from measured tour swings. Full swings run 3:1, back to down, with a downswing of about a
+// quarter second (Tour Tempo frame counts 21/7, 24/8, 27/9; Grober measured 0.73 s and 0.26 s). Putts and short shots run 2:1.
+// The time to the top is the same for every length of swing, as it is for good players; only the size of the swing changes.
+export type Shot = "full" | "short" | "putt";
+const FULL: Record<string, number> = { Beginner: 0.4, Amateur: 0.333, Pro: 0.267, Tour: 0.233 }; // downswing, seconds
+const PUTT: Record<string, number> = { Beginner: 0.45, Amateur: 0.4, Pro: 0.35, Tour: 0.3 };
+/** Seconds either side of impact that still count as a pure strike. */
+export const WINDOW: Record<string, number> = { Beginner: 0.112, Amateur: 0.07, Pro: 0.042, Tour: 0.025 };
+export interface Tempo { back: number; down: number; ratio: number; }
+export function tempo(diff: string, shot: Shot): Tempo { const down = (shot === "putt" ? PUTT : FULL)[diff] ?? 0.267, ratio = shot === "full" ? 3 : 2; return { back: down * ratio, down, ratio }; }
+
+export const LO = -0.25, HI = 1.1;
+/** Marker on the way back, `t` seconds in: eases away from the ball, slows into the top, reaches the target at exactly `back`. */
+export function backPos(t: number, back: number, target: number): number {
+  const x = Math.max(0, t / back), T = Math.max(0.05, target);
+  return Math.min(HI, x <= 1 ? T * (x - 0.06 * Math.sin(2 * Math.PI * x)) : T * (1 + 0.62 * (x - 1) + 2 * (x - 1) ** 2));
+}
+/** Marker on the way down, `t` seconds after the top: speeds up through impact (0 at exactly `down`), then eases out. */
+export function downPos(t: number, down: number, top: number): number {
+  const r = down - t, V = 1.15 * top / down;
+  return r >= 0 ? V * r + (top - V * down) * (r / down) ** 2 : LO * (1 - Math.exp(V * r / -LO));
+}

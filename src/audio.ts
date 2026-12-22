@@ -53,6 +53,11 @@ function texture(ctx: AudioContext, t: number, length: number, cutoff: number, g
   o.connect(f).connect(envelope(ctx, t, length, gain)); o.start(t); o.stop(t + length);
 }
 
+/** Soft swing beats: 0 takeaway, 1 top, 2 impact. */
+export function playBeat(n: number) {
+  play((ctx) => tone(ctx, ctx.currentTime, 0.04, [330, 440, 660][n], [320, 430, 640][n], 0.035), true);
+}
+
 export function playStrike(clubId: string, good: boolean) {
   play((ctx) => {
     const t = ctx.currentTime, g = good ? 1 : 0.78;
