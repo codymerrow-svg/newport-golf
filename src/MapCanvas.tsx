@@ -187,6 +187,8 @@ export default function MapCanvas(p: Props) {
     const mode = dist(ball.pos, h.cup) < 32 ? "green" : "hole";
     const v = computeView(h.g, mode, ball.pos, h.tee, h.cup, w, H);
     if (mode === "hole" && propsRef.current.frozen) { const s2 = v.s * 1.55; const m: Pt = [ball.pos[0] + (h.cup[0] - ball.pos[0]) * 0.5, ball.pos[1] + (h.cup[1] - ball.pos[1]) * 0.5]; return { ...v, s: s2, cx: m[0], cy: m[1] - 40 / s2 }; }
+    // Sideways phones can't fit the whole hole: keep the ball on screen instead of below the edge.
+    if (mode === "hole" && w > H) return { ...v, cy: Math.min(v.cy - 40 / v.s, ball.pos[1] + (H / 2 - 50) / v.s) };
     if (mode === "hole") return { ...v, cy: v.cy - 40 / v.s }; // lift the hole clear of the thumb dock
     const z = propsRef.current.zoom ?? 1; if (z === 1) return v;
     const c = ball.pos, m: Pt = [(ball.pos[0] + h.cup[0]) / 2, (ball.pos[1] + h.cup[1]) / 2]; const f = Math.min(1, 0.4 * z); // zoom toward the ball
