@@ -1,4 +1,4 @@
-import { mulberry, type HoleRec } from "./engine/engine";
+import { mulberry, type HoleRec, type RoundRec } from "./engine/engine";
 
 // Internet Invitational: 18 (or 9) holes of stroke play against three players from Cody's list. Their scores are
 // estimates from the listed handicap and the Newport ratings, drawn once per seed, hole and player, so a reload can
@@ -114,33 +114,85 @@ export const hcpText = (h: number): string => h < 0 ? "+" + (-h).toFixed(1) : h.
 /** Expected 18-hole score. A handicap is close to a player's good days, so an average round runs about two shots higher. */
 export function expected(p: Guest, tee: number): number { const [r, s] = (p.women ? WOMEN : MEN)[tee] ?? MEN[1]; return r + (p.hcp + 2 + Math.max(0, p.hcp) * .1) * s / 113; }
 
-export interface Invite { tee: number; ids: [number, number, number]; holes: 9 | 18; title: string; }
-export const inviteId = (ids: number[], holes: 9 | 18, tee: number): string => `${holes === 9 ? "inv9" : "inv"}-${tee}-${ids.join("-")}-`;
+export type InviteKind = "stroke" | "season" | "scramble";
+export interface Invite { kind: InviteKind; tee: number; ids: [number, number, number]; holes: 9 | 18; title: string; season?: { tag: string; round: number }; }
+const CODE: Record<InviteKind, string> = { stroke: "inv", season: "ivs", scramble: "scr" };
+export const SEASON_ROUNDS = 4, SEASON_POINTS = [10, 6, 4, 2];
+export const TITLES: Record<InviteKind, string> = { stroke: "Internet Invitational", season: "Invitational Season", scramble: "Two-Man Scramble" };
+/** Id prefix. A season adds its tag and the round number; its scores are seeded from those, so a round can't be rerolled. */
+export const inviteId = (ids: number[], holes: 9 | 18, tee: number, kind: InviteKind = "stroke", tag = "", round = 1): string => `${CODE[kind]}${holes === 9 ? "9" : ""}-${tee}-${ids.join("-")}-${kind === "season" ? `${tag}-${round}-` : ""}`;
 export function invite(id = ""): Invite | null {
-  const m = /^inv(9?)-([0-2])-(\d{1,2})-(\d{1,2})-(\d{1,2})-/.exec(id); if (!m) return null;
-  const ids = [+m[3], +m[4], +m[5]] as [number, number, number];
-  return ids.every((i) => GUESTS[i]) && new Set(ids).size === 3 ? { tee: +m[2], ids, holes: m[1] ? 9 : 18, title: "Internet Invitational" } : null;
+  const m = /^(inv|ivs|scr)(9?)-([0-2])-(\d{1,2})-(\d{1,2})-(\d{1,2})-(?:([a-z0-9]{4,12})-([1-4])-)?/.exec(id); if (!m) return null;
+  const kind: InviteKind = m[1] === "ivs" ? "season" : m[1] === "scr" ? "scramble" : "stroke", ids = [+m[4], +m[5], +m[6]] as [number, number, number];
+  if (!ids.every((i) => GUESTS[i]) || new Set(ids).size !== 3 || (kind === "season" && !m[7])) return null;
+  return { kind, tee: +m[3], ids, holes: m[2] ? 9 : 18, title: kind === "season" ? `Invitational Season, round ${m[8]}` : TITLES[kind], ...(kind === "season" ? { season: { tag: m[7], round: +m[8] } } : {}) };
+}
+export const inviteSeed = (v: Invite): number | null => { if (!v.season) return null; let h = 2166136261; for (const c of v.season.tag + ":" + v.season.round) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return (h >>> 0) % 1e9; };
+
+/** Names short enough for a strip across the top of a phone. */
+export function shortNames(ids: readonly number[]): string[] {
+  const last = ids.map((i) => { const n = GUESTS[i].name, w = n.split(" ").pop()!; return w.length < 3 || /^(Big|Fat|Joey) /.test(n) ? n : w; });
+  return last.map((n, k) => last.filter((x) => x === n).length > 1 ? GUESTS[ids[k]].name[0] + ". " + n : n);
 }
 
 export type Layout = { n: number; par: number }[];
-export function guestScore(i: number, seed: number, hole: number, par: number, tee: number, coursePar: number): number {
-  const p = GUESTS[i], r = mulberry((Math.imul(seed ^ 0x1a2b, 31) + hole * 7919 + (i + 1) * 104729) >>> 0); r();
-  const mean = (expected(p, tee) - coursePar) / 18 + (par === 5 ? -.18 : par === 3 ? .06 : .03);
+function draw(key: number, seed: number, hole: number, par: number, over: number, sd: number): number {
+  const r = mulberry((Math.imul(seed ^ 0x1a2b, 31) + hole * 7919 + key * 104729) >>> 0); r();
+  const mean = over / 18 + (par === 5 ? -.18 : par === 3 ? .06 : .03);
   const z = Math.sqrt(-2 * Math.log(Math.max(1e-9, r()))) * Math.cos(2 * Math.PI * r());
-  return Math.max(par === 3 ? par - 1 : par - 2, Math.min(par + 5, Math.round(par + mean + z * (.62 + .018 * Math.max(0, p.hcp)))));
+  return Math.max(par === 3 ? par - 1 : par - 2, Math.min(par + 5, Math.round(par + mean + z * sd)));
 }
+export function guestScore(i: number, seed: number, hole: number, par: number, tee: number, coursePar: number): number {
+  const p = GUESTS[i]; return draw(i + 1, seed, hole, par, expected(p, tee) - coursePar, .62 + .018 * Math.max(0, p.hcp));
+}
+/** A two-man scramble score: 35% of the lower handicap plus 15% of the higher, and about seven shots for always playing the better ball. */
+export function teamExpected(a: number, b: number, tee: number): number {
+  const p = [GUESTS[a], GUESTS[b]], c = p.map((x) => (x.women ? WOMEN : MEN)[tee] ?? MEN[1]), lo = Math.min(p[0].hcp, p[1].hcp), hi = Math.max(p[0].hcp, p[1].hcp);
+  return (c[0][0] + c[1][0]) / 2 - 7 + (.35 * lo + .15 * hi) * (c[0][1] + c[1][1]) / 226;
+}
+export const teamScore = (a: number, b: number, seed: number, hole: number, par: number, tee: number, coursePar: number): number => draw(a * 100 + b + 1, seed, hole, par, teamExpected(a, b, tee) - coursePar, .52);
 
-export interface InviteRow { name: string; hcp: string; you: boolean; toPar: number; total: number; place: number; tied: boolean; cards: number[]; }
+export interface InviteRow { name: string; short: string; hcp: string; you: boolean; toPar: number; total: number; place: number; tied: boolean; cards: number[]; }
 export interface InviteState { rows: InviteRow[]; you: InviteRow; played: number; done: boolean; line: string; }
 /** Everyone is scored only through the holes you have finished. */
 export function inviteState(v: Invite, seed: number, holes: HoleRec[], layout: Layout, coursePar: number): InviteState {
-  const idx = layout.map((_, i) => i).filter((i) => holes[i]?.score != null), par = idx.reduce((t, i) => t + layout[i].par, 0);
-  const row = (name: string, hcp: string, you: boolean, cards: number[]) => { const total = cards.reduce((a, b) => a + b, 0); return { name, hcp, you, cards, total, toPar: total - par, place: 1, tied: false }; };
-  const rows: InviteRow[] = [row("You", "", true, idx.map((i) => holes[i].score as number)), ...v.ids.map((k) => row(GUESTS[k].name, hcpText(GUESTS[k].hcp), false, idx.map((i) => guestScore(k, seed, i, layout[i].par, v.tee, coursePar))))];
+  const idx = layout.map((_, i) => i).filter((i) => holes[i]?.score != null), par = idx.reduce((t, i) => t + layout[i].par, 0), short = shortNames(v.ids);
+  const row = (name: string, sh: string, hcp: string, you: boolean, cards: number[]) => { const total = cards.reduce((a, b) => a + b, 0); return { name, short: sh, hcp, you, cards, total, toPar: total - par, place: 1, tied: false }; };
+  const mine = idx.map((i) => holes[i].score as number), scr = v.kind === "scramble", [a, b, c] = v.ids;
+  const rows: InviteRow[] = scr
+    ? [row(`You & ${short[0]}`, `You & ${short[0]}`, "", true, mine), row(`${short[1]} & ${short[2]}`, `${short[1]} & ${short[2]}`, "", false, idx.map((i) => teamScore(b, c, seed, i, layout[i].par, v.tee, coursePar)))]
+    : [row("You", "You", "", true, mine), ...[a, b, c].map((k, n) => row(GUESTS[k].name, short[n], hcpText(GUESTS[k].hcp), false, idx.map((i) => guestScore(k, seed, i, layout[i].par, v.tee, coursePar))))];
   for (const r of rows) { r.place = 1 + rows.filter((x) => x.total < r.total).length; r.tied = rows.some((x) => x !== r && x.total === r.total); }
-  rows.sort((a, b) => a.total - b.total || Number(b.you) - Number(a.you));
+  rows.sort((x, y) => x.total - y.total || Number(y.you) - Number(x.you));
   const you = rows.find((r) => r.you)!, played = idx.length, done = played === layout.length, fmt = (n: number) => n === 0 ? "E" : n > 0 ? "+" + n : String(n);
   const top = rows.find((r) => !r.you)!, pos = you.tied ? `T${you.place}` : ["", "1st", "2nd", "3rd", "4th"][you.place], best = `${top.name} ${fmt(top.toPar)}`;
-  const line = !played ? "Four players, stroke play" : done ? (you.place > 1 ? `You finished ${pos} at ${fmt(you.toPar)}. ${best} won` : you.tied ? `Tied for the win at ${fmt(you.toPar)}` : `You won at ${fmt(you.toPar)}. Next: ${best}`) : `You: ${pos}, ${fmt(you.toPar)} · ${best} thru ${played}`;
+  const line = !played ? (scr ? "Two teams, best ball of every shot" : "Four players, stroke play")
+    : done && scr ? (you.tied ? `Tied at ${fmt(you.toPar)}` : you.place === 1 ? `Your team won at ${fmt(you.toPar)}. ${best}` : `Your team lost at ${fmt(you.toPar)}. ${best}`)
+    : done ? (you.place > 1 ? `You finished ${pos} at ${fmt(you.toPar)}. ${best} won` : you.tied ? `Tied for the win at ${fmt(you.toPar)}` : `You won at ${fmt(you.toPar)}. Next: ${best}`)
+    : scr ? `Your team ${fmt(you.toPar)} · ${best} thru ${played}` : `You: ${pos}, ${fmt(you.toPar)} · ${best} thru ${played}`;
   return { rows, you, played, done, line };
+}
+
+// ---------- season: the same four players over four rounds ----------
+export interface SeasonRow { name: string; you: boolean; pts: number; toPar: number; rounds: string[]; }
+export interface SeasonState { v: Invite; tag: string; played: number; next: number | null; rows: SeasonRow[]; champion: SeasonRow | null; }
+/** Standings come from the saved rounds themselves, so they follow a career to another phone. */
+export function seasonState(v: Invite, saved: readonly RoundRec[], layout: Layout, coursePar: number): SeasonState {
+  const tag = v.season!.tag, rows: SeasonRow[] = [{ name: "You", you: true, pts: 0, toPar: 0, rounds: [] }, ...v.ids.map((i) => ({ name: GUESTS[i].name, you: false, pts: 0, toPar: 0, rounds: [] as string[] }))]; let next: number | null = null, played = 0;
+  for (let n = 1; n <= SEASON_ROUNDS; n++) {
+    const rec = saved.find((r) => { const x = invite(r.id); return x?.season?.tag === tag && x.season.round === n && r.holes.length === v.holes && r.holes.every((h) => h?.score != null); });
+    if (!rec) { next ??= n; continue; }
+    const x = invite(rec.id)!, st = inviteState(x, inviteSeed(x)!, rec.holes, layout.slice(0, v.holes), coursePar); played++;
+    for (const r of st.rows) { const same = st.rows.filter((q) => q.place === r.place).length; let p = 0; for (let k = 0; k < same; k++) p += SEASON_POINTS[r.place - 1 + k]; p /= same; // tied players split the points
+      const row = rows.find((q) => q.name === r.name)!; row.pts += p; row.toPar += r.toPar; row.rounds.push(p % 1 ? p.toFixed(1) : String(p)); }
+  }
+  rows.sort((a, b) => b.pts - a.pts || a.toPar - b.toPar || Number(b.you) - Number(a.you));
+  return { v, tag, played, next, rows, champion: next === null ? rows[0] : null };
+}
+/** The season under way: the one stored on this phone, else the newest unfinished one in the saved rounds. "-" means none on purpose. */
+export function currentSeason(stored: string | null, saved: readonly RoundRec[]): Invite | null {
+  if (stored === "-") return null;
+  const v = stored ? invite(stored) : null; if (v?.season) return v;
+  for (let i = saved.length - 1; i >= 0; i--) { const x = invite(saved[i]?.id); if (x?.season) return saved.filter((r) => invite(r.id)?.season?.tag === x.season!.tag).length < SEASON_ROUNDS ? x : null; }
+  return null;
 }

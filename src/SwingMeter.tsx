@@ -1,15 +1,15 @@
 // Classic 3-tap swing meter, timed to a real swing: tap 1 starts the backswing, tap 2 is the top, tap 3 on the yellow strip is impact.
 import { useEffect, useRef, useState } from "react";
 import { METER_TOL, PUTT_SCALE } from "./engine/engine";
-import { backPos, downPos, HI, LO, tempo, WINDOW, type Shot } from "./tempo";
+import { backPos, downPos, HI, LO, tempo, tempoText, WINDOW, type Shot } from "./tempo";
 import { playBeat } from "./audio";
 
 const pct = (p: number) => ((p - LO) / (HI - LO)) * 100;
 const REST = 0.9; // pause between practice swings, seconds
 const calm = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export default function SwingMeter({ taps, tapAt, diff, target, shot, sound, onDone }: {
-  taps: number; tapAt: { current: number }; diff: string; target: number; shot: Shot; sound: boolean; onDone: (pPos: number, acc: number) => void;
+export default function SwingMeter({ taps, tapAt, diff, target, shot, sound, last: lastTempo, onDone }: {
+  taps: number; tapAt: { current: number }; diff: string; target: number; shot: Shot; sound: boolean; last: string; onDone: (pPos: number, acc: number, tempo: string) => void;
 }) {
   const m = useRef({ phase: 0, t0: 0, t1: 0, pPos: 0, beat: 0 });
   const [, force] = useState(0);
@@ -18,7 +18,7 @@ export default function SwingMeter({ taps, tapAt, diff, target, shot, sound, onD
   const live = useRef({ onDone, back, down, tgt, win, tol, sound }); live.current = { onDone, back, down, tgt, win, tol, sound };
   const born = useRef(performance.now());
   const beat = (n: number) => { if (live.current.sound) playBeat(n); };
-  const finish = (acc: number) => { const p = m.current.pPos; m.current = { phase: 0, t0: 0, t1: 0, pPos: 0, beat: 0 }; born.current = performance.now(); live.current.onDone(p, acc); };
+  const finish = (acc: number, at: number) => { const p = m.current.pPos, read = tempoText((m.current.t1 - m.current.t0) / 1000, Math.max(0, (at - m.current.t1) / 1000), { back: live.current.back, down: live.current.down, ratio: 0 }); m.current = { phase: 0, t0: 0, t1: 0, pPos: 0, beat: 0 }; born.current = performance.now(); live.current.onDone(p, acc, read); };
 
   const last = useRef(taps);
   useEffect(() => {
@@ -28,7 +28,7 @@ export default function SwingMeter({ taps, tapAt, diff, target, shot, sound, onD
     if (s.phase === 1 && now - s.t0 < 150 || s.phase === 2 && now - s.t1 < 60) return; // a bounced finger, not a swing
     if (s.phase === 0) { m.current = { phase: 1, t0: now, t1: 0, pPos: 0, beat: 0 }; beat(0); }
     else if (s.phase === 1) { s.pPos = backPos((now - s.t0) / 1000, L.back, L.tgt); s.phase = 2; s.t1 = now; if (!s.beat) beat(1); s.beat = 1; }
-    else if (s.phase === 2) finish(Math.max(LO, (L.down - (now - s.t1) / 1000) / L.win * L.tol)); // seconds early (+) or late (-), in meter units
+    else if (s.phase === 2) finish(Math.max(LO, (L.down - (now - s.t1) / 1000) / L.win * L.tol), now); // seconds early (+) or late (-), in meter units
     force((n) => n + 1);
   }, [taps]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -43,7 +43,7 @@ export default function SwingMeter({ taps, tapAt, diff, target, shot, sound, onD
       } else if (s.phase === 2) {
         const t = (now - s.t1) / 1000;
         if (s.beat < 2 && t >= L.down) { s.beat = 2; beat(2); }
-        if ((L.down - t) / L.win * L.tol < LO) finish(LO);
+        if ((L.down - t) / L.win * L.tol < LO) finish(LO, now);
       }
       force((n) => n + 1); raf = requestAnimationFrame(tick);
     };
@@ -56,7 +56,7 @@ export default function SwingMeter({ taps, tapAt, diff, target, shot, sound, onD
   // Waiting to swing: a faint marker keeps making the ideal swing, so the rhythm is in your head before you tap.
   const g = ((now - born.current) / 1000) % (back + down + 0.35 + REST), ghost = s.phase || calm() ? null : g < back ? backPos(g, back, tgt) : g < back + down + 0.35 ? downPos(g - back, down, tgt) : null;
   const a = downPos(down + win, down, top), b = downPos(Math.max(0, down - win), down, top);
-  const hint = s.phase === 0 ? "Feel the rhythm, then tap HIT" : s.phase === 1 ? "Tap at the white line for power" : "Tap at impact, the dark line";
+  const hint = s.phase === 0 ? (lastTempo ? `Last swing ${lastTempo}` : "Feel the rhythm, then tap HIT") : s.phase === 1 ? "Tap at the white line for power" : "Tap at impact, the dark line";
   return (
     <div className="meter" aria-live="polite">
       <div className="meter-bar">

@@ -449,21 +449,55 @@ function laneOpen(g: Geo, from: Pt, to: Pt, apex: number, spread: number): boole
   return true;
 }
 /** Tee-shot aim on par 4s and 5s: the furthest fairway spot this player reaches through an open lane. */
+export type AimStyle = "normal" | "safe" | "bold";
 let aimMemo: { k: string; p: Pt | null } = { k: "", p: null };
-function teeAim(g: Geo, pos: Pt, clubs: Club[], maxE: number, cup: Pt): Pt | null {
-  const key = [DAY_GEOS === GEOS, g.hole.n, g.hole.src ?? "", !!g.hole.tour28, pos[0].toFixed(1), pos[1].toFixed(1), Math.round(maxE)].join("|"); if (aimMemo.k === key) return aimMemo.p;
+function teeAim(g: Geo, pos: Pt, clubs: Club[], maxE: number, cup: Pt, style: AimStyle = "normal"): Pt | null {
+  const bold = style === "bold", safe = style === "safe";
+  const key = [DAY_GEOS === GEOS, g.hole.n, g.hole.src ?? "", !!g.hole.tour28, pos[0].toFixed(1), pos[1].toFixed(1), Math.round(maxE), style].join("|"); if (aimMemo.k === key) return aimMemo.p;
   const base = norm(pos, g.line[1] || cup); let best: Pt | null = null, bs = 1e9;
-  for (let d = maxE * 0.98; d >= Math.min(100, maxE * 0.5); d -= 6) for (let deg = -36; deg <= 36; deg += 3) {
+  for (let d = maxE * 0.98; d >= Math.min(100, maxE * 0.5); d -= 6) for (let deg = bold ? -45 : -36; deg <= (bold ? 45 : 36); deg += 3) {
     const a = (deg * Math.PI) / 180, u: Pt = [base[0] * Math.cos(a) - base[1] * Math.sin(a), base[0] * Math.sin(a) + base[1] * Math.cos(a)]; const p = add(pos, u, d);
-    const on = lieAt(g, p); if (on !== "fairway" && on !== "rough") continue; const w = Math.max(6, d * 0.05); let edge = 0, bad = false;
+    const on = lieAt(g, p); if (on !== "fairway" && on !== "rough" && !(bold && on === "green")) continue; const w = safe ? Math.max(9, d * 0.075) : Math.max(6, d * 0.05); let edge = 0, bad = false;
     for (const q of [[u[1], -u[0]], [-u[1], u[0]], u, [-u[0], -u[1]]] as Pt[]) { const l = lieAt(g, add(p, q, w)); if (l !== "fairway") edge++; if (l === "water" || l === "ob" || l === "trees") bad = true; }
     for (const m of [1.07, 1.13]) { const q = add(pos, u, d * m), l = lieAt(g, q); if (l === "trees" || l === "ob" || l === "water" || treeAt(g, q)) edge += 2; } // leave room for one hit a little long
     let wet = 0; for (const m of [1, 1.08, 1.14]) for (const o of [-w, 0, w]) if (lieAt(g, add(add(pos, u, d * m), [u[1], -u[0]], o)) === "water") wet++; // where it can land and run out: a ball in the water costs about 100 yards
-    const sc = toPlay(g, p) + (on === "rough" ? 60 : 0) + edge * 7 + (bad ? 18 : 0) + wet * 12; if (sc >= bs || cutsCorner(g, pos, p)) continue;
-    const c = clubs[pickClub(clubs, d, "tee").idx]; if (!laneOpen(g, pos, p, c.apex, d * 0.07)) continue;
+    const sc = bold ? Math.min(toPlay(g, p), dist(p, cup) + 12) + (on === "rough" ? 40 : 0) + edge * 3 + (bad ? 6 : 0) + wet * 7 // closest to the hole that still has a gap
+      : safe ? toPlay(g, p) * 0.55 + (on === "rough" ? 90 : 0) + edge * 11 + (bad ? 45 : 0) + wet * 22 // short grass on every side
+      : toPlay(g, p) + (on === "rough" ? 60 : 0) + edge * 7 + (bad ? 18 : 0) + wet * 12;
+    if (sc >= bs || (!bold && cutsCorner(g, pos, p))) continue;
+    const c = clubs[pickClub(clubs, d, "tee").idx]; if (!laneOpen(g, pos, p, c.apex, d * (bold ? 0.04 : 0.07))) continue;
     bs = sc; best = p;
   }
   aimMemo = { k: key, p: best }; return best;
+}
+/** Tee aim for the Safe and Bold buttons. Null when this hole has no such line. */
+export function styledAim(g: Geo, pos: Pt, clubs: Club[], cup: Pt, style: AimStyle): Pt | null {
+  let maxE = 0; for (const c of clubs) if (c.id !== "P") maxE = Math.max(maxE, expCarry(c, "tee"));
+  return style === "normal" ? defaultAim(g, pos, "tee", clubs, cup) : (() => {
+    const p = teeAim(g, pos, clubs, maxE, cup, style); if (!p || style !== "bold") return p;
+    const base = defaultAim(g, pos, "tee", clubs, cup); return dist(p, cup) < dist(base, cup) - 7 ? p : null; // bold has to buy something
+  })();
+}
+/** Where a normal strike finishes after it lands: middle and far end of the roll, and whether water is in reach. */
+export function rolloutInfo(g: Geo, from: Pt, di: DispEllipse, c: Club, shape: string, w: Wind, cup: Pt): { end: Pt; far: Pt; wet: boolean } | null {
+  const land = di.center, l = lieAt(g, land); if (l === "water" || l === "ob") return null;
+  const carry = dist(from, land), dir = norm(airPoint(from, land, di.bulge, 0.96), land), sh = shapeFx(shape, c);
+  const descentK = l === "green" || l === "fringe" ? Math.max(0.38, Math.min(1.4, 1.32 - (di.apex / Math.max(20, carry)) * 2.3)) : 1;
+  const len = carry * c.roll * sh.roll * descentK * rollMult(l) * (l === "fairway" || l === "tee" ? (w.fairwayRollMult ?? 1) : 1);
+  if (len < 2.5) return null;
+  const roll = (k: number): Pt => l === "green" || l === "fringe" ? rollPutt(g, land, add(land, dir, len * k), [cup[0] + 500, cup[1] + 500], 1, 0, [0.07, 2.2], w.greenFrictionMult ?? 1).end : add(land, dir, len * k);
+  const end = roll(1), far = roll(1.28), right: Pt = [dir[1], -dir[0]]; let wet = false;
+  for (let k = 0; k <= 1.001 && !wet; k += 0.1) for (const o of [-0.7, 0, 0.7]) if (lieAt(g, add(add(land, dir, len * 1.28 * k), right, di.rx * o)) === "water") wet = true;
+  return { end, far, wet };
+}
+/** Why the tee club isn't driver: the first thing a driver on this line would find. Distances are from the tee. */
+export function teeReason(g: Geo, pos: Pt, aim: Pt, clubs: Club[], idx: number): string {
+  const long = clubs.filter((c) => c.id !== "P").sort((a, b) => b.carry - a.carry)[0], c = clubs[idx]; if (!long || !c || c.id === "P" || c.id === long.id) return "";
+  const d = dist(pos, aim), u = norm(pos, aim), r: Pt = [u[1], -u[0]], reach = expCarry(long, "tee") * 1.12; if (reach < d + 8) return "";
+  let rough = 0;
+  for (let k = d + 6; k <= reach; k += 3) for (const o of [0, -0.06, 0.06]) { const l = lieAt(g, add(add(pos, u, k), r, o * k)), at = Math.round(k / 5) * 5;
+    if (l === "water") return `water at ${at}`; if (l === "ob") return `out of bounds at ${at}`; if (l === "trees") return `trees at ${at}`; if (l === "sand") return `bunker at ${at}`; if (l === "rough" && o === 0 && !rough) rough = at; }
+  return rough ? `fairway runs out at ${rough}` : "best angle to the green";
 }
 export function defaultAim(g: Geo, pos: Pt, lie: Lie, clubs: Club[], cup: Pt, plain = false): Pt {
   const dp = dist(pos, cup);

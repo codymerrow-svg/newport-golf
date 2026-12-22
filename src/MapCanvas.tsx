@@ -4,7 +4,7 @@
 import { useEffect, useRef } from "react";
 import {
   Club, BallState, Pt, Wind, ShotResult, View, Geo, Lie, lieAt,
-  airPoint, treeAt, inFlight, computeView, decodeTrees, dispersionInfo, treeRisk, rollPutt, dist, PUTT_CAP, greenZ, greenGrad, dayGeos, toWorld, toFrame,
+  airPoint, treeAt, inFlight, computeView, decodeTrees, dispersionInfo, rolloutInfo, treeRisk, rollPutt, dist, PUTT_CAP, greenZ, greenGrad, dayGeos, toWorld, toFrame,
 } from "./engine/engine";
 import { HoleCtx, Setup, lieForShot, puttTarget, Diff } from "./game";
 
@@ -284,6 +284,14 @@ export default function MapCanvas(p: Props) {
         ctx.strokeStyle = treeDanger ? "rgba(255,90,78,0.98)" : treeWarn ? "rgba(255,196,80,0.98)" : "rgba(255,255,255,0.85)"; ctx.lineWidth = treeDanger || treeWarn ? 2.5 : 2; ctx.setLineDash([6, 4]);
         ctx.beginPath(); traceAir(ball.pos, di.center, di.bulge); ctx.stroke(); ctx.restore();
         const col = di.hazardPct >= 34 ? "255,122,110" : di.hazardPct >= 9 ? "255,196,80" : "120,230,140";
+        // where it can run to after it lands
+        const ro = rolloutInfo(P.h.g, ball.pos, di, club, P.shape, P.wind, P.h.cup);
+        if (ro) {
+          const ax = X(di.center), ay = Y(di.center), fx2 = X(ro.far), fy2 = Y(ro.far), L = Math.hypot(fx2 - ax, fy2 - ay) || 1, nx = -(fy2 - ay) / L, ny = (fx2 - ax) / L, w0 = di.rx * v.s * 0.75, w1 = di.rx * v.s * 0.85, ta = Math.atan2(fy2 - ay, fx2 - ax);
+          ctx.save(); ctx.beginPath(); ctx.moveTo(ax + nx * w0, ay + ny * w0); ctx.lineTo(fx2 + nx * w1, fy2 + ny * w1); ctx.ellipse(fx2, fy2, Math.max(3, di.ry * v.s * 0.45), w1, ta, Math.PI / 2, -Math.PI / 2, true); ctx.lineTo(ax - nx * w0, ay - ny * w0); ctx.closePath();
+          ctx.fillStyle = ro.wet ? "rgba(255,122,110,.34)" : P.frozen ? "rgba(20,45,85,.16)" : "rgba(255,255,255,.2)"; ctx.fill();
+          ctx.fillStyle = ro.wet ? "#ffb1a8" : P.frozen ? "rgba(20,45,85,.8)" : "rgba(255,255,255,.85)"; ctx.beginPath(); ctx.arc(X(ro.end), Y(ro.end), 3, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+        }
         ctx.save(); ctx.translate(X(di.center), Y(di.center)); ctx.rotate(-di.angle);
         ctx.beginPath(); ctx.ellipse(0, 0, di.rx * v.s, di.ry * v.s, 0, 0, Math.PI * 2);
         ctx.fillStyle = `rgba(${col},0.16)`; ctx.fill(); ctx.strokeStyle = `rgba(${col},0.9)`; ctx.lineWidth = 1.5; ctx.setLineDash([5, 4]); ctx.stroke(); ctx.setLineDash([]); ctx.restore();

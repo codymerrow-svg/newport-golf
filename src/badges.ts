@@ -35,7 +35,7 @@ export function playStreak(rounds: RoundRec[], today: string): { current: number
   return { current: prev >= Date.parse(today + "T00:00:00Z") / 864e5 - 1 ? r : 0, best };
 }
 export function earned(all: RoundRec[], done: string[], today: string): string[] {
-  const rounds = all.filter((r) => tourPro(r.id) < 0); const got = new Set<string>(); const put = (id: string, ok: boolean) => { if (ok) got.add(id); };
+  const rounds = all.filter((r) => tourPro(r.id) < 0 && !/^scr9?-/.test(r.id)); const got = new Set<string>(); const put = (id: string, ok: boolean) => { if (ok) got.add(id); };
   const full = fullRounds(rounds), birdied = new Set<number>(); const comp = completedRounds(rounds);
   put("first18", full.length > 0); put("under", full.some((x) => x.toPar < 0)); put("r25", comp.length >= 25);
   for (const c of comp) {

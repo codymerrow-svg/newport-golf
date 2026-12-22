@@ -1,5 +1,5 @@
 import { arcade, arcadeId } from "./arcade";
-import type { BallState, HoleRec, Pt } from "./engine/engine";
+import type { BallState, HoleRec, Pt, ShotResult } from "./engine/engine";
 type KV = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 import type { Diff, Setup } from "./game";
 import { dailyLoop, dailyRoundId, EVENTS } from "./season";
@@ -13,7 +13,9 @@ export interface RoundCheckpoint {
   weatherMode: WeatherMode; seasonId: string | null; dailyDate: string | null;
   preEvent: { tee: number; diff: Diff; gimme: boolean } | null;
   holeIdx: number; holes: HoleRec[]; pin: number; ball: BallState; setup: Setup; cond: Conditions;
+  shot?: SavedShot; // a shot already struck when the page closed: it replays and counts, so a reload can't take it back
 }
+export interface SavedShot { r: ShotResult; s: Setup; note?: string; mate?: { r: ShotResult; s: Setup }; }
 const diffs = ["Beginner", "Amateur", "Pro", "Tour"];
 const lies = ["tee", "fairway", "rough", "sand", "water", "green", "fringe", "trees", "ob"];
 const finite = (n: unknown): n is number => Number.isFinite(n);
@@ -21,6 +23,9 @@ const int = (n: unknown, lo: number, hi: number) => finite(n) && Number.isIntege
 const pt = (p: unknown): p is Pt => Array.isArray(p) && p.length === 2 && p.every(finite);
 export const checkpointEvent = (x: RoundCheckpoint) => x.dailyDate ? dailyLoop(x.dailyDate) : EVENTS.find(e => e.id === x.seasonId) ?? weeklyById(x.seasonId);
 export const checkpointCompletedId = (x: RoundCheckpoint) => x.dailyDate ? dailyRoundId(x.dailyDate) : x.id;
+const okSetup = (s: Setup) => !!s && pt(s.aim) && int(s.clubIdx, 0, 30) && finite(s.power) && finite(s.puttFt) && typeof s.manualClub === "boolean";
+const okResult = (r: ShotResult) => !!r && [r.from, r.land, r.end, r.final].every(pt) && lies.includes(r.lie) && int(r.penalty, 0, 2) && typeof r.holed === "boolean" && typeof r.putt === "boolean" && typeof r.note === "string"
+  && [r.carry, r.total, r.apex, r.bulge].every(finite) && (r.path == null || (Array.isArray(r.path) && r.path.every(pt))) && (r.roll == null || (Array.isArray(r.roll) && r.roll.every(pt))) && (r.impact == null || (pt(r.impact.target) && finite(r.impact.fraction)));
 export function readCheckpoint(st: KV, owner: string, completed: readonly { id: string }[]): RoundCheckpoint | null {
   try {
     const raw = st.getItem(RESUME_KEY);
@@ -49,11 +54,12 @@ export function readCheckpoint(st: KV, owner: string, completed: readonly { id: 
         || !s || !pt(s.aim) || !int(s.clubIdx, 0, 30) || !finite(s.power) || !finite(s.puttFt) || typeof s.manualClub !== "boolean"
         || !w || !pt(w.v) || !finite(w.mph) || !finite(w.tempF)
         || !finite(c.mph) || !finite(c.tempF) || typeof c.label !== "string" || typeof c.hudShort !== "string") return null;
+    const k = x.shot; if (k && !(okResult(k.r) && okSetup(k.s) && (k.note == null || typeof k.note === "string") && (!k.mate || (okResult(k.mate.r) && okSetup(k.mate.s))))) delete x.shot;
     return x;
   } catch { return null; }
 }
 export function writeCheckpoint(st: KV, x: RoundCheckpoint | null): void {
-  try { if (x) st.setItem(RESUME_KEY, JSON.stringify(x)); else st.removeItem(RESUME_KEY); } catch { /* storage is optional */ }
+  try { if (x) st.setItem(RESUME_KEY, JSON.stringify(x, (k, v) => k === "shot" && v ? JSON.parse(JSON.stringify(v, (_, n) => typeof n === "number" ? Math.round(n * 1e4) / 1e4 : n)) : v)); else st.removeItem(RESUME_KEY); } catch { /* storage is optional */ }
 }
 /** Creating a career or signing out mid-round changes who owns the save; the round in progress goes with it. */
 export function moveCheckpoint(st: KV, from: string, to: string): void {

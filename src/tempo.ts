@@ -9,6 +9,13 @@ export const WINDOW: Record<string, number> = { Beginner: 0.112, Amateur: 0.07, 
 export interface Tempo { back: number; down: number; ratio: number; }
 export function tempo(diff: string, shot: Shot): Tempo { const down = (shot === "putt" ? PUTT : FULL)[diff] ?? 0.267, ratio = shot === "full" ? 3 : 2; return { back: down * ratio, down, ratio }; }
 
+/** Your tempo in plain words, from the seconds back and down. */
+export function tempoText(back: number, down: number, ideal: Tempo): string {
+  const b = back / ideal.back - 1, d = down / ideal.down - 1, r = (back / Math.max(0.05, down)).toFixed(1);
+  const word = Math.abs(b) < 0.08 && Math.abs(d) < 0.12 ? "on tempo" : Math.abs(b) > Math.abs(d) ? (b < 0 ? "quick going back" : "slow going back") : d < 0 ? "quick coming down" : "slow coming down";
+  return `${r} to 1, ${word}`;
+}
+
 export const LO = -0.25, HI = 1.1;
 /** Marker on the way back, `t` seconds in: eases away from the ball, slows into the top, reaches the target at exactly `back`. */
 export function backPos(t: number, back: number, target: number): number {

@@ -32,7 +32,7 @@ try {
  for(let i=0;i<3;i++)await p.locator('.invite-picks .on').first().tap()
  await p.locator('.invite-list button',{hasText:'Tony Romo'}).tap(); await p.locator('.invite input').fill('barkley'); await p.locator('.invite-list button').first().tap(); await p.locator('.invite input').fill('good good'); assert(await p.locator('.invite-list button').count()>5); await p.locator('.invite-list button',{hasText:'Brad Dalke'}).tap()
  await shot('invite-picked'); assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false); await p.locator('.invite .primary').tap()
- await p.waitForTimeout(500); assert.match(await p.locator('.arc-goal').innerText(),/stroke play/); await shot('invite-play')
+ await p.waitForTimeout(500); assert.equal(await p.locator('.invite-strip span').count(),4); await shot('invite-play')
  const text=await finish('invite-end'); console.log(text.slice(0,500)); assert.match(text,/Tony Romo/); assert.match(text,/Charles Barkley/); assert.match(text,/simulated/)
  // swing meter: three real taps in tempo
  await p.reload(); await tap('Quick round'); await tap('18 holes'); await p.waitForTimeout(600); await p.locator('.side .round').first().tap();await p.locator('.sheet .seg button',{hasText:/Swing meter/}).last().tap();await p.locator('.sheet-close').tap();await p.waitForTimeout(500)
@@ -44,6 +44,6 @@ try {
  await p.waitForTimeout(4500); {const cdp=await p.context().newCDPSession(p),b=await p.locator('.hit').boundingBox(),at={x:b.x+b.width/2,y:b.y+b.height/2},w=ms=>new Promise(r=>setTimeout(r,ms)); let pure=0
   for(let k=0;k<3;k++){await p.waitForFunction(()=>{const b=document.querySelector('.hit');return b&&!b.disabled});await w(500);const t=performance.now(),press=async()=>{await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[at]});await w(80);await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})}
    press();await w(1000-(performance.now()-t));press();await w(1333-(performance.now()-t));await press();await w(1200);if(/pure strike/.test(await p.locator('.chip').innerText().catch(()=>'')))pure++} console.log('pure strikes from real taps',pure,'of 3');assert(pure>=2)}
- await p.waitForTimeout(4500); console.log(await p.locator('.chip').innerText().catch(()=>'')); assert((await cp()).ball.strokes>=1); await shot('meter-after')
+ await p.waitForTimeout(4500); console.log(await p.locator('.chip').innerText().catch(()=>'')); {const c=await cp();assert(c.ball.strokes>=1||c.holeIdx>0)}; await shot('meter-after')
  console.log('paths',[...new Set(commits.map(c=>c.path.split('/').slice(0,2).join('/')))].join(' ')); assert.equal(errors.length,0,errors.join()); console.log('invite-ui ok')
 } finally { await browser.close(); await server.close() }

@@ -25,9 +25,9 @@ try {
  const after=await load(); assert.equal(after.holes.length,9); assert.equal(after.ball.strokes,1);
  const distance=await page.locator('.hud-dist b').innerText();
  await resume(); assert.equal(await page.locator('.hud-dist b').innerText(),distance);
- await hit.tap(); await resume(); assert.equal((await load()).ball.strokes,1);
- assert.equal(await page.locator('.hud-dist b').innerText(),distance);
+ await hit.tap(); await resume(); /* a struck shot counts even if the page reloads mid-flight */ await page.waitForFunction(k=>{const c=JSON.parse(localStorage.getItem(k));return !c.shot&&(c.ball.strokes>=2||c.holeIdx>0)},k,{timeout:15000});
+ assert.notEqual(await page.locator('.hud-dist b').innerText(),distance);
  assert.deepEqual((await load()).cond,after.cond);
  assert.deepEqual(errors,[]);
- console.log('Back 9: hole 10, before-first-flight reload, settled shot, second interrupted flight, exact ball/distance and conditions preserved');
+ console.log('Back 9: hole 10, before-first-flight reload, settled shot, interrupted flight counts, exact ball/distance and conditions preserved');
 } finally {await browser.close(); await server.close();}
