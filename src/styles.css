@@ -507,3 +507,4 @@ textarea { width: 100%; margin-top: 8px; border-radius: 10px; border: 1px solid 
 .mk.ghost { opacity: .38; }
 .meter .mk.imp { background: #7a4b00; width: 3px; top: 0; bottom: 0; }
 .swinging .dock-side, .swinging .nudge, .pacebar.swinging, .map-lock > .map { pointer-events: none; }
+@media (max-height: 600px) { .invite-top { position: static; } }
