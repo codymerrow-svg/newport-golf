@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {registerHooks} from 'node:module';
-registerHooks({resolve(s,c,next){return next(['./season','./arcade','./engine/engine'].includes(s)?s+'.ts':s,c)}});
+registerHooks({resolve(s,c,next){return next(['./season','./arcade','./weekly','./engine/engine'].includes(s)?s+'.ts':s,c)}});
 const {readCheckpoint,writeCheckpoint,RESUME_KEY,checkpointEvent,checkpointCompletedId}=await import('../src/resume.ts');
 const m=new Map(); const st={getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k)};
 const holes=n=>Array.from({length:n},()=>({score:null,putts:null,fir:null,gir:null}));
@@ -12,6 +12,7 @@ setup:{clubIdx:1,power:90,aim:[12,72],puttFt:15,manualClub:false},
 cond:{wind:{v:[-5,9],mph:11,tempF:39,greenFrictionMult:1.15},mph:11,tempF:39,label:"Saved conditions",hudShort:"11 mph"}};
 for(const x of [base,{...base,holes:holes(9)},{...base,backNine:true,holes:holes(9)},
 {...base,mode:"glow",holes:holes(9)},{...base,mode:"frozen",holes:holes(9)},
+{...base,seasonId:"weekly-2026-12-21",preEvent:{tee:2,diff:"Tour",gimme:false}},
 {...base,seasonId:"twilight",preEvent:{tee:2,diff:"Tour",gimme:false}},
 {...base,dailyDate:"2026-12-19",holes:holes(3),preEvent:{tee:2,diff:"Tour",gimme:false}}]){
   writeCheckpoint(st,x);

@@ -11,7 +11,7 @@ const MODES: [string, string][] = [
   ["Glow Golf", "Nine crossover holes under the lights with neon balls. Holes 2–4 are dark."],
   ["2027 Trial", "All 18, back nine first. Grab-and-go menu at the turn."],
   ["Frozen Open", "2027 Newport Winter Carnival: nine 65–120 yd holes on snow, ice greens, 3-ft cups, always 20°F."],
-  ["Horizon Golf 2028", "Newport rebranded for 2028: USGA-sound changes styled after classic architects (MacKenzie, Ross, Dye, Raynor, Macdonald, Tillinghast, Coore & Crenshaw). River Run, Horizon Lines or Sunday setups; faster greens."], ["PGA Tour · Tiger Tees", "Play the black tees (about 6,870 yd) as one of four made-up tour pros, each with their own distance and accuracy."],
+  ["Horizon Golf 2028", "Newport rebranded for 2028: USGA-sound changes styled after classic architects (MacKenzie, Ross, Dye, Raynor, Macdonald, Tillinghast, Coore & Crenshaw). River Run, Horizon Lines or Sunday setups; faster greens."], ["Compete", "Weekly Tournament (same pins and weather for everyone), Three-Club Week, match play against a tour pro, and the Twin State Cup. Nine-hole matches use your own bag and tees."], ["Rival", "Five nine-hole matches against Wes Calloway, in Career. He improves every time you beat him."], ["PGA Tour · Tiger Tees", "Play the black tees (about 6,870 yd) as one of four made-up tour pros, each with their own distance and accuracy."],
   ["Sugar River Championship", "Front-nine high school match: you plus two teammates against seven local schools, best two of three count."],
   ["Arcade", "Challenges on the course: Three Club Shuffle, Pin Hunt, Birdie Bank and Upstream."],
   ["Sugar River Smash", "Driving range game: 12 balls, 3 stages of drifting targets, double-or-nothing and a best score."],

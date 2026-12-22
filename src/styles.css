@@ -443,7 +443,7 @@ textarea { width: 100%; margin-top: 8px; border-radius: 10px; border: 1px solid 
 .home .home-btn.stripe span { color: #ff8a2b !important; text-shadow: 0 1px 3px #000, 0 0 8px rgba(255,120,30,.45); }
 
 /* Info menu */
-.info-btn { width: 100%; min-height: 44px; margin: 6px 0; }
+.info-btn, .boards-btn { width: 100%; min-height: 44px; margin: 6px 0; }
 .info-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
 .info-tabs button { flex: 1 1 40%; min-height: 40px; }
 .info-modes { display: grid; gap: 10px; margin: 0; }
@@ -470,3 +470,18 @@ textarea { width: 100%; margin-top: 8px; border-radius: 10px; border: 1px solid 
 .home .home-btn.horizon{color:#fff;background:linear-gradient(100deg,#123a4a 0%,#1d5a63 55%,#e9874a 140%);border-color:#ffc489}
 .home .home-btn.horizon span{color:#fff1dc !important;text-shadow:0 1px 3px rgba(0,0,0,.5)}
 .home .home-btn.horizon small{color:#ffe3c2 !important}
+
+/* Compete: boards, badges, matches */
+.feat { margin: 10px 0 14px; } .feat > b { color: #9fe3b8; }
+.feat-holes { grid-template-columns: repeat(7, 1fr); }
+.aces { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; }
+.aces li { display: grid; grid-template-columns: 1fr auto; padding: 8px 10px; border: 1px solid #d9b44a66; border-radius: 8px; background: #d9b44a14; } .aces small { grid-column: 1 / -1; opacity: .7; }
+.recs { width: 100%; border-collapse: collapse; font-size: 14px; } .recs th, .recs td { padding: 5px 4px; text-align: left; border-bottom: 1px solid #ffffff1c; } .recs td small { display: block; opacity: .7; font-size: 11px; overflow-wrap: anywhere; }
+.badges { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; } .badge { padding: 8px 10px; border-radius: 8px; border: 1px solid #ffffff1f; opacity: .55; } .badge b, .badge small { display: block; } .badge small { font-size: 12px; } .badge.got { opacity: 1; border-color: #e8b83a; background: #e8b83a1f; } .badge.got b { color: #ffd873; }
+.versus { padding: 12px; border-radius: 10px; background: #12201c; color: #fff; margin-bottom: 10px; } .versus > b, .versus strong { display: block; } .versus strong { font-size: 18px; color: #acffcc; } .versus p { font-size: 13px; color: #bed1c7; margin: 6px 0; }
+.versus-row { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 8px; } .versus-row span { min-width: 34px; padding: 3px 4px; text-align: center; border-radius: 6px; background: #ffffff14; font-size: 13px; } .versus-row i { display: block; font-style: normal; font-size: 10px; opacity: .7; } .versus-row .w { background: #2f9e5a; } .versus-row .l { background: #a2453d; }
+.new-badges { padding: 10px 12px; border: 1px solid #e8b83a; border-radius: 10px; background: #e8b83a1f; margin-bottom: 10px; }
+
+.home .home-btn.pro { color: #fff; border: 1px solid var(--pro2); background: linear-gradient(105deg, var(--pro) 85%, var(--pro2) 85.4% 87.5%, var(--pro) 88% 91%, var(--pro2) 91.4% 93.5%, var(--pro) 94%); }
+.home .home-btn.pro span { color: var(--pro2) !important; text-shadow: 0 1px 2px #0008; max-width: 72%; } .home .home-btn.pro small { color: #fff !important; }
+.home .home-btn.tour4 { color: #fff; border-color: #ffffff80; background: linear-gradient(105deg, #14202b 58%, #0b4fae 58.5% 68%, #0f7a53 68.5% 78%, #a81e2d 78.5% 88%, #5a3a9e 88.5%); } .home .home-btn.tour4 span { color: #fff !important; }

@@ -3,6 +3,7 @@ import type { BallState, HoleRec, Pt } from "./engine/engine";
 type KV = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 import type { Diff, Setup } from "./game";
 import { dailyLoop, dailyRoundId, EVENTS } from "./season";
+import { weeklyById } from "./weekly";
 import type { Conditions, WeatherMode } from "./weather";
 
 export const RESUME_KEY = "newport-resume-round-v1";
@@ -18,7 +19,7 @@ const lies = ["tee", "fairway", "rough", "sand", "water", "green", "fringe", "tr
 const finite = (n: unknown): n is number => Number.isFinite(n);
 const int = (n: unknown, lo: number, hi: number) => finite(n) && Number.isInteger(n) && n >= lo && n <= hi;
 const pt = (p: unknown): p is Pt => Array.isArray(p) && p.length === 2 && p.every(finite);
-export const checkpointEvent = (x: RoundCheckpoint) => x.dailyDate ? dailyLoop(x.dailyDate) : EVENTS.find(e => e.id === x.seasonId) ?? null;
+export const checkpointEvent = (x: RoundCheckpoint) => x.dailyDate ? dailyLoop(x.dailyDate) : EVENTS.find(e => e.id === x.seasonId) ?? weeklyById(x.seasonId);
 export const checkpointCompletedId = (x: RoundCheckpoint) => x.dailyDate ? dailyRoundId(x.dailyDate) : x.id;
 export function readCheckpoint(st: KV, owner: string, completed: readonly { id: string }[]): RoundCheckpoint | null {
   try {

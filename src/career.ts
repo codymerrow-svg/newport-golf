@@ -1,4 +1,6 @@
 import { PROS } from "./tour";
+import { versus } from "./versus";
+import { weeklyById } from "./weekly";
 import { arcade, arcadeId } from "./arcade";
 import { bonus } from "./bonus28";
 // Career profiles in the cloud, by name + PIN (no accounts). Firestore project "newport-golf".
@@ -97,8 +99,9 @@ export function completedRounds(rounds: readonly RoundRec[]): CompletedRound[] {
       try { const d = dailyLoop(key); layout = day.slice(d.startIdx, d.startIdx + 3); } catch { continue; }
       label = "Daily 3"; length = 3;
     } else {
-      const ev = EVENTS.find(e => r.id.startsWith(roundPrefix(e)));
-      if (ev) { length = ev.holes; layout = day.slice(0, length); label = length === 9 ? "Twilight 9" : ev.name; }
+      const vs = versus(r.id), ev = EVENTS.find(e => r.id.startsWith(roundPrefix(e))) ?? weeklyById(r.id);
+      if (vs) { length = 9; layout = day.slice(0, 9); label = vs.title; }
+      else if (ev) { length = ev.holes; layout = day.slice(0, length); label = ev.id === "twilight" ? "Twilight 9" : ev.name; }
       else if (r.id.startsWith("front9-")) { length = 9; layout = day.slice(0, 9); label = "Front 9"; }
       else if (r.id.startsWith("back9-")) { length = 9; layout = day.slice(9, 18); label = "Back 9"; }
     }
