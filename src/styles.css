@@ -47,6 +47,8 @@ button:disabled { opacity: 0.4; }
   pointer-events: none; animation: chip 4.5s ease forwards; text-align: center; }
 @keyframes chip { 0% { opacity: 0; transform: translateY(-6px); } 6%, 82% { opacity: 1; transform: translateY(0); } 100% { opacity: 0; } }
 
+@media (orientation: portrait) and (max-width: 350px) { :is(.hud-open, .app:has(> .pacebar)) .chip { max-width: calc(100% - 116px); border-radius: 16px; } } /* clear of the side buttons when the top bar is opened, and of the pace bar on the green */
+
 /* side: Menu + Caddie only, above the dock and out of the aim area's middle */
 .side { position: absolute; right: calc(var(--safe-r) + 10px); bottom: calc(var(--safe-b) + 112px); display: flex; flex-direction: column; gap: 10px; }
 .round { width: 46px; height: 46px; border-radius: 50%; background: var(--glass); border: 1px solid var(--line); font-size: 20px; }
@@ -95,6 +97,7 @@ textarea { width: 100%; margin-top: 8px; border-radius: 10px; border: 1px solid 
 @media (orientation: landscape) and (max-height: 500px) {
   .dock { left: auto; width: 360px; }
   .side { bottom: calc(var(--safe-b) + 100px); }
+  .side:has(> :nth-child(4)) { gap: 6px; } .side:has(> :nth-child(4)) > .round { width: 42px; height: 42px; } /* Menu, Caddie, Punch and Drop all fit under the top bar */
 }
 
 /* ---- bag setup ---- */
