@@ -26,7 +26,7 @@ button:disabled { opacity: 0.4; }
 .hud-row > span { min-width: 0; }
 .hud-hole b { font-size: 17px; margin-right: 2px; }
 .hud-dist { flex: 1; text-align: center; overflow: hidden; text-overflow: ellipsis; display: flex; flex-direction: column; line-height: 1.15; }
-.hud-dist b { font-size: 18px; }
+.hud-dist b { font-size: 18px; } .hud-dist small { white-space: normal; } /* wrap rather than cut the plays-like number on narrow phones */
 .hud-hole { display: flex; flex-direction: column; line-height: 1.15; }
 .hud-right { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.15; }
 .hud small { color: var(--muted); font-size: 12px; }
@@ -132,7 +132,7 @@ textarea { width: 100%; margin-top: 8px; border-radius: 10px; border: 1px solid 
 /* ---- putting pace bar ---- */
 .pacebar { position: absolute; right: calc(var(--safe-r) + 12px); top: 34%; height: 38%; width: 58px; background: rgba(22,28,24,.88); border-radius: 18px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 0; box-sizing: border-box; color: #fff; touch-action: none; }
 .pacebar small { font-size: 11px; color: #c9d4cc; }
-.pb-track { position: relative; flex: 1; width: 16px; border-radius: 8px; background: #2b3a30; touch-action: none; cursor: ns-resize; }
+.pb-track { position: relative; flex: 1; margin: 10px 0; /* the knob overhangs both ends */ width: 16px; border-radius: 8px; background: #2b3a30; touch-action: none; cursor: ns-resize; }
 .pb-track::before { content: ""; position: absolute; inset: 0 -20px; } /* wider touch area */
 .pb-fill { position: absolute; left: 0; right: 0; bottom: 0; border-radius: 8px; background: #2fbf71; pointer-events: none; }
 .pb-tick { position: absolute; left: -10px; right: -10px; height: 3px; background: #fff; pointer-events: none; }
@@ -184,7 +184,7 @@ textarea { width: 100%; margin-top: 8px; border-radius: 10px; border: 1px solid 
 
 /* Short gold tick marks modeled pace, distinct from the white cup tick. */
 .pb-tick-plays { position: absolute; left: -6px; right: -6px; height: 2px; background: #ffd666; pointer-events: none; }
-.hud-dist.has-putt-read small { max-width: 13em; overflow-wrap: break-word; }
+.hud-dist.has-putt-read small { max-width: 13em; margin-inline: auto; overflow-wrap: break-word; }
 
 .daily-card{margin-bottom:10px}
 .daily-card button{min-height:44px}
@@ -490,3 +490,8 @@ textarea { width: 100%; margin-top: 8px; border-radius: 10px; border: 1px solid 
 .home .home-btn.tour4 { color: #fff; border-color: #ffffff80; background: linear-gradient(105deg, #14202b 58%, #7c9c1f 58.5% 68%, #1f7f8c 68.5% 78%, #c4202f 78.5% 88%, #2b62b8 88.5%); } .home .home-btn.tour4 span { color: #fff !important; }
 
 .setup-pick { display: grid; gap: 6px; margin: 8px 0; } .setup-pick .seg button { min-height: 38px; }
+/* sideways phones: the pace bar gets the free left edge instead of a sliver above the buttons */
+@media (orientation: landscape) and (max-height: 500px) {
+  .pacebar { right: auto; left: calc(var(--safe-l) + 12px); top: 64px !important; bottom: calc(var(--safe-b) + 24px) !important; }
+}
+@media (max-width: 350px) { .hit span { font-size: 18px; } }
