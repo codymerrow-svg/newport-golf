@@ -456,3 +456,9 @@ textarea { width: 100%; margin-top: 8px; border-radius: 10px; border: 1px solid 
 .info-ba small { display: block; margin-bottom: 4px; color: #9fe3b8; }
 
 .quit-btn { color: #ffb0a8; border-color: rgba(255,120,110,.5) !important; }
+
+/* Add to Home Screen */
+.install-hero { display: flex; align-items: center; gap: 14px; margin: 6px 0 12px; }
+.install-hero img { border-radius: 20px; box-shadow: 0 4px 14px rgba(0,0,0,.45); }
+.install-hero b { display: block; font-size: 18px; } .install-hero small { color: #9fe3b8; }
+.install-steps { margin: 4px 0 12px 18px; padding: 0; display: grid; gap: 6px; font-size: 14px; }

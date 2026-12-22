@@ -32,7 +32,7 @@ import { dropBall, DROP_LIES,
 
 const PLAYER = "Player 1";
 const CREDITS = "Map data © OpenStreetMap contributors (ODbL) · Elevation: USGS 3DEP lidar · Weather: National Weather Service";
-type Sheet = null | "club" | "shot" | "menu" | "caddie" | "bag" | "career" | "scorecard" | "turn" | "info";
+type Sheet = null | "club" | "shot" | "menu" | "caddie" | "bag" | "career" | "scorecard" | "turn" | "info" | "install";
 const Info = lazy(() => import("./Info"));
 /** 2027 Trial "grab and go" at the turn: bulk-prepped, ready the moment you ask, nothing cooked to order. */
 const TURN_FOOD: [string, string][] = [
@@ -473,6 +473,15 @@ export default function App() {
   const visited=useRef(new Set<number>(resume ? [courseHoleIdx] : []))
   const [setupOpen, setSetupOpen] = useState<boolean>(false); // bag setup waits until the player leaves the main menu
   const [home, setHome] = useState(true); // main menu on launch
+  // Add to Home Screen: Chrome/Android offer a real install prompt; iPhone Safari needs Share > Add to Home Screen.
+  const [installEvt, setInstallEvt] = useState<{ prompt: () => Promise<void> } | null>(null);
+  const standalone = typeof window !== "undefined" && (window.matchMedia?.("(display-mode: standalone)").matches || (navigator as unknown as { standalone?: boolean }).standalone === true);
+  useEffect(() => {
+    const onPrompt = (e: globalThis.Event) => { e.preventDefault(); setInstallEvt(e as unknown as { prompt: () => Promise<void> }); };
+    window.addEventListener("beforeinstallprompt", onPrompt);
+    if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+    return () => window.removeEventListener("beforeinstallprompt", onPrompt);
+  }, []);
   useEffect(() => { if (!home && prof.bag.length === 0) setSetupOpen(true); }, [home, prof.bag.length]);
   const [homeTip, setHomeTip] = useState("Play Newport Golf Club, hole by hole.");
   const [drv, setDrv] = useState<number>(prof.bag.find((b) => b.id === "D")?.carry ?? 230);
@@ -611,6 +620,15 @@ export default function App() {
 
       {/* one sheet at a time */}
       {sheet && <div className="scrim" onClick={() => setSheet(null)} />}
+      {sheet === "install" && (
+        <div className="sheet">
+          <SheetHeader title="Add to Home Screen" onClose={() => setSheet(null)} />
+          <div className="install-hero"><img src="apple-touch-icon.png" alt="Newport Golf app icon" width={84} height={84} /><div><b>Newport Golf</b><small>Opens full screen, like an app.</small></div></div>
+          <p className="small"><b>iPhone / iPad (Safari):</b></p>
+          <ol className="install-steps"><li>Tap the <b>Share</b> button (the square with the arrow) at the bottom of Safari.</li><li>Scroll and tap <b>Add to Home Screen</b>.</li><li>Tap <b>Add</b>. The NGC icon appears on your home screen.</li></ol>
+          <p className="small"><b>Android (Chrome):</b> tap the <b>⋮</b> menu, then <b>Install app</b> or <b>Add to Home screen</b>.</p>
+        </div>
+      )}
       {sheet === "info" && (
         <div className="sheet tall">
           <SheetHeader title="Info" onClose={() => setSheet("menu")} />
@@ -874,6 +892,7 @@ export default function App() {
             { label: "Quick round", tip: "Front 9, Back 9 or all 18 at Newport.", act: () => setHomeMenu("quick") },
             { label: "Career", tip: "Take your golfer from Rookie to Newport Legend: season events, profile and unlocks.", act: () => { setCMsg(""); setSheet("career"); } },
             { label: "Bonus", tip: "Newport 2028, Sugar River, Arcade, Glow Golf, the 2027 Trial, Frozen Open and the Daily 3.", act: () => setHomeMenu("bonus") },
+            ...(standalone ? [] : [{ label: "Add to Home Screen", tip: "Put Newport Golf on your home screen as an app, with its own NGC icon.", act: () => { if (installEvt) { installEvt.prompt().catch(() => {}); setInstallEvt(null); } else setSheet("install"); } }]),
           { label: "Leaderboard", tip: "The top 3 rounds from everyone who plays.", act: () => { setGoToBoard(true); loadBoard(); setSheet("menu"); } },
             { label: "My bag", tip: "Set your driver carry and fine-tune every club.", act: () => { setDraft(prof.bag.length ? prof.bag : bagFromDriver(drv)); setSheet("bag"); } },
             { label: "Options", tip: "Tees, difficulty, swing style, flyovers and backup.", act: () => { loadBoard(); setSheet("menu"); } },
