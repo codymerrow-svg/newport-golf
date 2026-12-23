@@ -951,7 +951,7 @@ export function pinSlope(g: Geo, p: Pt): number {
 export function pinLegal(g: Geo, p: Pt): boolean {
   return inPoly(p, g.green) && distRing(p, g.green.rings[0], true) >= PIN_EDGE_YD && pinSlope(g, p) <= PIN_MAX_SLOPE;
 }
-// Final pin sheet (Dec 20, 2026): up to 6 per green (Front, Middle, Back, Left, Right, Sunday), USGA set-up guidance, >= 5 yd apart.
+// Final pin sheet (Dec 20, 2026): up to 6 per green (Front, Middle, Back, Left, Right, Sunday), USGA set-up guidance, >= 6 yd apart; names are as the player sees them coming in (Dec 22: 10 greens respaced after Codex's review).
 export const PIN_SHEET: Record<number, [string, number, number][]> = {
   1: [["Middle", 0, 521], ["Front", 2, 512], ["Back", -5, 526], ["Left", -7, 520], ["Right", 7, 519], ["Sunday", 5, 525]],
   2: [["Middle", 0, 324], ["Front", -6, 316], ["Back", -4, 329], ["Left", -9, 323], ["Right", 6, 320], ["Sunday", 1, 316]],
@@ -959,17 +959,17 @@ export const PIN_SHEET: Record<number, [string, number, number][]> = {
   4: [["Middle", 0, 202], ["Front", -4, 194], ["Back", -3, 212], ["Left", -7, 200], ["Right", 6, 206], ["Sunday", 5, 212]],
   5: [["Middle", 0, 361], ["Front", 12, 359], ["Back", -8, 365], ["Left", 5, 357], ["Right", 7, 363], ["Sunday", -6, 359]],
   6: [["Middle", 0, 390], ["Front", 4, 374], ["Back", 6, 386], ["Left", 0, 384], ["Right", 8, 379], ["Sunday", 0, 396]],
-  7: [["Middle", 0, 158], ["Front", 2, 149], ["Back", 2, 164], ["Left", -4, 153], ["Right", 6, 157]],
-  8: [["Middle", 0, 257], ["Front", 12, 252], ["Back", -6, 262], ["Left", -8, 256], ["Right", 7, 257], ["Sunday", 2, 251]],
-  9: [["Middle", 0, 373], ["Front", 3, 367], ["Back", -2, 379], ["Left", -6, 375], ["Right", -3, 368]],
-  10: [["Middle", 0, 487], ["Front", -4, 482], ["Back", 8, 493], ["Left", -6, 488], ["Right", 5, 489]],
-  11: [["Middle", 0, 182], ["Front", 2, 174], ["Back", 3, 188], ["Left", 6, 182], ["Right", -3, 188], ["Sunday", -4, 176]],
+  7: [["Middle", 0, 157], ["Front", 2.5, 148], ["Back", 2, 165], ["Left", -5, 153], ["Right", 5.5, 160], ["Sunday", 5.5, 153.5]],
+  8: [["Middle", 0.5, 257], ["Front", 5, 250.5], ["Back", -5.5, 263], ["Left", -9.5, 256], ["Right", 13, 252.5], ["Sunday", -3, 252]],
+  9: [["Front", 1.5, 365.5], ["Back", -1.5, 380], ["Left", -6.5, 376.5], ["Right", 2.5, 371.5], ["Sunday", -4, 370]],
+  10: [["Middle", 0, 489], ["Front", -5, 481.5], ["Back", 10, 494.5], ["Left", -6.5, 487.5], ["Right", 6.5, 489.5], ["Sunday", 1, 483]],
+  11: [["Middle", 2, 183], ["Front", 4.5, 175.5], ["Back", 2, 189.5], ["Left", -4, 186], ["Right", 9, 184], ["Sunday", -4, 178.5]],
   12: [["Middle", 0, 392], ["Front", 3, 381], ["Back", -5, 400], ["Left", -2, 385], ["Right", 4, 387], ["Sunday", -6, 394]],
-  13: [["Middle", 0, 383], ["Front", -12, 376], ["Back", 6, 385], ["Left", -7, 380], ["Right", 1, 389], ["Sunday", 4, 379]],
-  14: [["Middle", 0, 415], ["Front", 4, 405], ["Back", 1, 422], ["Left", 5, 411], ["Right", -1, 409], ["Sunday", 5, 418]],
-  15: [["Middle", 0, 327], ["Front", -1, 319], ["Back", -6, 330], ["Left", -5, 324], ["Right", 4, 322]],
-  16: [["Middle", 0, 180], ["Front", -3, 174], ["Back", 8, 186], ["Left", 2, 186], ["Right", 6, 180], ["Sunday", 3, 176]],
-  17: [["Middle", 0, 414], ["Front", 0, 405], ["Back", 1, 424], ["Left", 6, 412], ["Right", 7, 421], ["Sunday", -4, 410]],
+  13: [["Front", -4, 377], ["Back", 1.5, 389.5], ["Left", -4, 384], ["Right", 8, 384], ["Sunday", 4, 379]],
+  14: [["Middle", 1, 412.5], ["Front", 2.5, 404], ["Back", 1, 423.5], ["Left", -2.5, 417.5], ["Right", 5, 418], ["Sunday", 6, 409]],
+  15: [["Front", 1, 319], ["Back", -1, 331.5], ["Left", -7, 330], ["Right", 5, 325], ["Sunday", -5, 322.5]],
+  16: [["Middle", -0.5, 180.5], ["Front", 1, 174], ["Back", 3, 186.5], ["Left", -5, 175], ["Right", 9.5, 185], ["Sunday", 5.5, 179.5]],
+  17: [["Middle", 3, 415], ["Front", 0.5, 404], ["Back", 0, 425], ["Left", -4.5, 410.5], ["Right", 9, 420], ["Sunday", -2.5, 418]],
   18: [["Middle", 0, 492], ["Front", -2, 483], ["Back", 3, 502], ["Left", -5, 500], ["Right", 5, 496], ["Sunday", -6, 488]],
 };
 export let PIN_MOVES = 0;
@@ -999,7 +999,7 @@ function fixPins(): void {
 // scorecard yardage (259; the data had 334).
 // `box`: always use the nearest mapped box to the line start, whatever its straight-line distance; the card yardage stays.
 const TEE_FIXES: { hole: number; tee: number; target: number; box?: boolean }[] = [
-  { hole: 2, tee: 0, target: 337, box: true }, { hole: 3, tee: 0, target: 334, box: true }, { hole: 3, tee: 2, target: 334, box: true }, { hole: 8, tee: 0, target: 285 }, { hole: 8, tee: 2, target: 209 },
+  { hole: 2, tee: 0, target: 337, box: true }, { hole: 3, tee: 0, target: 334, box: true }, { hole: 3, tee: 2, target: 259 }, { hole: 8, tee: 0, target: 285 }, { hole: 8, tee: 2, target: 209 },
   { hole: 10, tee: 2, target: 379 }, { hole: 11, tee: 0, target: 151 }, { hole: 13, tee: 0, target: 420, box: true }, { hole: 16, tee: 2, target: 105 },
 ];
 // green slopes checked against the club's 3D green maps (12/21/2026): [hole, gk index, new value]

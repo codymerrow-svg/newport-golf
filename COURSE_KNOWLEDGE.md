@@ -1,6 +1,6 @@
 # Newport Golf course knowledge base
 
-Read this before changing the map or how a hole plays. Last updated 2026-12-22.
+Read this before changing the map or how a hole plays. Last updated 2026-12-23.
 Order of trust: what Cody says, then measured data, then photos, then guesses. Cody's corrections always win.
 
 ## Confirmed by Cody
@@ -10,6 +10,9 @@ Order of trust: what Cody says, then measured data, then photos, then guesses. C
 - Rough: medium. It costs some distance.
 - Hole 10: the obstructions on the right are not really in play.
 - Never straighten or clear a real tree line to make a tee shot easier. Move the aim instead.
+
+- Hole 3 Gold plays 259, not 334. Backed by the club scorecard, GolfPass (259) and GolfLink (256), and the spot is open grass beside the cart path in the 2023 and 2024 photos. Cody approved the move.
+- Pins: at least 6 yards apart, at least 4 yards from the edge, 3% slope or less, a Sunday pin on every green, and Left/Right named from the player's side.
 
 ## Sources
 | # | Source | Date | Used for |

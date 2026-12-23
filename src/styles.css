@@ -1,7 +1,7 @@
 :root {
   --bg: #14201a; --glass: rgba(16, 20, 18, 0.82); --line: rgba(255, 255, 255, 0.14);
   --text: #f3f6f2; --muted: rgba(243, 246, 242, 0.62); --accent: #ffd23f; --hit: #2fbf71;
-  --safe-t: env(safe-area-inset-top, 0px); --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-t: env(safe-area-inset-top, 0px); --cut: 0px; --safe-b: max(env(safe-area-inset-bottom, 0px), var(--cut));
   --safe-l: env(safe-area-inset-left, 0px); --safe-r: env(safe-area-inset-right, 0px);
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
 }
@@ -13,7 +13,7 @@ button:disabled { opacity: 0.4; }
 
 /* the play screen owns the viewport, never scrolls */
 .app { position: fixed; inset: 0; height: 100dvh; overflow: hidden; user-select: none; -webkit-user-select: none; }
-.map { position: absolute; inset: 0; touch-action: none; }
+.map { position: absolute; inset: 0; touch-action: none; scroll-padding: var(--safe-t) 0 var(--safe-b); } /* MapCanvas reads the resolved safe area from here */
 .map canvas { display: block; }
 
 /* top bar */
@@ -102,7 +102,7 @@ textarea { width: 100%; margin-top: 8px; border-radius: 10px; border: 1px solid 
 }
 
 /* ---- bag setup ---- */
-.setup { position: fixed; inset: 0; z-index: 50; background: #0d2a1a; color: #fff; display: flex; flex-direction: column; padding: calc(env(safe-area-inset-top) + 20px) 20px calc(env(safe-area-inset-bottom) + 20px); overflow-y: auto; }
+.setup { position: fixed; inset: 0; z-index: 50; background: #0d2a1a; color: #fff; display: flex; flex-direction: column; padding: calc(env(safe-area-inset-top) + 20px) 20px calc(var(--safe-b) + 20px); overflow-y: auto; }
 .setup h2 { margin: 0 0 4px; font-size: 26px; }
 .setup .big { font-size: 56px; font-weight: 800; text-align: center; margin: 18px 0 4px; }
 .setup h3 { margin: 18px 0 10px; }
@@ -110,7 +110,7 @@ textarea { width: 100%; margin-top: 8px; border-radius: 10px; border: 1px solid 
 .setup-clubs { min-height: 44px; flex-shrink: 0; color: #a8ffc9; text-decoration: underline; }
 .setup button { min-width: 44px; }
 @media (max-height: 700px) {
-  .setup { padding-block: calc(env(safe-area-inset-top) + 12px) calc(env(safe-area-inset-bottom) + 12px); }
+  .setup { padding-block: calc(env(safe-area-inset-top) + 12px) calc(var(--safe-b) + 12px); }
   .setup h3 { margin: 10px 0 6px; }
   .setup p { margin: 8px 0; }
   .setup .big { margin: 6px 0 4px; font-size: 48px; }
@@ -469,7 +469,7 @@ textarea { width: 100%; margin-top: 8px; border-radius: 10px; border: 1px solid 
 .install-hero b { display: block; font-size: 18px; } .install-hero small { color: #9fe3b8; }
 .install-steps { margin: 4px 0 12px 18px; padding: 0; display: grid; gap: 6px; font-size: 14px; }
 
-.side .punch-btn { color: #7dffb0; border: 2px solid #2fbf71; font: 800 italic 11px Inter, system-ui, sans-serif; letter-spacing: -.02em; }
+.side .punch-btn { color: #7dffb0; border: 2px solid #2fbf71; font: 800 italic 10px Inter, system-ui, sans-serif; letter-spacing: -.02em; }
 
 .horizon-logo{display:block;margin:4px auto 8px;max-width:72%;height:auto}
 
@@ -530,6 +530,9 @@ textarea { width: 100%; margin-top: 8px; border-radius: 10px; border: 1px solid 
 @media (max-height: 700px) { .home-flag { top: calc(var(--safe-t, 0px) + 12px); width: 104px; min-height: 76px; padding: 7px 8px 7px 21px; font-size: 11px; } .home-flag img { width: 26px; height: 26px; } }
 @media (max-width: 374px) { .home:has(.home-flag) .home-brand small { letter-spacing: .1em; font-size: 10px; } }
 
-/* Installed on an iPhone home screen, 100dvh stops short by the status bar and leaves a dark band under the map */
-@media (display-mode: standalone) { .app { height: 100vh; } }
-.dock-side b { font-size: 14px; }
+/* Installed on an iPhone (see measureCut in main.tsx): backgrounds reach the real bottom of the screen, controls stay where iOS shows them */
+html.ios-app { height: auto; min-height: calc(100% + var(--stretch, 0px)); overflow: visible; }
+html.ios-app body, html.ios-app #root { height: 100vh; min-height: calc(100% + var(--stretch, 0px)); }
+html.ios-app .app { height: auto; bottom: calc(-1 * var(--cut)); }
+html.ios-app :is(.setup, .home) { bottom: calc(-1 * var(--cut)); }
+.dock-side b { font-size: 13px; }

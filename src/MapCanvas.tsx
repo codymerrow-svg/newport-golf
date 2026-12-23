@@ -141,7 +141,7 @@ export default function MapCanvas(p: Props) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const cvRef = useRef<HTMLCanvasElement | null>(null);
   const baseRef = useRef<{ key: string; cv: HTMLCanvasElement | null }>({ key: "", cv: null });
-  const sizeRef = useRef({ w: 390, h: 700, dpr: 2, safeB: 0 });
+  const sizeRef = useRef({ w: 390, h: 700, dpr: 2, safeB: 0, safeT: 0 });
   const aimRef = useRef<Pt | null>(null); // live aim while dragging
   const paceRef = useRef<number | null>(null);
   const dragRef = useRef<{
@@ -184,14 +184,14 @@ export default function MapCanvas(p: Props) {
     onUp(e);
   };
   const pCancel = (e: React.PointerEvent) => { ptrs.current.delete(e.pointerId); if (panning.current) { if (ptrs.current.size === 0) panning.current = null; return; } onCancel(e); };
-  // The swing meter sits above the dock: lift the ball clear of it, zooming out a touch only if the flag has no room to move up.
+  // Lift the ball clear of the dock (and of the swing meter above it), zooming out a touch only if the flag has no room to move up.
   const viewBase = (): View => {
-    const v = viewFit(), P = propsRef.current, { w, h: H, safeB } = sizeRef.current;
+    const v = viewFit(), P = propsRef.current, { w, h: H, safeB, safeT } = sizeRef.current;
     if (w > H) return { ...v, cx: v.cx + w * 0.18 / v.s }; // sideways, the dock and meter fill the right half
-    if (!P.meter) return v;
-    const y = (q: Pt) => H / 2 - (q[1] - v.cy) * v.s, by = y(P.ball.pos), cy = y(P.h.cup), over = by - (H - safeB - 176); if (over <= 0) return v;
-    const up = Math.min(over, Math.max(0, cy - 130)), k = by - cy > 60 ? (by - over - cy + up) / (by - cy) : 1, s = v.s * Math.max(0.6, k);
-    return { ...v, s, cy: P.ball.pos[1] + (H / 2 - safeB - 176) / s };
+    const room = safeB + (P.meter ? 176 : 106); // the dock alone, or the dock and the swing meter
+    const y = (q: Pt) => H / 2 - (q[1] - v.cy) * v.s, by = y(P.ball.pos), cy = y(P.h.cup), over = by - (H - room); if (over <= 0) return v;
+    const up = Math.min(over, Math.max(0, cy - Math.max(130, safeT + 108))), k = by - cy > 60 ? (by - over - cy + up) / (by - cy) : 1, s = v.s * Math.max(0.6, k);
+    return { ...v, s, cy: P.ball.pos[1] + (H / 2 - room) / s };
   };
   const viewFit = (): View => {
     const { h, ball } = propsRef.current; const { w, h: H } = sizeRef.current;
@@ -386,11 +386,11 @@ export default function MapCanvas(p: Props) {
     const el = wrapRef.current; const cv = cvRef.current; if (!el || !cv) return;
     const upd = () => {
       const r = el.getBoundingClientRect(); const dpr = Math.min(2, window.devicePixelRatio || 1);
-      sizeRef.current = { w: Math.max(200, Math.round(r.width)), h: Math.max(300, Math.round(r.height)), dpr, safeB: parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--safe-b")) || 0 };
+      sizeRef.current = { w: Math.max(200, Math.round(r.width)), h: Math.max(300, Math.round(r.height)), dpr, safeB: parseFloat(getComputedStyle(el).scrollPaddingBottom) || 0, safeT: parseFloat(getComputedStyle(el).scrollPaddingTop) || 0 };
       cv.width = sizeRef.current.w * dpr; cv.height = sizeRef.current.h * dpr; cv.style.width = sizeRef.current.w + "px"; cv.style.height = sizeRef.current.h + "px";
       baseRef.current.key = ""; request();
     };
-    upd(); const ro = new ResizeObserver(upd); ro.observe(el); return () => ro.disconnect();
+    upd(); const ro = new ResizeObserver(upd); ro.observe(el); window.addEventListener("resize", upd); return () => { ro.disconnect(); window.removeEventListener("resize", upd); };
   }, []);
   useEffect(() => { impacts.current.rings = []; }, [p.h.holeIdx, p.night]);
   // redraw whenever game state changes

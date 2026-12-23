@@ -3,6 +3,20 @@ import { initEngine, CourseRaw } from "./engine/engine";
 import App from "./App";
 import "./styles.css";
 
+// Installed on an iPhone Home Screen, iOS can report the page about one status bar shorter than the screen and cut
+// everything below that line. --cut is how much is missing: backgrounds stretch past it, controls stay above it.
+let stretch = 0; // the page keeps its extra height once it has needed it, so the two can't flip back and forth
+function measureCut() {
+  const ios = (navigator as unknown as { standalone?: boolean }).standalone === true;
+  const a = screen.width, b = screen.height, full = window.innerWidth > window.innerHeight ? Math.min(a, b) : Math.max(a, b);
+  const cut = full - window.innerHeight;
+  document.documentElement.classList.toggle("ios-app", ios);
+  const short = ios && cut > 0 && cut <= 100 ? cut : 0; stretch = Math.max(stretch, short);
+  document.documentElement.style.setProperty("--cut", short + "px"); document.documentElement.style.setProperty("--stretch", stretch + "px");
+}
+measureCut();
+for (const e of ["resize", "orientationchange", "pageshow"]) window.addEventListener(e, () => { measureCut(); setTimeout(measureCut, 300); });
+
 const root = createRoot(document.getElementById("root") as HTMLElement);
 // course.json = the same course data v9's build pasted into '__DATA__' (OSM geometry, elevation, pins, saved forecast).
 fetch("./course.json", { cache: "no-cache" })
