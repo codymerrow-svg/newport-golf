@@ -12,9 +12,9 @@ try{
   localStorage.setItem('newport-save',JSON.stringify({schema:1,savedAt:'',prefs:{name:'Test'},rounds:[{id:'r1',date:'2026-12-18',player:'Player 1',tee:1,holes}],
    profiles:{p1:{id:'p1',name:'Player 1',bag:[{id:'D',carry:230,lr:0,sb:0,sp:1}],golfer:{xp:0,pts:0,a:{pow:70,acc:70,sg:70,putt:70},done:[]}}}})) })
  await page.goto('http://127.0.0.1:4193/')
- await page.locator('.home-btn',{hasText:'Bonus'}).tap({timeout:9000}); await page.locator('.home-btn',{hasText:'Glow Golf'}).tap({timeout:9000}); await page.waitForTimeout(500)
+ await page.locator('.home-btn',{hasText:'Bonus'}).tap({timeout:9000}); await page.locator('.home-btn',{hasText:'Glow Golf'}).tap({timeout:9000}); await page.locator('.home-btn',{hasText:'Tee off'}).tap(); await page.waitForTimeout(500)
  await page.getByRole('button',{name:'Menu'}).tap(); await page.waitForTimeout(300)
- await page.getByRole('button',{name:/^Career/}).tap(); await page.waitForTimeout(500)
+ await page.getByRole('button',{name:/Main menu/}).tap(); await page.locator('.home-btn',{hasText:'Career'}).tap(); await page.waitForTimeout(500)
  await page.screenshot({path:'career-night.png'})
  assert(await page.getByText('Round history').count()>0)
  assert.deepEqual(errors,[]); console.log('night->career ok, no page errors')

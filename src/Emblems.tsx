@@ -1,0 +1,108 @@
+// Original artwork, all drawn in code: one crest and one award for every career event, one logo for every bonus mode.
+import { useId, type ReactNode } from "react";
+import type { Place } from "./field";
+
+const P = (d: string) => <path d={d} fillRule="evenodd" fill="currentColor" />;
+const S = (d: string, w = 2) => <path d={d} fill="none" stroke="currentColor" strokeWidth={w} strokeLinecap="round" strokeLinejoin="round" />;
+/** 24 x 24 icons */
+const ICON: Record<string, ReactNode> = {
+  sunset: P("M4 15a8 8 0 0 1 16 0z M2 17h20v2H2z M6 20.5h12V22H6z M11 1.5h2v4h-2z M3 6.5l1.5-1.5 2.5 2.5L5.5 9z M21 6.5L19.5 5 17 7.5 18.5 9z"),
+  pencil: P("M3 21l1.3-5.3L15.8 4.2l4 4L8.3 19.7z M17 3l1.3-1.3a1 1 0 0 1 1.4 0l2.6 2.6a1 1 0 0 1 0 1.4L21 7z"),
+  guests: P("M8 11a3.6 3.6 0 1 0 0-7.2A3.6 3.6 0 0 0 8 11z M16 11a3.6 3.6 0 1 0 0-7.2 3.6 3.6 0 0 0 0 7.2z M1.5 20.5c0-4.3 2.9-7.5 6.5-7.5 1.6 0 3 .6 4 1.7 1-1.1 2.4-1.7 4-1.7 3.6 0 6.5 3.2 6.5 7.5z"),
+  crown: P("M2 6.5l5 4.5 5-8 5 8 5-4.5L20 18H4z M4 19.5h16v2H4z"),
+  leaf: P("M12 1l2 4.2 2.8-1.4-.8 5 3.3-2 .8 2.1L23 9l-2 4 1.4 1-5.4 4 .4 1.8-4.6-.6V23h-1.6v-3.8l-4.6.6L7 18l-5.4-4L3 13 1 9l2.9-.1.8-2.1 3.3 2-.8-5L10 5.2z"),
+  bridge: P("M1.5 10L12 3.5 22.5 10v2H20v8h-3.5v-4.5a4.5 4.5 0 0 0-9 0V20H4v-8H1.5z M1 21h22v1.7H1z"),
+  bolt: P("M13.5 1L4 14h6l-1.5 9L19.5 9.5h-6z"),
+  wind: <>{S("M2 8.5h11.5a3 3 0 1 0-3-3")}{S("M2 13h16.5a3 3 0 1 1-3 3")}{S("M2 17.5h8a2.3 2.3 0 1 1-2.3 2.3")}</>,
+  drop: P("M12 1.5C8 7 5 11 5 15a7 7 0 0 0 14 0c0-4-3-8-7-13.5z M8 15h1.6a2.6 2.6 0 0 0 2.6 2.6v1.6A4.2 4.2 0 0 1 8 15z"),
+  cap: P("M2.5 14.5C2.5 9 6.5 5.5 12 5.5c4.8 0 8 2.8 9 6.5l1.8 2.3c.6.8 0 1.7-1 1.7H3.5a1 1 0 0 1-1-1.5z M3.5 17.5H16v2H3.5z"),
+  tree: P("M12 1l6 8h-3l5 7h-6.5v6h-3v-6H4l5-7H6z"),
+  snow: S("M12 2v20 M3.3 7l17.4 10 M20.7 7L3.3 17 M9.5 3.5L12 6l2.5-2.5 M9.5 20.5L12 18l2.5 2.5 M3.5 10.5l3.4-1L6 6 M20.5 13.5l-3.4 1 .9 3.5 M20.5 10.5l-3.4-1L18 6 M3.5 13.5l3.4 1L6 18", 1.7),
+  star: P("M12 1.5l3.2 6.8 7.3.9-5.4 5 1.4 7.3L12 17.9l-6.5 3.6 1.4-7.3-5.4-5 7.3-.9z"),
+};
+interface EvArt { icon: string; award: string; form: string; c1: string; c2: string; }
+export const EV_ART: Record<string, EvArt> = {
+  twilight: { icon: "sunset", award: "Sunset Medal", form: "medal", c1: "#5b2a6e", c2: "#ffb25e" },
+  qualifier: { icon: "pencil", award: "Qualifier Rosette", form: "rosette", c1: "#0f5c8a", c2: "#d9f1ff" },
+  memberguest: { icon: "guests", award: "Member-Guest Shield", form: "shield", c1: "#14603f", c2: "#f4e6b4" },
+  clubchamp: { icon: "crown", award: "Club Champion's Cup", form: "cup", c1: "#0d2f66", c2: "#ffd54a" },
+  fallclassic: { icon: "leaf", award: "Harvest Platter", form: "platter", c1: "#8a3210", c2: "#ffc26b" },
+  open: { icon: "bridge", award: "Covered Bridge Jug", form: "jug", c1: "#8c1620", c2: "#fff1d6" },
+  goldsprint: { icon: "bolt", award: "Sprint Medal", form: "diamond", c1: "#3b3200", c2: "#ffe14d" },
+  windcup: { icon: "wind", award: "Wind Cup", form: "flute", c1: "#0e6f78", c2: "#d6fbff" },
+  sugarbowl: { icon: "drop", award: "Maple Jug", form: "bottle", c1: "#5a2d0c", c2: "#ffb347" },
+  seniorsmixer: { icon: "cap", award: "Mixer Mug", form: "stein", c1: "#4a4a2a", c2: "#f1e7c8" },
+  foliage: { icon: "tree", award: "Foliage Wreath", form: "wreath", c1: "#a33a0e", c2: "#ffe08a" },
+  carnival: { icon: "snow", award: "Ice Crystal", form: "crystal", c1: "#1b4f9c", c2: "#e4f4ff" },
+  legends: { icon: "star", award: "Legends Star", form: "column", c1: "#0b4a2b", c2: "#ffe07a" },
+};
+const SHAPES = [
+  "M24 2l19 6v17c0 11-8 18-19 21C13 43 5 36 5 25V8z", // shield
+  "M24 2a22 22 0 1 1 0 44 22 22 0 0 1 0-44z", // roundel
+  "M24 1l20 11.5v23L24 47 4 35.5v-23z", // hexagon
+  "M6 4h36v28L24 46 6 32z", // pennant
+];
+/** The event's logo. */
+export function Crest({ id, size = 48, dim }: { id: string; size?: number; dim?: boolean }) {
+  const a = EV_ART[id]; if (!a) return null; const k = Object.keys(EV_ART).indexOf(id);
+  return <svg className="crest" width={size} height={size} viewBox="0 0 48 48" aria-hidden="true" style={dim ? { filter: "grayscale(1)", opacity: .45 } : undefined}>
+    <path d={SHAPES[k % 4]} fill={a.c1} stroke={a.c2} strokeWidth="2" /><g transform="translate(12 11.5)" style={{ color: a.c2 }}>{ICON[a.icon]}</g></svg>;
+}
+const METAL = [["#fff3bf", "#e3ae35", "#8a5a0c"], ["#ffffff", "#b7c2cc", "#5b6873"], ["#ffdcbd", "#c67d40", "#6b3711"], ["#5a665f", "#414c46", "#2b342f"]];
+/** What you win: a different award for every event, in gold, silver or bronze. Place 0 is the empty spot in the case. */
+export function Award({ id, place, size = 64 }: { id: string; place: Place | 0; size?: number }) {
+  const g = useId().replace(/:/g, ""), a = EV_ART[id]; if (!a) return null;
+  const [hi, mid, lo] = METAL[place ? place - 1 : 3], fill = `url(#${g})`, c1 = place ? a.c1 : "#333d38", c2 = place ? a.c2 : "#49554e", ln = { stroke: lo, strokeWidth: 1.5, strokeLinejoin: "round" as const };
+  const icon = (x: number, y: number, k = 1.25, col = lo) => <g transform={`translate(${x - 12 * k} ${y - 12 * k}) scale(${k})`} style={{ color: col }}>{ICON[a.icon]}</g>;
+  const base = (y: number, w = 34) => <><rect x={40 - w / 2} y={y} width={w} height="9" rx="2" fill={c1} /><rect x={40 - w / 2 - 4} y={y + 8} width={w + 8} height="7" rx="2" fill={c1} /><rect x={40 - w / 2 + 5} y={y + 2.5} width={w - 10} height="4" rx="1" fill={mid} /></>;
+  const ribbon = <><path d="M18 0h15l9 30-10 8z" fill={c1} stroke={c2} strokeWidth="1.2" /><path d="M62 0H47l-9 30 10 8z" fill={c2} /></>;
+  const FORM: Record<string, ReactNode> = {
+    medal: <>{ribbon}<circle cx="40" cy="62" r="29" fill={fill} {...ln} /><circle cx="40" cy="62" r="22.5" fill="none" stroke={lo} strokeOpacity=".5" strokeWidth="1.5" />{icon(40, 62)}</>,
+    rosette: <><path d="M26 56l-8 38 13-7 7 9 4-36z" fill={c1} /><path d="M54 56l8 38-13-7-7 9-4-36z" fill={c2} />{Array.from({ length: 12 }, (_, i) => <circle key={i} cx={40 + 24 * Math.cos(i * Math.PI / 6)} cy={36 + 24 * Math.sin(i * Math.PI / 6)} r="8.5" fill={i % 2 ? c1 : c2} />)}<circle cx="40" cy="36" r="22" fill={fill} {...ln} />{icon(40, 36, 1.15)}</>,
+    shield: <><path d="M8 6h64v50c0 18-16 30-32 38C24 86 8 74 8 56z" fill={place ? "#5b3418" : "#333d38"} /><path d="M17 15h46v40c0 13-11 21-23 28-12-7-23-15-23-28z" fill={fill} {...ln} />{icon(40, 44, 1.35)}</>,
+    cup: <><path d="M20 16H8c0 16 6 24 17 26M60 16h12c0 16-6 24-17 26" fill="none" stroke={mid} strokeWidth="5" /><path d="M18 8h44v22c0 17-10 27-22 27S18 47 18 30z" fill={fill} {...ln} /><path d="M36 56h8v14h-8z" fill={mid} {...ln} />{icon(40, 30, 1.15)}{base(70, 36)}</>,
+    platter: <><path d="M22 92l8-22h20l8 22z" fill={c1} /><circle cx="40" cy="42" r="37" fill={fill} {...ln} /><circle cx="40" cy="42" r="28" fill="none" stroke={lo} strokeOpacity=".45" strokeWidth="2" />{icon(40, 42, 1.6)}</>,
+    jug: <><path d="M54 24c16-2 18 26 0 30" fill="none" stroke={mid} strokeWidth="5" /><path d="M28 6l22-2 4 5-3 9c6 7 8 15 8 24 0 13-8 21-19 21S21 55 21 42c0-9 3-17 9-24z" fill={fill} {...ln} /><path d="M29 17h23" stroke={lo} strokeOpacity=".6" strokeWidth="2" /><path d="M34 62h12v8H34z" fill={mid} {...ln} />{icon(40, 41, 1.05)}{base(70, 34)}</>,
+    diamond: <><path d="M12 0h12l18 28-6 6z" fill={c2} /><path d="M68 0H56L38 28l6 6z" fill={c1} /><path d="M40 28l31 34-31 32L9 62z" fill={fill} {...ln} /><path d="M40 38l22 24-22 23-22-23z" fill="none" stroke={lo} strokeOpacity=".45" strokeWidth="1.5" />{icon(40, 62, 1.2)}</>,
+    flute: <><path d="M27 5h26l-3 36c-1 9-5 14-10 14s-9-5-10-14z" fill={fill} {...ln} /><circle cx="40" cy="4" r="4" fill={mid} {...ln} /><path d="M27 14C14 14 14 32 29 34M53 14c13 0 13 18-2 20" fill="none" stroke={mid} strokeWidth="4" /><path d="M37 54h6v16h-6z" fill={mid} {...ln} />{icon(40, 25, .850)}{base(70, 30)}</>,
+    bottle: <><path d="M46 20c12-4 16 12 6 16" fill="none" stroke={mid} strokeWidth="4.5" /><path d="M33 8h14v14c10 4 17 12 17 25 0 15-10 23-24 23S16 62 16 47c0-13 7-21 17-25z" fill={fill} {...ln} /><rect x="31" y="2" width="18" height="9" rx="2.5" fill={c1} /><rect x="24" y="38" width="32" height="26" rx="4" fill={c1} />{icon(40, 51, .850, c2)}{base(74, 38)}</>,
+    stein: <><path d="M57 28h9c8 0 8 30-1 30h-8" fill="none" stroke={mid} strokeWidth="5.5" /><path d="M20 20h38v46H20z" fill={fill} {...ln} /><path d="M16 20c0-9 9-10 12-6 3-9 18-8 19 0 8-4 15 0 14 6z" fill={place ? "#fffaf0" : "#414c46"} stroke={lo} strokeWidth="1" />{icon(39, 43, 1.15)}{base(70, 38)}</>,
+    wreath: <>{Array.from({ length: 16 }, (_, i) => { const t = (i / 16) * 6.283; return <ellipse key={i} cx={40 + 28 * Math.cos(t)} cy={44 + 28 * Math.sin(t)} rx="10" ry="4.8" fill={i % 3 === 0 ? c2 : i % 3 === 1 ? c1 : mid} transform={`rotate(${(t * 180) / Math.PI + 62} ${40 + 28 * Math.cos(t)} ${44 + 28 * Math.sin(t)})`} />; })}<circle cx="40" cy="44" r="20" fill={fill} {...ln} /><path d="M30 74l-6 20 16-9 16 9-6-20z" fill={c1} />{icon(40, 44, 1.05)}</>,
+    crystal: <><path d="M40 2l24 18v34L40 70 16 54V20z" fill={fill} {...ln} /><path d="M40 2v68M16 20l24 14 24-14M16 54l24-20 24 20" fill="none" stroke={hi} strokeOpacity=".7" strokeWidth="1.3" /><circle cx="40" cy="35" r="15" fill={c1} />{icon(40, 35, .950, c2)}{base(72, 36)}</>,
+    column: <><path d="M40 2l9 18 20 3-14 14 3 20-18-9-18 9 3-20L11 23l20-3z" fill={fill} {...ln} /><path d="M33 48h14l3 22H30z" fill={mid} {...ln} /><circle cx="40" cy="30" r="8" fill={c1} />{icon(40, 30, .500, c2)}{base(70, 40)}</>,
+  };
+  return <svg className="award" width={size * 80 / 96} height={size} viewBox="0 0 80 96" role="img" aria-label={place ? `${a.award}, ${["gold", "silver", "bronze"][place - 1]}` : `${a.award}, not won yet`}>
+    <defs><linearGradient id={g} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor={hi} /><stop offset=".45" stopColor={mid} /><stop offset="1" stopColor={lo} /></linearGradient></defs>{FORM[a.form]}</svg>;
+}
+
+/** Bonus mode logos, 48 x 48, drawn in the mode's own colors. */
+const T = (x: number, y: number, s: string, size: number, extra = {}) => <text x={x} y={y} textAnchor="middle" fontSize={size} fontWeight="800" fontFamily="system-ui, sans-serif" fill="currentColor" {...extra}>{s}</text>;
+const MARK: Record<string, ReactNode> = {
+  trial: <>{S("M39 15A18 18 0 1 0 42 24", 3.5)}{P("M44 6v13H31z")}{T(23, 31, "27", 17)}</>,
+  arcade: <>{["  #  #  ", " ###### ", "## ## ##", "########", "# #### #", "  #  #  "].flatMap((r, y) => [...r].map((c, x) => c === "#" && <rect key={`${x}-${y}`} x={4 + x * 5} y={9 + y * 5} width="5" height="5" fill="currentColor" />))}</>,
+  compete: <>{S("M10 42L30 14M38 42L18 14", 3)}{P("M27 9l8 4-3 5-6-4zM21 9l-8 4 3 5 6-4z")}{P("M15 21h18v6a9 9 0 0 1-18 0z M22 35h4v5h-4z M17 40h14v4H17z")}</>,
+  daily: <>{S("M8 11h32v30H8z M8 19h32", 3)}{S("M16 6v8M32 6v8", 3)}{T(24, 38, "3", 19)}</>,
+  glow: <><circle cx="24" cy="20" r="11" fill="none" stroke="currentColor" strokeWidth="3" />{S("M24 31v12M18 43h12", 3)}{S("M6 20h3M39 20h3M11 7l2 2M37 7l-2 2", 3)}{[[20, 17], [27, 16], [24, 22]].map(([x, y]) => <circle key={x} cx={x} cy={y} r="1.7" fill="currentColor" />)}</>,
+  frozen: <g transform="scale(2)">{ICON.snow}</g>,
+  horizon: <>{P("M10 26a14 14 0 0 1 28 0z")}{S("M4 30h40M9 36h30M15 42h18", 3)}</>,
+  invite: <><circle cx="21" cy="26" r="16" fill="none" stroke="currentColor" strokeWidth="3" />{S("M5 26h32M21 10c-9 9-9 23 0 32M21 10c9 9 9 23 0 32", 2)}{P("M33 3h2.5v18H33z M35 4l10 4.5L35 13z")}</>,
+  tour: <>{[8, 18, 28, 38].map((x, i) => <g key={x}><circle cx={x} cy={16 - (i === 1 || i === 2 ? 5 : 0)} r="4.5" fill="currentColor" /><path d={`M${x - 5} ${23 - (i === 1 || i === 2 ? 5 : 0)}h10v19h-10z`} fill="currentColor" /></g>)}</>,
+  sugar: <>{P("M8 4h32v20c0 11-8 17-16 20C16 41 8 35 8 24z M12 8v7c4-3 8 3 12 0s8 3 12 0V8z M12 20v4c0 2 .3 3.5 1 5 4-3 7 3 11 0s7 3 11 0c.7-1.5 1-3 1-5v-4c-4 3-8-3-12 0s-8-3-12 0z")}</>,
+  smash: <><circle cx="24" cy="24" r="19" fill="none" stroke="currentColor" strokeWidth="3" /><circle cx="24" cy="24" r="10" fill="none" stroke="currentColor" strokeWidth="3" />{P("M24 14l3 7 7-3-4 6 6 4-7 1 1 7-6-5-5 5 0-7-7-1 6-4-4-6 7 3z")}</>,
+  weekly: <>{P("M13 6h22v12a11 11 0 0 1-22 0z M21 29h6v7h-6z M15 36h18v6H15z")}{S("M13 10H6c0 8 3 11 8 12M35 10h7c0 8-3 11-8 12", 3)}</>,
+  club3: <>{S("M10 6l8 30M24 6v30M38 6l-8 30", 3)}{P("M12 35h9v7h-9z M20 35h8v7h-8z M27 35h9v7h-9z")}</>,
+  match: <>{T(24, 32, "VS", 23)}{S("M5 8h38M5 41h38", 3)}</>,
+  cup: <>{P("M2 40l12-24 8 14 4-7 20 17z M14 16l-3 8 4-2 3 3z")}{S("M24 6v12", 2.5)}{P("M25 5l9 4-9 4z")}</>,
+  boards: <>{P("M18 14h12v28H18z M5 22h11v20H5z M32 27h11v15H32z")}</>,
+  shuffle: <>{S("M12 5l6 32M24 5v32M36 5l-6 32", 3)}{P("M12 37h24v5H12z")}</>,
+  pinhunt: <><circle cx="24" cy="34" r="9" fill="none" stroke="currentColor" strokeWidth="3" />{S("M24 34V5", 3)}{P("M25 5l15 6-15 6z")}</>,
+  birdie: <>{P("M4 27c8 0 9-9 17-11 5-1 10 1 12 4l11 2-9 4c-1 9-8 15-17 14l4-6c-7 1-13-2-18-7z")}</>,
+  upstream: <>{S("M5 33c6-6 12 6 19 0s13 6 19 0M5 41c6-6 12 6 19 0s13 6 19 0", 3)}{P("M24 4l11 12h-7v10h-8V16h-7z")}</>,
+  river: S("M5 14c7-7 13 7 20 0s12 6 18 0M5 25c7-7 13 7 20 0s12 6 18 0M5 36c7-7 13 7 20 0s12 6 18 0", 3.5),
+  sunday: <>{S("M15 43V6", 3)}{P("M17 6l24 9-24 9z")}{S("M8 43h15", 3)}</>,
+  quick18: T(24, 32, "18", 26), quickF: T(24, 32, "F9", 24), quickB: T(24, 32, "B9", 24),
+};
+export function ModeMark({ id, size = 40 }: { id: string; size?: number }) {
+  if (id === "frozen") return <img className="mode-img" src="frozen-badge.webp" alt="" width={size} height={size} loading="lazy" />;
+  return MARK[id] ? <svg className="mode-mark" width={size} height={size} viewBox="0 0 48 48" aria-hidden="true">{MARK[id]}</svg> : null;
+}

@@ -188,10 +188,12 @@ export default function MapCanvas(p: Props) {
   const viewBase = (): View => {
     const v = viewFit(), P = propsRef.current, { w, h: H, safeB, safeT } = sizeRef.current;
     if (w > H) return { ...v, cx: v.cx + w * 0.18 / v.s }; // sideways, the dock and meter fill the right half
-    const room = safeB + (P.meter ? 176 : 106); // the dock alone, or the dock and the swing meter
-    const y = (q: Pt) => H / 2 - (q[1] - v.cy) * v.s, by = y(P.ball.pos), cy = y(P.h.cup), over = by - (H - room); if (over <= 0) return v;
-    const up = Math.min(over, Math.max(0, cy - Math.max(130, safeT + 108))), k = by - cy > 60 ? (by - over - cy + up) / (by - cy) : 1, s = v.s * Math.max(0.6, k);
-    return { ...v, s, cy: P.ball.pos[1] + (H / 2 - room) / s };
+    // Keep the flag under the top bar and the ball above the buttons (and the swing meter): slide first, shrink only if both can't fit.
+    const bar = document.querySelector<HTMLElement>(".hud"), top = safeT + 8 + (bar?.offsetHeight ? Math.min(150, bar.offsetHeight) : 60) + 38, bot = H - safeB - (P.meter ? 176 : 106);
+    const y = (q: Pt) => H / 2 - (q[1] - v.cy) * v.s, by = y(P.ball.pos), cy = y(P.h.cup), span = by - cy;
+    if ((by <= bot && cy >= top) || span < 0) return v;
+    if (span <= bot - top) { const to = by > bot ? bot : top + span; return { ...v, cy: v.cy - (by - to) / v.s }; }
+    const s = v.s * Math.max(0.6, (bot - top) / span); return { ...v, s, cy: P.ball.pos[1] + (H / 2 - (H - bot)) / s };
   };
   const viewFit = (): View => {
     const { h, ball } = propsRef.current; const { w, h: H } = sizeRef.current;

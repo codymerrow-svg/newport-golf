@@ -6,35 +6,33 @@ import { DIFFS, fmtToPar } from "./game";
 import { fmtDate } from "./season";
 import { weekKey } from "./weekly";
 import { BADGES } from "./badges";
+import { Ramp, TeePick } from "./Pickers";
 import type { Versus, VersusState } from "./versus";
 
 /** Tee and difficulty picker. Every ranked board is its own list for each of the 12 combinations. */
 function SetupPick({ tee, diff, set }: { tee: number; diff: number; set: (t: number, d: number) => void }) {
-  return <div className="setup-pick"><div className="seg">{TEES.map((t, i) => <button key={t} className={i === tee ? "on" : ""} aria-pressed={i === tee} onClick={() => set(i, diff)}>{t}</button>)}</div>
-    <div className="seg">{DIFFS.map((d, i) => <button key={d} className={i === diff ? "on" : ""} aria-pressed={i === diff} onClick={() => set(tee, i)}>{d}</button>)}</div></div>;
+  return <div className="setup-pick"><TeePick value={tee} set={(t) => set(t, diff)} /><Ramp small value={diff} set={(d) => set(tee, d)} /></div>;
 }
 
 type LbTab = "all" | "month" | "players" | "old";
 export function MainBoard({ tee: t0, diff: d0, refresh }: { tee: number; diff: number; refresh: string }) {
-  const [[tee, diff], setup] = useState<[number, number]>([t0, d0]); const [tab, setTab] = useState<LbTab>("all"); const [q, setQ] = useState("");
+  const [[tee, diff], setup] = useState<[number, number]>([t0, d0]); const [tab, setTab] = useState<LbTab>("all");
   const [rows, setRows] = useState<Score[] | null | "err">(null); const old = tab === "old";
   useEffect(() => { setup([t0, d0]); }, [t0, d0]);
   useEffect(() => { let live = true; setRows(null); (old ? fetchEarlier() : fetchTop(tee, diff)).then((r) => live && setRows(r)).catch(() => live && setRows("err")); return () => { live = false; }; }, [tee, diff, old, refresh]);
   const line = (b: Score, k: number) => <li key={k}><b>{b.name}</b> {fmtToPar(b.toPar)} ({b.total}){old ? ` · ${TEES[b.tee] ?? ""}` : ""} · {fmtDate(b.date)}</li>;
   let list = null;
   if (rows && rows !== "err") {
-    const cut = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10), find = q.trim().toLowerCase();
-    if (find) { const hit = rows.filter((b) => b.name.toLowerCase().includes(find)); list = hit.length ? <ol className="lb">{hit.slice(0, 10).map(line)}</ol> : <p className="muted small">No rounds for “{q}” here.</p>; }
-    else if (tab === "players") { const by = new Map<string, Score[]>(); for (const b of rows) { const k = b.name.trim().toLowerCase(); by.set(k, [...(by.get(k) ?? []), b]); }
+    const cut = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
+    if (tab === "players") { const by = new Map<string, Score[]>(); for (const b of rows) { const k = b.name.trim().toLowerCase(); by.set(k, [...(by.get(k) ?? []), b]); }
       list = <ol className="lb">{[...by.values()].slice(0, 5).map((v) => <li key={v[0].name}><b>{v[0].name}</b> {fmtToPar(v[0].toPar)} · {v.length} round{v.length > 1 ? "s" : ""} · avg {fmtToPar(Math.round(v.reduce((t, x) => t + x.toPar, 0) / v.length))}</li>)}</ol>; }
     else list = <ol className="lb">{(tab === "month" ? rows.filter((b) => b.date >= cut) : rows).slice(0, old ? 20 : 5).map(line)}</ol>;
-    if (!rows.length && !find) list = <p className="muted small">No {TEES[tee]} tee rounds on {DIFFS[diff]} yet. Finish 18 to take the top spot.</p>;
+    if (!rows.length) list = <p className="muted small">No {TEES[tee]} tee rounds on {DIFFS[diff]} yet. Finish 18 to take the top spot.</p>;
   }
   return <>
     {!old && <SetupPick tee={tee} diff={diff} set={(t, d) => setup([t, d])} />}
     <div className="seg lb-tabs">{([["all", "All-time"], ["month", "30 days"], ["players", "Players"], ["old", "Earlier"]] as const).map(([k, l]) => <button key={k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>)}</div>
     {rows === null ? <p className="muted small">Loading…</p> : rows === "err" ? <p className="muted small">Couldn't load the leaderboard (offline?).</p> : list}
-    <label className="small">Look up a player <input value={q} maxLength={20} onChange={(e) => setQ(e.target.value)} placeholder="Name" /></label>
     <p className="muted small">{old ? "Rounds from before difficulty was saved. They don't rank on the new boards." : "Finished 18-hole rounds post automatically to the board for their tees and difficulty."}</p>
   </>;
 }
@@ -59,8 +57,8 @@ export function Boards({ name, start, tee: t0, diff: d0 }: { name: string; start
   useEffect(() => { if (tab === "aces") { setAces(null); fetchAces().then(setAces).catch(() => setAces("err")); } if (tab === "records") { setRecs(null); let live = true; fetchRecords(tee, diff).then((r) => live && setRecs(r)).catch(() => live && setRecs("err")); return () => { live = false; }; } }, [tab, tee, diff]);
   const own = mine();
   return <>
-    <div className="seg info-tabs">{TABS.map(([k, l]) => <button key={k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>)}</div>
-    {!name.trim() && <p className="small">Add your name in Menu to appear on shared boards.</p>}
+    <div className="seg info-tabs board-tabs">{TABS.map(([k, l]) => <button key={k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>)}</div>
+    {!name.trim() && <p className="small">Add your name on the Leaderboard page to appear on shared boards.</p>}
     {(tab === "skill" || tab === "records") && <SetupPick tee={tee} diff={diff} set={(t, d) => setup([t, d])} />}
     {tab === "week" && <><Board title="Weekly Tournament" board={"wk-" + wk} show={(f) => fmtToPar(f.value)} /><Board title="Three-Club Week" board={"c3-" + wk} show={(f) => fmtToPar(f.value)} /><p className="muted small">Tournament: White tees, Pro. Three-Club: White tees, Amateur. Week of {fmtDate(wk)}. New setup every Monday.</p></>}
     {tab === "skill" && <><div className="info-holes feat-holes">{[...PAR3S, ...LD_HOLES].map((k) => <button key={k} className={k === n ? "on" : ""} onClick={() => setN(k)}>{k}</button>)}</div>
@@ -75,7 +73,7 @@ export function Boards({ name, start, tee: t0, diff: d0 }: { name: string; start
 }
 
 export function BadgeGrid({ got }: { got: string[] }) {
-  return <><h3>Badges <small className="muted">{got.length}/{BADGES.length}</small></h3>
+  return <><p className="muted small">{got.length} of {BADGES.length} earned</p>
     <div className="badges">{BADGES.map((b) => <div key={b.id} className={got.includes(b.id) ? "badge got" : "badge"}><b>{b.name}</b><small>{b.how}</small></div>)}</div></>;
 }
 

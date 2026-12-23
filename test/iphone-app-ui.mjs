@@ -18,7 +18,7 @@ try{
   await inside('home','.home button'); await p.screenshot({path:`/tmp/ia-${H}-home.png`})
   await tap('Quick round');await inside('quick','.home button');await tap('18 holes')
   const s=p.locator('.setup .primary');await p.waitForTimeout(300)
-  if(await s.count()){await s.scrollIntoViewIfNeeded();await inside('setup','.setup .primary');await s.tap();await p.waitForTimeout(500)}
+  if(await s.count()){await p.locator('.setup').evaluate(e=>e.scrollTop=1e6);await inside('setup','.setup .primary');await s.tap();await p.waitForTimeout(500)}
   await p.locator('.dock').waitFor()
   await inside('play','.dock, .dock button, .side button')
   const app=await p.locator('.app').boundingBox();assert.equal(Math.round(app.y+app.height),full,'map reaches the real bottom')

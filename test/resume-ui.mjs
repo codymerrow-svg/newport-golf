@@ -12,7 +12,7 @@ try {
  const home=label=>page.getByRole('button',{name:new RegExp('^'+label+'$','i')});
  const load=()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)),k);
  const resume=async()=>{await page.reload();await home('Resume round').tap();};
- await home('Quick round').tap(); await home('Back 9').tap();
+ await home('Quick round').tap(); await page.locator('.home-btn',{hasText:'Back 9'}).tap();
  await page.locator('.setup .primary').tap();
  assert.match(await page.locator('.hud-hole').innerText(),/10/);
  const hit=page.locator('.hit');

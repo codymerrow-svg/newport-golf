@@ -24,10 +24,10 @@ try {
   for(let i=0;i<14;i++){ if(await p.locator('.sheet-header h3',{hasText:'Round summary'}).count())break
    const hit=p.locator('.hit'); if(await hit.count()&&await hit.isEnabled())await hit.tap().catch(()=>{}); await p.waitForTimeout(3300)}
   await p.locator('.sheet-header h3',{hasText:'Round summary'}).waitFor(); await p.waitForTimeout(500); await shot(name)
-  const text=await p.locator('.sheet').innerText(); await p.locator('.sheet-close').tap(); await p.waitForTimeout(400); return text }
+  const text=await p.locator('.sheet').innerText(); await p.locator('.next-btn').tap(); await p.locator('.sheet-header h3',{hasText:'Awards'}).waitFor(); await p.locator('.next-btn').tap(); await p.waitForTimeout(400); return text }
  await tap('Quick round'); await tap('18 holes'); await p.locator('#setup-name').fill('Tester'); await p.locator('.setup .primary').tap(); await p.waitForTimeout(600)
  // Internet Invitational from the Bonus menu: search, random, pick, play a hole, resume, finish
- await p.reload(); await tap('Bonus'); await tap('Internet Invitational'); await p.locator('.invite').waitFor(); await p.waitForTimeout(300); await shot('invite')
+ await p.reload(); await tap('Bonus'); await tap('Internet Invitational'); await tap('Pick your group'); await p.locator('.invite').waitFor(); await p.waitForTimeout(300); await shot('invite')
  await p.locator('.invite button',{hasText:'Random three'}).tap(); assert.equal(await p.locator('.invite-picks .on').count(),3); assert(await p.locator('.invite .primary').isEnabled())
  for(let i=0;i<3;i++)await p.locator('.invite-picks .on').first().tap()
  await p.locator('.invite-list button',{hasText:'Tony Romo'}).tap(); await p.locator('.invite input').fill('barkley'); await p.locator('.invite-list button').first().tap(); await p.locator('.invite input').fill('good good'); assert(await p.locator('.invite-list button').count()>5); await p.locator('.invite-list button',{hasText:'Brad Dalke'}).tap()
@@ -35,7 +35,7 @@ try {
  await p.waitForTimeout(500); assert.equal(await p.locator('.invite-strip span').count(),4); await shot('invite-play')
  const text=await finish('invite-end'); console.log(text.slice(0,500)); assert.match(text,/Tony Romo/); assert.match(text,/Charles Barkley/); assert.match(text,/simulated/)
  // swing meter: three real taps in tempo
- await p.reload(); await tap('Quick round'); await tap('18 holes'); await p.waitForTimeout(600); await p.locator('.side .round').first().tap();await p.locator('.sheet .seg button',{hasText:/Swing meter/}).last().tap();await p.locator('.sheet-close').tap();await p.waitForTimeout(500)
+ await p.reload(); await tap('Quick round'); await tap('18 holes'); await p.waitForTimeout(600); await p.locator('.side .round').first().tap();await p.locator('.sheet .swing-pick button',{hasText:/Swing meter/}).last().tap();await p.locator('.sheet-close').tap();await p.waitForTimeout(500)
  await shot('meter-idle'); const r=await p.evaluate(async()=>{const hit=document.querySelector('.hit'),mk=q=>document.querySelector('.meter .mk.'+q)?.style.left,w=ms=>new Promise(r=>setTimeout(r,ms)),out={}
   hit.click(); const t0=performance.now(); let prev=-99; while(performance.now()-t0<3000){await new Promise(requestAnimationFrame);const x=parseFloat(mk('pos')),t=parseFloat(mk('tgt'));if(x>=t){out.back=performance.now()-t0;break}} hit.click(); const t1=performance.now(); const zero=100*.25/1.35
   while(performance.now()-t1<2000){await new Promise(requestAnimationFrame);const x=parseFloat(mk('pos'));if(!(x>zero)){out.down=performance.now()-t1;break}} hit.click(); return out})

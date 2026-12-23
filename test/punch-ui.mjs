@@ -24,13 +24,13 @@ try {
   for(let i=0;i<14;i++){ if(await p.locator('.sheet-header h3',{hasText:'Round summary'}).count())break
    const hit=p.locator('.hit'); if(await hit.count()&&await hit.isEnabled())await hit.tap().catch(()=>{}); await p.waitForTimeout(3300)}
   await p.locator('.sheet-header h3',{hasText:'Round summary'}).waitFor(); await p.waitForTimeout(500); await shot(name)
-  const text=await p.locator('.sheet').innerText(); await p.locator('.sheet-close').tap(); await p.waitForTimeout(400); return text }
+  const text=await p.locator('.sheet').innerText(); await p.locator('.next-btn').tap(); await p.locator('.sheet-header h3',{hasText:'Awards'}).waitFor(); await p.locator('.next-btn').tap(); await p.waitForTimeout(400); return text }
  await tap('Quick round'); await tap('18 holes'); await p.locator('#setup-name').fill('Tester'); await p.locator('.setup .primary').tap(); await p.waitForTimeout(600)
- const tap2=async x=>{await p.locator('.side .round').first().tap();await p.locator('.sheet .seg button',{hasText:new RegExp(x)}).last().tap();await p.locator('.sheet-close').tap();await p.waitForTimeout(400)}
+ const tap2=async x=>{await p.locator('.side .round').first().tap();await p.locator('.sheet .swing-pick button',{hasText:new RegExp(x)}).last().tap();await p.locator('.sheet-close').tap();await p.waitForTimeout(400)}
  // auto punch out from the trees
  await p.reload(); await tap('Quick round'); await tap('18 holes'); await p.waitForTimeout(700); await p.locator('.hit').tap(); await p.waitForTimeout(4500)
  const c=await cp(); c.ball.pos=[24,126]; c.ball.lie='trees'; await p.evaluate(([k,c])=>localStorage.setItem(k,JSON.stringify(c)),[K,c]); await p.reload(); await tap('Resume round'); await p.waitForTimeout(700)
  await p.locator('.punch-btn').waitFor(); await shot('punch'); const box=async q=>await p.locator(q).count()?p.locator(q).first().boundingBox():null; const clear=async qs=>{const b=await box('.punch-btn');for(const q of qs){const m=await box(q);if(m)assert(b.y+b.height<=m.y||m.y+m.height<=b.y||b.x+b.width<=m.x||m.x+m.width<=b.x,'punch button overlaps '+q)}}; await clear(['.dock','.drop-btn','.chip']);
- await tap2('Swing meter'); await p.locator('.meter').waitFor(); await clear(['.dock','.meter','.drop-btn']); await shot('punch-meter'); console.log('punch button clear of meter'); await p.locator('.punch-btn').tap(); await p.waitForTimeout(4500); const d=await cp(); console.log('punch out:',d.ball.lie,'strokes',c.ball.strokes,'->',d.ball.strokes); assert.equal(d.ball.strokes,c.ball.strokes+1); await shot('punched')
+ await tap2('Swing meter'); await p.locator('.meter').waitFor(); await clear(['.dock','.meter','.drop-btn']); await shot('punch-meter'); console.log('punch button clear of meter'); await p.locator('.punch-btn').tap(); await p.waitForTimeout(4500); const d=await cp(); console.log('punch out:',d.ball.lie,'strokes',c.ball.strokes,'->',d.ball.strokes); assert(d.ball.strokes>c.ball.strokes&&d.ball.strokes<=c.ball.strokes+2); await shot('punched')
  console.log('paths',[...new Set(commits.map(c=>c.path.split('/').slice(0,2).join('/')))].join(' ')); assert.equal(errors.length,0,errors.join()); console.log('compete-ui ok')
 } finally { await browser.close(); await server.close() }

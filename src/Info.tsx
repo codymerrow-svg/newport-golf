@@ -1,21 +1,14 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { drawLandscape } from "./landscape-draw";
+import { MODES } from "./modes";
+import { ModeMark } from "./Emblems";
 import { dayGeos, build2028, teeSpot, greenZ, greenGrad, treeAt, TEES, type Geo, type Pt } from "./engine/engine";
 
 // Info menu: what each mode is, tee-marker maps, 3D green maps and the Horizon Golf 2028 before/after changes.
 
-const MODES: [string, string][] = [
+const BASICS: [string, string][] = [
   ["Quick round", "18 holes, Front 9 or Back 9 at Newport. Your tees, your difficulty, live or simulated weather."],
-  ["Career", "Build a golfer from Rookie to Newport Legend: Season events, XP, handicap and unlocks."],
-  ["Season", "A ladder of events (Twilight Nine to the Newport Open) plus weekly side events like the Gold Tee Sprint."],
-  ["Daily 3", "Three holes, same pins and weather for everyone today. Keep your streak alive."],
-  ["Glow Golf", "Nine crossover holes under the lights with neon balls. Holes 2–4 are dark."],
-  ["2027 Trial", "All 18, back nine first. Grab-and-go menu at the turn."],
-  ["Frozen Open", "2027 Newport Winter Carnival: nine 65–120 yd holes on snow, ice greens, 3-ft cups, always 20°F."],
-  ["Horizon Golf 2028", "Newport rebranded for 2028: USGA-sound changes styled after classic architects (MacKenzie, Ross, Dye, Raynor, Macdonald, Tillinghast, Coore & Crenshaw). River Run, Horizon Lines or Sunday setups; faster greens."], ["Compete", "Weekly Tournament (same pins and weather for everyone), Three-Club Week, match play against a tour pro, and the Twin State Cup. Nine-hole matches use your own bag and tees."], ["Rival", "Five nine-hole matches against Wes Calloway, in Career. He improves every time you beat him."], ["PGA Tour · Tiger Tees", "Play the black tees (about 6,870 yd) as one of four made-up tour pros, each with their own distance and accuracy."],
-  ["Internet Invitational", "You against three of 100 celebrities, athletes and YouTube golfers over 9 or 18 holes. Play one round, a four-round season for points, or a two-man scramble with one of them as your partner. Their scores are simulated from listed handicaps; nobody on the list is involved with the game."],
-  ["Sugar River Championship", "Front-nine high school match: you plus two teammates against seven local schools, best two of three count."],
-  ["Arcade", "Challenges on the course: Three Club Shuffle, Pin Hunt, Birdie Bank and Upstream."],
-  ["Sugar River Smash", "Driving range game: 12 balls, 3 stages of drifting targets, double-or-nothing and a best score."],
+  ["Career", "Build a golfer from Rookie to Newport Legend. Finish top three in 13 events to win their medals, earn XP and beat Wes Calloway, your rival."],
 ];
 
 const CHANGES: Record<number, string> = {
@@ -65,6 +58,17 @@ function drawHole(cv: HTMLCanvasElement, g: Geo, box: number[], fresh: Geo["poly
   const pin = g.center; c.fillStyle = "#ff5a4e"; c.fillRect(X(pin), Y(pin) - 12, 1.5, 12); c.beginPath(); c.moveTo(X(pin) + 1.5, Y(pin) - 12); c.lineTo(X(pin) + 9, Y(pin) - 9); c.lineTo(X(pin) + 1.5, Y(pin) - 6); c.fill();
 }
 
+/** The real map of one hole, fitted to the canvas, with tee markers and the flag. */
+function drawMap(cv: HTMLCanvasElement, g: Geo, again: () => void) {
+  const dpr = Math.min(2, window.devicePixelRatio || 1), W = cv.clientWidth || 340, H = cv.clientHeight || 400, box = holeBox(g);
+  cv.width = W * dpr; cv.height = H * dpr; const c = cv.getContext("2d"); if (!c) return; c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const s = Math.min(W / (box[2] - box[0]), H / (box[3] - box[1])), cx = (box[0] + box[2]) / 2, cy = (box[1] + box[3]) / 2, X = (p: Pt) => W / 2 + (p[0] - cx) * s, Y = (p: Pt) => H / 2 - (p[1] - cy) * s;
+  if (!drawLandscape(c, g, X, Y, s, W, H, again)) return drawHole(cv, g, box);
+  c.font = "700 12px system-ui, sans-serif"; c.lineWidth = 3; c.strokeStyle = "rgba(0,0,0,.75)"; c.lineJoin = "round";
+  let last = 1e9; for (const t of [0, 1, 2]) { const p = teeSpot(g, t), x = X(p), y = Y(p); c.beginPath(); c.arc(x, y, 6, 0, 7); c.lineWidth = 2; c.stroke(); c.fillStyle = TEE_COL[t]; c.fill(); const ly = Math.min(y + 4, last - 14); last = ly; c.lineWidth = 3; c.strokeText(`${g.hole.yd[t]}`, x + 11, ly); c.fillStyle = "#fff"; c.fillText(`${g.hole.yd[t]}`, x + 11, ly); }
+  const x = X(g.center), y = Y(g.center); c.lineWidth = 2; c.strokeStyle = "#fff"; c.beginPath(); c.moveTo(x, y); c.lineTo(x, y - 20); c.stroke(); c.fillStyle = "#ff4b3e"; c.beginPath(); c.moveTo(x, y - 20); c.lineTo(x + 14, y - 15); c.lineTo(x, y - 10); c.fill();
+}
+
 function drawGreen3D(cv: HTMLCanvasElement, g: Geo) {
   const dpr = Math.min(2, window.devicePixelRatio || 1), W = cv.clientWidth || 320, H = cv.clientHeight || 220;
   cv.width = W * dpr; cv.height = H * dpr; const c = cv.getContext("2d"); if (!c) return; c.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -94,21 +98,25 @@ function Canvas({ draw, h }: { draw: (cv: HTMLCanvasElement) => void; h: number 
   return <canvas ref={ref} style={{ width: "100%", height: h, display: "block", borderRadius: 10 }} />;
 }
 
-export default function Info() {
-  const [tab, setTab] = useState<"modes" | "holes" | "greens" | "2028">("modes");
-  const [n, setN] = useState(1);
+export type InfoTab = "modes" | "holes" | "greens" | "2028";
+const TABS: [InfoTab, string, string][] = [["modes", "Modes", "#ff8a5c"], ["holes", "Tee maps", "#4aa8ff"], ["greens", "3D greens", "#4fd07f"], ["2028", "2028 changes", "#c29bff"]];
+export default function Info({ tab: t0 = "modes", hole = 1, onFly, play }: { tab?: InfoTab; hole?: number; onFly?: (n: number) => void; play?: (n: number) => (() => void) | null }) {
+  const [tab, setTab] = useState<InfoTab>(t0), [n, setN] = useState(hole), [, again] = useState(0);
   const day = dayGeos(), g = day[n - 1];
   const changed = Object.keys(CHANGES).map(Number);
-  const hn = tab === "2028" && !CHANGES[n] ? changed[0] : n;
-  return <div className="info">
-    <div className="seg info-tabs">{(["modes", "holes", "greens", "2028"] as const).map((t) => <button key={t} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>{t === "modes" ? "Modes" : t === "holes" ? "Tee maps" : t === "greens" ? "3D greens" : "2028 changes"}</button>)}</div>
-    {tab === "modes" && <dl className="info-modes">{MODES.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>}
-    {tab !== "modes" && <div className="info-holes">{(tab === "2028" ? changed : day.map((x) => x.hole.n)).map((k) => <button key={k} className={k === hn ? "on" : ""} onClick={() => setN(k)}>{k}</button>)}</div>}
+  const hn = tab === "2028" && !CHANGES[n] ? changed[0] : n, jump = tab === "holes" ? play?.(n) : null;
+  return <div className="info" style={{ "--accent": TABS.find((t) => t[0] === tab)![2] } as CSSProperties}>
+    <div className="seg info-tabs">{TABS.map(([t, l, c]) => <button key={t} className={tab === t ? "on" : ""} style={{ "--tc": c } as CSSProperties} onClick={() => setTab(t)}>{l}</button>)}</div>
+    {tab === "modes" && <><dl className="info-modes">{BASICS.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+      {MODES.map((m) => <section key={m.id} className="mode-info" style={{ "--c1": m.c1, "--c2": m.c2, "--ink": m.ink, "--bf": m.font } as CSSProperties}><header><ModeMark id={m.id} size={34} /><b>{m.name}</b></header><p>{m.how.join(" ")}</p></section>)}</>}
     {tab === "holes" && <>
-      <p className="small"><b>Hole {g.hole.n}</b> · Par {g.hole.par} · {TEES.map((t, i) => `${t} ${g.hole.yd[i]}`).join(" · ")} yd</p>
-      <Canvas h={360} draw={(cv) => drawHole(cv, g, holeBox(g))} />
-      <p className="small muted">Dots are the tee markers: blue, white and gold, with yardage to the green.</p>
+      <div className="hole-nav"><button type="button" aria-label="Previous hole" onClick={() => setN(n === 1 ? 18 : n - 1)}>‹</button><div><b>Hole {g.hole.n}</b><small>Par {g.hole.par} · Handicap {g.hole.si}</small></div><button type="button" aria-label="Next hole" onClick={() => setN(n === 18 ? 1 : n + 1)}>›</button></div>
+      <div className="row hole-acts">{onFly && <button type="button" className="fly-btn" onClick={() => onFly(n)}>▶ Watch flyover</button>}<button type="button" onClick={() => setTab("greens")}>See 3D green</button></div>
+      <Canvas h={380} draw={(cv) => drawMap(cv, g, () => again((k) => k + 1))} />
+      <div className="tee-line">{TEES.map((t, i) => <span key={t}><i style={{ background: TEE_COL[i] }} />{t} <b>{g.hole.yd[i]}</b></span>)}</div>
+      {jump && <button type="button" className="primary" onClick={jump}>Play hole {n} now</button>}
     </>}
+    {tab !== "modes" && <div className="info-holes">{(tab === "2028" ? changed : day.map((x) => x.hole.n)).map((k) => <button key={k} className={k === hn ? "on" : ""} onClick={() => setN(k)}>{k}</button>)}</div>}
     {tab === "greens" && <>
       <p className="small"><b>Hole {g.hole.n} green</b> · {g.hole.pins.length} hole locations, all at least 4 yd from the edge and no steeper than 3%.</p>
       <Canvas h={240} draw={(cv) => drawGreen3D(cv, g)} />
