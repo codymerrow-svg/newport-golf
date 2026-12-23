@@ -65,7 +65,7 @@ export const BASE_CLUBS: [string, string, string, number, number, number, number
   ["D", "Dr", "Driver", 230, 0.11, 0.068, 32], ["3W", "3w", "3 Wood", 210, 0.09, 0.064, 30], ["5W", "5w", "5 Wood", 195, 0.08, 0.06, 30],
   ["4H", "4h", "4 Hybrid", 180, 0.065, 0.058, 29], ["5i", "5i", "5 Iron", 170, 0.055, 0.056, 28], ["6i", "6i", "6 Iron", 160, 0.05, 0.054, 28],
   ["7i", "7i", "7 Iron", 150, 0.045, 0.052, 28], ["8i", "8i", "8 Iron", 140, 0.04, 0.05, 29], ["9i", "9i", "9 Iron", 130, 0.035, 0.048, 29],
-  ["PW", "PW", "Pitching W", 115, 0.03, 0.046, 29], ["GW", "GW", "Gap W", 100, 0.025, 0.046, 27], ["SW", "SW", "Sand W", 85, 0.02, 0.05, 25],
+  ["PW", "PW", "Pitching W", 110, 0.03, 0.046, 29], ["GW", "GW", "Gap W", 100, 0.025, 0.046, 27], ["SW", "SW", "Sand W", 85, 0.02, 0.05, 25],
   ["LW", "LW", "Lob W", 65, 0.012, 0.055, 24], ["P", "Putt", "Putter", 0, 0, 0, 0],
 ];
 export const DEFAULT_CLUBS: Club[] = BASE_CLUBS.map((c: [string, string, string, number, number, number, number]) => ({ id: c[0], short: c[1], name: c[2], carry: c[3], roll: c[4], disp: c[5], apex: c[6], lr: 0, sb: 0, sp: 1 }));
@@ -201,10 +201,14 @@ export function rollMult(lie: Lie): number { const m: Record<Lie, number> = { te
 
 export interface Wind { mph: number; v: Pt; tempF: number; fairwayRollMult?: number; roughCarryMult?: number; greenFrictionMult?: number; }
 // Aerodynamic wind & air-density model informed by libgolf / Simple-Golf-Simulator (Newport ~850 ft ASL)
-export function windK(tail: number, apex = 28): number {
-  const ak = 0.78 + 0.22 * (apex / 30);
-  const k = tail >= 0 ? (0.0036 * tail + 0.00004 * tail * tail) : (0.0068 * tail - 0.00009 * tail * tail);
-  return Math.max(0.55, 1 + k * ak);
+// Reference calibration at 10 mph. Distance approximates speed class, apex the hang time.
+export function windK(tail: number, apex = 28, yards = 170): number {
+  const exposure = Math.min(1.25, Math.max(.45, Math.sqrt(apex / 30) * (1.36 - .00175 * Math.min(300,yards))));
+  const k = tail >= 0 ? .00225 * tail + .000025 * tail * tail : .004 * tail - .00005 * tail * tail;
+  return Math.max(.55, Math.min(1.4, 1 + k * exposure));
+}
+export function sideWind(cross: number, apex: number, carry: number): number {
+  return cross * (.0022 * carry + .65 * Math.sqrt(apex / 30) * Math.min(1, carry / 100));
 }
 export function tempK(t: number): number { return 1 + 0.0011 * (t - 70) + 0.015; }
 export interface PlaysLikeDetail { raw: number; pl: number; dzFt: number; elevYd: number; windYd: number; tempYd: number; tailMph: number; crossMph: number; }
@@ -215,7 +219,7 @@ export function playsLikeBreakdown(g: Geo, from: Pt, to: Pt, w: Wind, apex = 28,
   const crossMph = w.v[0] * right[0] + w.v[1] * right[1];
   const dzFt = elevHole(g, to) - elevHole(g, from);
   const elevYd = dzFt / 3;
-  const wk = windK(tailMph * windMult, apex);
+  const wk = windK(tailMph * windMult, apex, raw);
   const tk = tempK(w.tempF);
   const pl = (raw + elevYd) / wk / tk;
   const windYd = raw * (1 / wk - 1);
@@ -226,7 +230,7 @@ export function playsLikeInfo(g: Geo, from: Pt, to: Pt, w: Wind): { pl: number; 
   const b = playsLikeBreakdown(g, from, to, w);
   return { pl: b.pl, dzFt: b.dzFt };
 }
-export interface DispEllipse { center: Pt; rx: number; ry: number; angle: number; hazardPct: number; bulge: number; apex: number; }
+export interface DispEllipse { center: Pt; rx: number; ry: number; angle: number; hazardPct: number; bulge: number; apex: number; source?: Lie; }
 function elevatedLanding(g: Geo, from: Pt, d: Pt, right: Pt, carry: number, lat: number): Pt {
   const provisional = add(add(from, d, carry), right, lat);
   const dz = (elevHole(g, provisional) - elevHole(g, from)) / 3;
@@ -239,8 +243,8 @@ export function dispersionInfo(g: Geo, from: Pt, aim: Pt, lie: Lie, c: Club, pow
   const base = c.carry * (power / 100) * pm;
   const dm = dispMult(lie, c) * sh.disp * (DIFF_DM[diff] ?? 1) * (boostOn ? 1.6 : 1) * attrK(accAttr);
   const tail = w.v[0] * d[0] + w.v[1] * d[1]; const cross = w.v[0] * right[0] + w.v[1] * right[1];
-  const apex = Math.max(6, c.apex * (0.55 + 0.45 * power / 100) * sh.apex);
   const un = uneven(g, from, d, lie);
+  const apex = Math.max(6, c.apex * (0.55 + 0.45 * power / 100) * sh.apex * (1 + un.along * .75));
   const roughWeather = lie === "rough" ? (w.roughCarryMult ?? 1) : 1;
   const expectedBase = base * carryMult(lie, c) * roughWeather * sh.carry + c.sb * power / 100;
   // Mean of min(carry, uniform tree cap) before modeled weather/terrain.
@@ -248,14 +252,14 @@ export function dispersionInfo(g: Geo, from: Pt, aim: Pt, lie: Lie, c: Club, pow
   const excess = Math.max(0, Math.min(35, expectedBase - capStart));
   const limited = lie === "trees" ? Math.min(expectedBase, capStart + 35) - excess * excess / 70 : expectedBase;
   const flat = limited * (1 - un.along * 0.5);
-  const rawCarry = flat * windK(tail * sh.wind, apex) * tempK(w.tempF);
+  const rawCarry = flat * windK(tail * sh.wind, apex, flat) * tempK(w.tempF);
   const ec = Math.max(3, rawCarry);
-  const drift = cross * 0.0044 * (0.75 + 0.25 * c.apex / 30) * rawCarry * sh.wind;
+  const drift = sideWind(cross * sh.wind, apex, rawCarry);
   const lateral = c.lr * power / 100 - un.cross * flat * 0.6 + drift;
   // Expected unobstructed landing; the hazard sampling is not a canopy-path prediction.
   const center = elevatedLanding(g, from, d, right, ec, lateral);
   const rx = Math.max(2.5, c.disp * base * dm * 1.45 + Math.abs(cross) * 0.0014 * ec);
-  const ry = Math.max(2.5, ec * 0.045 * Math.sqrt(Math.max(0.2, dm)) * 1.45 + 2);
+  const ry = Math.max(2.5, ec * (lie === "rough" ? .065 : .045) * Math.sqrt(Math.max(0.2, dm)) * 1.45 + 2);
   let haz = 0; const samples = 12;
   for (let i = 0; i < samples; i++) {
     const th = (i / samples) * Math.PI * 2;
@@ -263,7 +267,7 @@ export function dispersionInfo(g: Geo, from: Pt, aim: Pt, lie: Lie, c: Club, pow
     const l = lieAt(g, p);
     if (l === "water" || l === "ob" || l === "sand" || l === "trees") haz++;
   }
-  return { center, rx, ry, angle: Math.atan2(-right[1], right[0]), hazardPct: Math.round((haz / samples) * 100), bulge: shotBulge(sh.bulge, ec, drift), apex };
+  return { center, rx, ry, angle: Math.atan2(-right[1], right[0]), hazardPct: Math.round((haz / samples) * 100), bulge: shotBulge(sh.bulge, ec, drift), apex, source:lie };
 }
 /** Tree warning for the shot preview: walks flight lanes across the dispersion width the way simulate() checks canopy
  * (below TREE_H only) and reports a weighted share that clip a tree, whether the center line does, and the first clip point. */
@@ -318,6 +322,7 @@ export function rollPutt(g: Geo, from: Pt, aim: Pt, cup: Pt, vMul: number, angEr
   const fr = FRICTION * effectivePuttFrictionMult(g, frictionMult);
   const onG0 = inPoly(from, g.green); const k0 = onG0 ? fr : fr * 2.5;
   let v0 = Math.sqrt(2 * k0 * D) * vMul; let p: Pt = [from[0], from[1]]; let vx = u[0] * v0, vy = u[1] * v0;
+  let lipped = false;
   const path: Pt[] = [[p[0], p[1]]]; const dt = 0.01;
   for (let i = 0; i < 1500; i++) {
     const s = Math.hypot(vx, vy); const onG = inPoly(p, g.green); const k = onG ? fr : fr * 2.5;
@@ -329,7 +334,29 @@ export function rollPutt(g: Geo, from: Pt, aim: Pt, cup: Pt, vMul: number, angEr
     if (i % 4 === 0) path.push([p[0], p[1]]);
     const sx = p[0] - p0[0], sy = p[1] - p0[1]; const sl2 = sx * sx + sy * sy; const tt = sl2 > 1e-12 ? Math.max(0, Math.min(1, ((cup[0] - p0[0]) * sx + (cup[1] - p0[1]) * sy) / sl2)) : 0;
     const dc = Math.hypot(p0[0] + sx * tt - cup[0], p0[1] + sy * tt - cup[1]); const sp = Math.hypot(vx, vy);
-    if (dc < capR && sp < capV) { path.push([cup[0], cup[1]]); return { path, end: cup, holed: true }; }
+    // Judge at closest approach. Preserve large arcade targets and the ice circle.
+    const rim = !!cap && !g.hole.ice && capR <= .7;
+    const edge = dc / Math.max(.001,capR);
+    if (dc >= capR) {
+      if (i % 10 === 0 && lieAt(g,p) === "water") break;
+      continue;
+    }
+    const limit = rim ? capV * (1 - .36 * edge ** 4) : capV;
+    if (rim && !lipped && tt < 1 && edge > .68 && edge < 1 && sp >= limit && sp < capV * 1.08) {
+      lipped = true;
+      const start = Math.atan2(p[1]-cup[1],p[0]-cup[0]);
+      const sign = (p[0]-cup[0])*vy-(p[1]-cup[1])*vx < 0 ? -1 : 1;
+      const sweep = Math.min(capR>.35 ? .65 : Math.PI, .45 + 7 * (1.08-sp/capV));
+      for(let j=1;j<=8;j++){
+        const a=start+sign*sweep*j/8;
+        p=[cup[0]+capR*1.02*Math.cos(a),cup[1]+capR*1.02*Math.sin(a)];
+        path.push(p);
+      }
+      const a=start+sign*sweep;
+      vx=-sign*Math.sin(a)*sp*.48; vy=sign*Math.cos(a)*sp*.48;
+      continue;
+    }
+    if (dc < capR && sp < limit && (!rim || tt < 1)) { path.push([cup[0], cup[1]]); return { path, end: cup, holed: true }; }
     if (i % 10 === 0 && lieAt(g, p) === "water") break;
   }
   path.push([p[0], p[1]]);
@@ -368,7 +395,7 @@ export function readPutt(g: Geo, from: Pt, cup: Pt, cap?: [number, number], fric
 }
 
 function shotBulge(shapeBulge: number, carry: number, drift: number): number {
-  return Math.max(-.14 * carry, Math.min(.14 * carry, shapeBulge * carry - drift * .25));
+  return Math.max(-.14 * carry, Math.min(.14 * carry, shapeBulge * carry * Math.min(1.12,.75 + carry / 640) - drift * .25));
 }
 
 // Signed midpoint offset in yards, perpendicular to the landing chord.
@@ -386,6 +413,27 @@ export function inFlight(r:ShotResult,t:number):[Pt,number] {
   const drop=hit?Math.max(0,(t-.82)/.18):0
   return [[p[0]+(r.land[0]-p[0])*drop,p[1]+(r.land[1]-p[1])*drop],4*r.apex*u*(1-u)*(1-drop)]
 }
+// Resolve the normal strike once per shot or preview. Distances in yards.
+function landingResponse(g:Geo, land:Pt, dir:Pt, lie:Lie, club:Club, carry:number,
+  apex:number, shape:string, w:Wind, source:Lie, spinScale=1) {
+  const green=lie==="green" || lie==="fringe";
+  const turf=lie==="tee" || lie==="fairway";
+  const slope=green ? greenGrad(g,land) : turf ? slopeAt(g,land) : [0,0];
+  const grade=Math.max(-.12,Math.min(.12,slope[0]*dir[0]+slope[1]*dir[1]));
+  const firmness=Math.max(.65,Math.min(1.35,w.fairwayRollMult??1));
+  const descent=Math.min(1.6,4*apex/Math.max(20,carry));
+  const kick=Math.max(.52,Math.min(1.38,1.23-.35*descent-3*grade));
+  const sh=shapeFx(shape,club);
+  const wedge=/^(PW|GW|SW|LW)$/.test(club.id);
+  const clean=source==="tee" || source==="fairway" || source==="fringe";
+  const spin=Math.min(1.5,descent*(wedge?1.18:.7)*Math.min(1,carry/Math.max(1,club.carry))
+    *(clean?1:.46)*spinScale*(shape==="Punch"?.35:1));
+  const len=carry*club.roll*sh.roll*rollMult(lie)*kick*(turf?firmness:green?Math.sqrt(firmness):1);
+  const check=green && !g.hole.ice ? Math.min(2.6,Math.max(0,spin-.64)*2.9) : 0;
+  const side=turf ? Math.max(-.23,Math.min(.23,3*(dir[1]*slope[0]-dir[0]*slope[1]))) : 0;
+  const exit:Pt=side ? norm([0,0],[dir[0]-side*dir[1],dir[1]+side*dir[0]]) : dir;
+  return {len,check,exit};
+}
 export function simulate(g: Geo, from: Pt, lie: Lie, club: Club, power: number, aim: Pt, wind: Wind, cup: Pt, shape: string, sw?: SwingMods): ShotResult {
   const d0 = norm(from, aim); const ra = sw && club.id !== "P" ? sw.ang : 0; const d: Pt = [d0[0] * Math.cos(ra) - d0[1] * Math.sin(ra), d0[0] * Math.sin(ra) + d0[1] * Math.cos(ra)]; const right: Pt = [d[1], -d[0]];
   const swDm = sw ? sw.dm : 1;
@@ -400,15 +448,20 @@ export function simulate(g: Geo, from: Pt, lie: Lie, club: Club, power: number, 
   }
   const sh = shapeFx(shape, club);
   const base = club.carry * power / 100 * (sw ? sw.pm : 1); let dm = dispMult(lie, club) * sh.disp * swDm; if (lie === "trees" && shape === "Punch") dm *= 0.6;
+  // Reuse the strike sample to keep seeded replays stable.
+  const strike = gauss();
+  const flyer = lie === "rough" && strike > 1.25 && (wind.roughCarryMult ?? 1) >= .98;
+  const buried = lie === "rough" && strike < -1.15;
+  const contact = flyer ? 1.055 : buried ? .925 : 1;
   const roughWeather = lie === "rough" ? (wind.roughCarryMult ?? 1) : 1;
-  let carry = base * carryMult(lie, club) * roughWeather * sh.carry * (1 + gauss() * 0.045 * Math.sqrt(dm)) + club.sb * power / 100;
+  let carry = base * carryMult(lie, club) * roughWeather * sh.carry * contact * (1 + Math.max(-3,Math.min(3,strike)) * 0.045 * Math.sqrt(dm)) + club.sb * power / 100;
   if (lie === "trees") carry = Math.min(carry, (shape === "Punch" ? 100 : 65) + rng() * 35);
-  let lat = gauss() * club.disp * base * dm + club.lr * power / 100;
+  let lat = gauss() * club.disp * base * dm * (.94 + .06 * Math.min(4,strike*strike)) + club.lr * power / 100;
   const un = uneven(g, from, d, lie); carry *= 1 - un.along * 0.5; lat -= un.cross * carry * 0.6;
-  const apex = Math.max(6, club.apex * (0.55 + 0.45 * power / 100) * sh.apex);
+  const apex = Math.max(6, club.apex * (0.55 + 0.45 * power / 100) * sh.apex * (1 + un.along * .75));
   const tail = wind.v[0] * d[0] + wind.v[1] * d[1]; const cross = wind.v[0] * right[0] + wind.v[1] * right[1];
-  carry *= windK(tail * sh.wind, apex) * tempK(wind.tempF);
-  const drift = cross * 0.0044 * (0.75 + 0.25 * club.apex / 30) * carry * sh.wind;
+  carry *= windK(tail * sh.wind, apex, carry) * tempK(wind.tempF);
+  const drift = sideWind(cross * sh.wind, apex, carry);
   lat += drift;
   carry = Math.max(3, carry);
   let land = elevatedLanding(g, from, d, right, carry, lat);
@@ -431,15 +484,15 @@ export function simulate(g: Geo, from: Pt, lie: Lie, club: Club, power: number, 
   const mk = (end: Pt, final: Pt, fl: Lie, penalty: number, holed: boolean, note: string): ShotResult => ({ from, land, end, final, lie: fl, penalty, holed, note, carry: dist(from, land), total: dist(from, end), putt: false, apex, path: null, bulge, impact });
   if (landLie === "ob") return mk(land, from, lie, 1, false, "Out of bounds. Stroke and distance: replay from the same spot.");
   if (landLie === "water") { const dr = waterDrop(g, land, from); return mk(land, dr, lieAt(g, dr), 1, false, "Splash! In the water. 1-stroke penalty, drop taken."); }
-  const rdir = clipped || dist(from, land) < 2 ? norm(from, land) : norm(airPoint(from, land, bulge, 0.96), land); // roll leaves along the flight's arrival line, so curved shots don't kink at landing
-  const descentK = landLie === "green" || landLie === "fringe" ? Math.max(0.38, Math.min(1.4, 1.32 - (apex / Math.max(20, carry)) * 2.3)) : 1;
-  const turfRoll = landLie === "fairway" || landLie === "tee" ? (wind.fairwayRollMult ?? 1) : 1;
-  const rollLen = (clipped ? 0.1 : 1) * carry * club.roll * sh.roll * descentK * (sw && sw.roll !== undefined ? sw.roll : 1) * rollMult(landLie) * turfRoll * (0.72 + 0.56 * rng()) + (landLie === "green" || landLie === "fringe" ? Math.max(0, 1.2 - apex / 26) : 0);
+  const incoming = clipped || dist(from, land) < 2 ? norm(from, land) : norm(airPoint(from, land, bulge, 0.96), land); // roll leaves along the flight's arrival line, so curved shots don't kink at landing
+  const response = landingResponse(g,land,incoming,landLie,club,carry,apex,shape,wind,lie,flyer?.4:1);
+  const rdir=response.exit;
+  const rollLen=response.len*(clipped?.1:1)*(sw?.roll??1)*(.72+.56*rng())*(flyer?1.3:buried?.8:1);
   let end = land; let endLie: Lie = landLie;
   // On the green or fringe the ball rolls with the slope: it breaks, and runs back down a slope it can't hold.
   const nearGreen = landLie === "green" || landLie === "fringe" || ((landLie === "fairway" || landLie === "rough") && dist(land, cup) < 35);
   if (!clipped && nearGreen && rollLen > 0.05) {
-    const rp = rollPutt(g, land, add(land, rdir, rollLen), cup, 1, 0, [0.07, 2.2], wind.greenFrictionMult ?? 1);
+    const rp = checkedRoll(g,land,rdir,rollLen,response.check,cup,wind);
     const ml: Lie = lieAt(g, rp.end);
     const res = (e: Pt, fl: Lie, holed: boolean, note: string) => { const o = mk(e, e, fl, 0, holed, note); o.roll = rp.path; return o; };
     if (rp.holed) return res(cup, "green", true, "It's in! Holed from off the green.");
@@ -447,7 +500,7 @@ export function simulate(g: Geo, from: Pt, lie: Lie, club: Club, power: number, 
     if (ml === "ob") { const o = mk(rp.end, from, lie, 1, false, "Rolled out of bounds. Stroke and distance."); o.roll = rp.path; return o; }
     const back = dist(from, rp.end) < dist(from, land) - 1;
     const nt: Partial<Record<Lie, string>> = { sand: "In the bunker.", rough: "In the rough.", green: "On the green.", fairway: "Fairway.", fringe: "Just off the green." };
-    return res(rp.end, ml, false, (back ? "Spun back down the slope. " : "") + (nt[ml] || ""));
+    return res(rp.end, ml, false, (back ? "Checked back. " : "") + (nt[ml] || ""));
   }
   for (let k = 0.5; k <= rollLen; k += 0.5) { const p = add(land, rdir, k); const l = lieAt(g, p); end = p; endLie = l; if (l === "water" || l === "sand" || l === "ob" || l === "trees") break; }
   if ((landLie === "green" || landLie === "fringe" || endLie === "green") && cupCheck(land, end, cup, 0.08, 2.5)) return mk(cup, cup, "green", 0, true, "It's in! Holed from off the green.");
@@ -525,13 +578,22 @@ export function styledAim(g: Geo, pos: Pt, clubs: Club[], cup: Pt, style: AimSty
   })();
 }
 /** Where a normal strike finishes after it lands: middle and far end of the roll, and whether water is in reach. */
+function checkedRoll(g:Geo, land:Pt, dir:Pt, len:number, check:number, cup:Pt, w:Wind) {
+  const hop=check>0 ? Math.min(.55,len*.42,dist(land,cup)*.5) : 0;
+  const first=add(land,dir,hop);
+  const start=hop && lieAt(g,first)==="green" ? first : land;
+  const remain=len-dist(start,land)-check;
+  const r=rollPutt(g,start,add(start,dir,remain),cup,1,0,[.07,2.2],w.greenFrictionMult??1);
+  if(start!==land) for(let i=5;i>=0;i--)r.path.unshift(add(land,dir,hop*i/6));
+  return r;
+}
 export function rolloutInfo(g: Geo, from: Pt, di: DispEllipse, c: Club, shape: string, w: Wind, cup: Pt): { end: Pt; far: Pt; wet: boolean } | null {
   const land = di.center, l = lieAt(g, land); if (l === "water" || l === "ob") return null;
-  const carry = dist(from, land), dir = norm(airPoint(from, land, di.bulge, 0.96), land), sh = shapeFx(shape, c);
-  const descentK = l === "green" || l === "fringe" ? Math.max(0.38, Math.min(1.4, 1.32 - (di.apex / Math.max(20, carry)) * 2.3)) : 1;
-  const len = carry * c.roll * sh.roll * descentK * rollMult(l) * (l === "fairway" || l === "tee" ? (w.fairwayRollMult ?? 1) : 1);
-  if (len < 2.5) return null;
-  const roll = (k: number): Pt => l === "green" || l === "fringe" ? rollPutt(g, land, add(land, dir, len * k), [cup[0] + 500, cup[1] + 500], 1, 0, [0.07, 2.2], w.greenFrictionMult ?? 1).end : add(land, dir, len * k);
+  const carry = dist(from,land), incoming=norm(airPoint(from,land,di.bulge,.96),land);
+  const {len,check,exit:dir}=landingResponse(g,land,incoming,l,c,carry,di.apex,shape,w,di.source??"fairway");
+  if(len<2.5 && !check)return null;
+  const near=l==="green" || l==="fringe" || ((l==="fairway" || l==="rough") && dist(land,cup)<35);
+  const roll=(k:number):Pt=>near ? checkedRoll(g,land,dir,len*k,check,cup,w).end : add(land,dir,len*k);
   const end = roll(1), far = roll(1.28), right: Pt = [dir[1], -dir[0]]; let wet = false;
   for (let k = 0; k <= 1.001 && !wet; k += 0.1) for (const o of [-0.7, 0, 0.7]) if (lieAt(g, add(add(land, dir, len * 1.28 * k), right, di.rx * o)) === "water") wet = true;
   return { end, far, wet };

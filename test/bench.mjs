@@ -13,10 +13,12 @@ for(const [id,,,,,,temp,,speed,angle] of launches){
  const rad=angle*Math.PI/180
  // Isolate the stock carry and wind terms without terrain, dispersion or player bias.
  const base=c.carry*E.tempK(+temp)
- const carry=base*E.windK(speed*Math.cos(rad),c.apex)
- const side=speed*Math.sin(rad)*.0044*(.75+.25*c.apex/30)*carry
+ const carry=base*E.windK(speed*Math.cos(rad),c.apex,c.carry)
+ const side=E.sideWind(speed*Math.sin(rad),c.apex,carry)
  const [yards,drift]=ref.get(id)
  const values=[carry,yards,carry-base,yards-ref.get(club+'_calm')[0],side,drift]
  assert.ok(values.every(Number.isFinite))
+ assert.ok(Math.abs(values[2]-values[3])<1.5,id+' wind delta')
+ assert.ok(Math.abs(side-drift)<1.5,id+' crosswind')
  console.log([id,...values.map(x=>x.toFixed(2))].join(','))
 }
