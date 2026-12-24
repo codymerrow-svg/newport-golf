@@ -19,6 +19,7 @@ try{
  await p.locator('.home-btn',{hasText:'Bonus'}).tap()
  assert.ok(!assets.some(url=>url.includes('SmashRange')))
  await p.locator('.home-btn',{hasText:'Sugar River Smash'}).tap()
+ await p.locator('.home-btn',{hasText:'Hit the range'}).tap()
  await p.locator('.smash canvas').waitFor()
  await p.waitForTimeout(250)
  assert.ok(assets.some(url=>url.includes('SmashRange')))

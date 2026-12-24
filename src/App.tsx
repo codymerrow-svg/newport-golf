@@ -96,7 +96,8 @@ export default function App() {
     if (!x) return null;
     const ev = checkpointEvent(x);
     const i = x.id.startsWith("trial27-") ? (x.holeIdx + 9) % 18 : (arcade[arcadeId(x.id)]?.holes[x.holeIdx] ?? x.holeIdx+1) - 1 + (ev && "dateKey" in ev ? ev.startIdx : x.backNine ? 9 : 0);
-    if (getGeos()[i]?.hole.pins[x.pin]) return x;
+    const pins = getGeos()[i]?.hole.pins.length ?? 0; // an update can change a hole's pins mid-round: keep the round, use a pin that exists
+    if (pins) return x.pin < pins ? x : { ...x, pin: x.pin % pins };
     setCourseMode(false);
     return null;
   });
