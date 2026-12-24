@@ -8,7 +8,7 @@ import { dayGeos, build2028, teeSpot, greenZ, greenGrad, treeAt, TEES, type Geo,
 
 const BASICS: [string, string][] = [
   ["Quick round", "18 holes, Front 9 or Back 9 at Newport. Your tees, your difficulty, live or simulated weather."],
-  ["Career", "Build a golfer from Rookie to Newport Legend. Finish top three in 13 events to win their medals, earn XP and beat Wes Calloway, your rival."],
+  ["Career", "Build a golfer from Rookie to Newport Legend. Finish top three in 15 events to win their medals, earn XP and beat Wes Calloway, your rival."],
 ];
 
 const CHANGES: Record<number, string> = {

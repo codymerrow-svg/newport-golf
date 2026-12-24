@@ -55,7 +55,7 @@ export function match(scores: (number | null)[], foes: number[], names: number[]
     if (Math.abs(up) > total - played) final = { up, left: total - played };
   });
   const f = final as { up: number; left: number } | null; const u = f ? f.up : up, left = f ? f.left : total - played; const over = !!f || played === total;
-  const text = over ? (u === 0 ? "Match halved" : `${u > 0 ? "You won" : "You lost"} ${left > 0 ? `${Math.abs(u)}&${left}` : `${Math.abs(u)} up`}`)
+  const text = over ? (u === 0 ? "Match halved" : `${u > 0 ? "You won" : "You lost"} ${left > 0 ? `${Math.abs(u)}&${left}` : `${Math.abs(u)} ${u > 0 ? "up" : "down"}`}`)
     : u === 0 ? "All square" : `${Math.abs(u)} ${u > 0 ? "up" : "down"}`;
   return { up: u, played, left, over, text, rows };
 }

@@ -122,7 +122,7 @@ const history = [rr("day-a", modelShots), rr("ev-twilight-a", modelShots.slice(0
   rr("night-a", nlayout.map(h => cardRecord(h.par))), rr("daily-2026-03-08", modelShots.slice(0, 3)),
   rr("bad", modelShots.slice(0, 9)), rr("day-b", modelShots.map(h => ({ ...h, sg: undefined })))];
 const complete = completedRounds(history);
-ok(complete.length === 5 && complete[2]?.model.toPar === 0 && complete[2]?.label === "Night 9" && getGeos() === dayGeos() &&
+ok(complete.length === 5 && complete[2]?.model.toPar === 0 && complete[2]?.label === "Glow Golf" && getGeos() === dayGeos() &&
   complete[3]?.model.holes[0]?.n === dailyLoop("2026-03-08").startIdx + 1,
   "completed history includes Twilight, actual Night pars without switching the active course, and Daily offsets");
 const f9 = completedRounds([rr("front9-a", modelShots.slice(0, 9))]);

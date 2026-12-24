@@ -13,7 +13,7 @@ assert.equal(W.weeklyById('weekly-2026-12-21').holes, 18)
 // match scoring
 let m = V.match([3, 3, 3, 3, 3, null, null, null, null], [4, 4, 4, 4, 4, 4, 4, 4, 4], [1, 2, 3, 4, 5, 6, 7, 8, 9]); assert.equal(m.text, 'You won 5&4')
 m = V.match([4, 4, 4], [4, 4, 4], [1, 2, 3]); assert.equal(m.text, 'Match halved'); m = V.match([5, 4, null], [4, 4, 4], [1, 2, 3]); assert.equal(m.text, '1 down')
-m = V.match([3, 3, 9], [4, 4, 4], [1, 2, 3]); assert.equal(m.text, 'You won 2&1'); m = V.match([5, 5, 5, 3, 3], [4, 4, 4, 4, 4], [1, 2, 3, 4, 5]); assert.equal(m.text, 'You lost 3&2')
+m = V.match([3, 3, 9], [4, 4, 4], [1, 2, 3]); assert.equal(m.text, 'You won 2&1'); m = V.match([5, 5, 5, 3, 3], [4, 4, 4, 4, 4], [1, 2, 3, 4, 5]); assert.equal(m.text, 'You lost 3&2'); assert.equal(V.match([5, 4, 5], [4, 4, 4], [1, 2, 3]).text, 'You lost 2 down')
 // opponents: repeatable, and each rival chapter is harder
 const avg = f => { let t = 0; for (let s = 0; s < 3000; s++) lay.forEach((l, i) => t += V.foeScore(f, s * 7717, i, l.par) - l.par); return t / 3000 }
 const rv = V.RIVAL_CHAPTERS.map(avg); console.log('rival avg to par over 9', rv.map(x => x.toFixed(1)).join(' '), '| pros', [0, 1, 2, 3].map(i => avg(V.proFoe(i)).toFixed(1)).join(' '))

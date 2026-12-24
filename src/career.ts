@@ -79,7 +79,7 @@ export function completedRounds(rounds: readonly RoundRec[]): CompletedRound[] {
     const r = short && stored.holes.length === 18 && stored.holes.slice(9).every(h => h?.score === null)
       ? { ...stored, holes: stored.holes.slice(0, 9) } : stored;
     if (!r.holes.every(h => validScore(h?.score))) continue;
-    let layout = day, label = "Day 18", length = 18;
+    let layout = day, label = "18 holes", length = 18;
     const special = bonus(r.id);
     const challenge=arcade[arcadeId(r.id)];
     if (challenge) {
@@ -93,7 +93,7 @@ export function completedRounds(rounds: readonly RoundRec[]): CompletedRound[] {
     } else if (r.id.startsWith("frozen-")) {
       layout = frozenGeos().map(g => g.hole); label = "Frozen Open"; length = 9;
     } else if (r.id.startsWith("night-")) {
-      layout = nightGeos().map(g => g.hole); label = "Night 9"; length = 9;
+      layout = nightGeos().map(g => g.hole); label = "Glow Golf"; length = 9;
     } else if (r.id.startsWith("daily-")) {
       const key = r.id.slice(6, 16);
       if (r.id !== "daily-" + key) continue;

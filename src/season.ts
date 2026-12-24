@@ -20,6 +20,8 @@ export const EVENTS: Event[] = [
   { id: "foliage", name: "Foliage Four-Ball", blurb: "Peak color, back pins, Blue tees. Keep it under five over.", holes: 18, tee: 0, diff: "Pro", target: 5, xp: 420, seed: 130807, pinShift: 4, requires: "clubchamp" },
   { id: "carnival", name: "Winter Carnival Warm-up", blurb: "One cold nine from the Blues before the course closes for snow.", holes: 9, tee: 0, diff: "Tour", target: 2, xp: 380, seed: 130809, pinShift: 5, requires: "fallclassic" },
   { id: "legends", name: "Newport Legends Invitational", blurb: "Tour greens, Sunday pins, Blue tees. Two under wins the jacket.", holes: 18, tee: 0, diff: "Tour", target: -2, xp: 1000, seed: 130811, pinShift: 5, requires: "open" },
+  { id: "blueline", name: "Blue Line Nine", blurb: "Front nine from the Blues. Learn which fairways are worth laying back on.", holes: 9, tee: 0, diff: "Amateur", target: 5, xp: 200, seed: 120723, pinShift: 1, requires: "qualifier" },
+  { id: "rivermedal", name: "Sugar River Medal", blurb: "Gold tees put wedges in your hand. Tour timing decides if you score.", holes: 18, tee: 2, diff: "Tour", target: 3, xp: 400, seed: 120725, pinShift: 2, requires: "clubchamp" },
 ];
 export const wonKey = (e: Event) => "ev_" + e.id;
 export const roundPrefix = (e: Event) => "ev-" + e.id + "-";

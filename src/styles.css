@@ -369,15 +369,18 @@ textarea { width: 100%; margin-top: 8px; border-radius: 10px; border: 1px solid 
 /* side buttons stay put during the swing; the meter and pace bar leave room for them */
 .side.side-locked { pointer-events: none; }
 .meter { right: calc(var(--safe-r) + 84px) !important; }
-.pacebar { top: 18% !important; height: auto !important; bottom: calc(var(--safe-b) + 300px) !important; }
+.pacebar { top: max(18%, calc(var(--hud-b, 0px) + 8px)) !important; height: auto !important; bottom: calc(var(--safe-b) + 300px) !important; }
+@media (orientation: portrait) and (max-height: 700px) { .pacebar { bottom: calc(var(--safe-b) + 268px) !important; } }
+@media (orientation: portrait) { .app:has(> .pacebar) .chip { max-width: calc(100% - 156px); border-radius: 16px; } }
 
 .round.drop-btn { font: 900 italic 13px Inter, system-ui, sans-serif; text-transform: uppercase; color: #ffd372; }
 .round.drop-btn.armed { background: #ffd372; color: #2a1d00; }
 
 /* Zero-overlap fixes: keep pace bar clear of expanded HUD, and keep Home Sign-In inside short iPhone viewports */
-.app.hud-open .pacebar { top: max(26%, calc(var(--safe-t) + 216px)) !important; }
+.app.hud-open .pacebar { top: max(26%, calc(var(--hud-b, 0px) + 8px)) !important; }
 @media (max-height: 700px) {
-  .app.hud-open .pacebar { display: none; }
+
+  .app.hud-open .invite-strip { display: none; }
   .home { padding: calc(var(--safe-t, 0px) + 14px) 18px calc(var(--safe-b, 0px) + 12px); }
   .home-brand h1 { margin: 4px 0 12px; font-size: clamp(30px, 9.2vw, 40px); }
   .home-nav { gap: 7px; }

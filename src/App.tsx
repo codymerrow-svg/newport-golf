@@ -304,6 +304,15 @@ export default function App() {
     }
     return best?.p ?? null;
   };
+  // The putting pace bar starts right under the top bar (and the match strip), however tall they are.
+  const topStack = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = topStack.current; if (!el || typeof ResizeObserver === "undefined") return;
+    const fit = () => { let b = 0; el.querySelectorAll(".hud,.invite-strip").forEach((x) => { b = Math.max(b, x.getBoundingClientRect().bottom); }); el.parentElement!.style.setProperty("--hud-b", Math.round(b) + "px"); };
+    const ro = new ResizeObserver(fit), watch = () => { ro.disconnect(); el.querySelectorAll(".hud,.invite-strip").forEach((x) => ro.observe(x)); fit(); };
+    const mo = new MutationObserver(watch); mo.observe(el, { childList: true }); watch();
+    return () => { ro.disconnect(); mo.disconnect(); };
+  }, []);
   const punch = flight || ball.holed ? null : punchSpot();
   const autoPunch = () => {
     if (!punch || flight || ball.holed || firing.current) return;
@@ -372,7 +381,7 @@ export default function App() {
   const vsState = vs ? versusState(vs, seed, holes, roundLayout()) : null;
   const coursePar = () => dayGeos().reduce((t, g) => t + g.hole.par, 0);
   const invState = inv ? inviteState(inv, seed, holes, roundLayout(), coursePar()) : null;
-  const roundLabel = inv?.title || vs?.title || challenge?.name || special.title || (pro >= 0 ? "PGA Tour · " + PROS[pro].name : "") || (night ? (frozen ? "Frozen Open" : "Night 9") : event?.name ?? (trial ? "2027 Trial" : holesInRound === 9 ? (backNine ? "Back 9" : "Front 9") : "Day 18"));
+  const roundLabel = inv?.title || vs?.title || challenge?.name || special.title || (pro >= 0 ? "PGA Tour · " + PROS[pro].name : "") || (night ? (frozen ? "Frozen Open" : "Glow Golf") : event?.name ?? (trial ? "2027 Trial" : holesInRound === 9 ? (backNine ? "Back 9" : "Front 9") : "18 holes"));
   const openScorecard = () => { setHudOpen(false); setSheet("scorecard"); };
   const submitFinished = async () => {
     const entry = finishedScore;
@@ -466,19 +475,19 @@ export default function App() {
           const firstWin = won && !g2.done.includes(wonKey(ev));
           if (firstWin) { g2 = addXp(g2, ev.xp, wonKey(ev)); setGolfer(g2); p2.golfer = g2; }
           if (place <= 3 && !g2.done.includes(medalKey(ev, place as Place))) { g2 = addXp(g2, 0, medalKey(ev, place as Place)); setGolfer(g2); p2.golfer = g2; }
-          const nxt = EVENTS[EVENTS.findIndex(e => e.id === ev.id) + 1]; const opened = EVENTS.filter((_, i) => unlocked(i, g2.done) && !unlocked(i, out.golfer.done)).map(e => e.name).join(", ");
+          const allWon = EVENTS.every((e) => g2.done.includes(wonKey(e))); const opened = EVENTS.filter((_, i) => unlocked(i, g2.done) && !unlocked(i, out.golfer.done)).map(e => e.name).join(", ");
           openedNow = opened;
-          const msg = won ? `${ev.name}: ${nth(place)} of ${FIELD_SIZE} at ${fmtToPar(tp)}. ${METALS[place - 1]} ${EV_ART[ev.id]?.award ?? "medal"}!${firstWin ? ` +${ev.xp} XP.` : ""}${opened ? ` ${opened} unlocked.` : !nxt ? " Season complete!" : ""}` : `${ev.name}: ${nth(place)} of ${FIELD_SIZE} at ${fmtToPar(tp)}. Top three needed ${fmtToPar(ev.target)}.`;
+          const msg = won ? `${ev.name}: ${nth(place)} of ${FIELD_SIZE} at ${fmtToPar(tp)}. ${METALS[place - 1]} ${EV_ART[ev.id]?.award ?? "medal"}!${firstWin ? ` +${ev.xp} XP.` : ""}${opened ? ` ${opened} unlocked.` : firstWin && allWon ? " Every career event won!" : ""}` : `${ev.name}: ${nth(place)} of ${FIELD_SIZE} at ${fmtToPar(tp)}. Top three needed ${fmtToPar(ev.target)}.`;
           endEvent(); setHoleIdx(0); setHoles(emptyHoles()); visited.current.add(0);
           roundId.current = Math.random().toString(36).slice(2);
           tell(msg);
         } else if (night) {
           const best = save.rounds.filter((r) => r.id.startsWith(frozen ? "frozen-" : "night-") && r.id !== roundId.current && r.holes.length === 9 && r.holes.every((x) => x.score !== null))
             .map((r) => r.holes.reduce((t, x, i) => t + (x.score as number) - getGeos()[i].hole.par, 0)).sort((a, b) => a - b)[0];
-          const msg = `${frozen ? "Frozen Open" : "Night Nine"} done: ${fmtToPar(tp)}${best === undefined ? "" : tp < best ? " · new best!" : ` · best ${fmtToPar(best)}`}. ${frozen ? "Main menu → Bonus → Frozen Open" : "Menu → Night Nine"} to go again, or New round for the day course.`;
+          const msg = `${frozen ? "Frozen Open" : "Glow Golf"} done: ${fmtToPar(tp)}${best === undefined ? "" : tp < best ? ". New best!" : `. Your best is ${fmtToPar(best)}`}${best !== undefined && tp < best ? "" : "."}`;
           tell(msg);
         } else {
-          tell(`Round complete: ${fmtToPar(tp)}. Saved. Menu → New round to play again.`);
+          tell(`Round saved: ${roundLabel}.`);
         }
         const fresh = earned(save.rounds, p2.golfer.done, localDateKey()).filter((id) => !p2.golfer.done.includes(badgeKey(id)));
         if (fresh.length) { let g3 = p2.golfer; for (const id of fresh) g3 = addXp(g3, 50, badgeKey(id)); p2.golfer = g3; setGolfer(g3); }
@@ -510,7 +519,7 @@ export default function App() {
     if (event) endEvent();
     setFinishedScore(null); setFrozen(false); setBackNine(false); setTrial(false); setCourseMode(true); setNight(true); setSeed(Math.floor(Math.random() * 1e9)); setHoles(emptyHoles());
     roundId.current = "night-" + Math.random().toString(36).slice(2, 8); setHoleIdx(0); setSheet(null);
-    setChip({ text: `Night Nine: 9 crossover holes under the lights, par ${getGeos().reduce((t, g) => t + g.hole.par, 0)}. Holes 2–4 are dark tonight.`, key: Date.now() });
+    setChip({ text: `Glow Golf: 9 crossover holes under the lights, par ${getGeos().reduce((t, g) => t + g.hole.par, 0)}. Holes 2–4 are dark tonight.`, key: Date.now() });
   };
   const leaveNight = () => { if (!night && !tiger) return; setCourseMode(false); setNight(false); setFrozen(false); setChip(null); };
   const startQuick = (n: 9 | 18, back: boolean) => {
@@ -699,7 +708,7 @@ export default function App() {
         flight={flight} onImpact={onImpact} onFlightDone={onFlightDone} onAim={onAim} onPuttPreview={setDragPace} showRead={showRead} puttReadMode={puttReadMode} ballColor={ballColor} night={night} frozen={frozen} zoom={putt ? puttZoom : 1} meter={swingMode === "Meter"} />
 
       {/* Stack the result below the actual HUD height, even when expanded. */}
-      <div className="top-stack">
+      <div className="top-stack" ref={topStack}>
       {!setupOpen && <button className={tiger?"hud tiger-hud":"hud"} onClick={() => setHudOpen(!hudOpen)} aria-expanded={hudOpen}>
         <div className="hud-row">
           <span className="hud-hole"><b><i>{night ? (frozen ? "Frozen " : "Night ") : "Hole "}</i>{h.g.hole.n}</b><small>Par {h.par}</small></span>
@@ -1107,7 +1116,7 @@ export default function App() {
         const single = ["glow", "trial", "frozen", "smash", "invite", "daily"].includes(homeMenu), dailyDone = golfer.done.includes(dailyKey(localDateKey()));
         const brandId = single || homeMenu === "arcade" || homeMenu === "compete" || homeMenu === "tour" ? homeMenu : homeMenu === "match" ? "compete" : homeMenu === "schools" ? "sugar" : homeMenu === "routes" ? "horizon" : "", brand = brandId ? modeById(brandId) : null;
         const items: { label: string; tip: string; act: () => void; mark?: string; mode?: string }[] = [
-          ...(inProgress ? [{ label: resumeHole.current ? "Resume round" : "Continue", tip: night ? "Back to your Night Nine round." : event ? `Back to ${event.name}.` : `Back to ${challenge?.name ?? (special.title || "your round")} on hole ${courseHoleIdx + 1}.`, act: go(() => setSheet(null)) }] : []),
+          ...(inProgress ? [{ label: resumeHole.current ? "Resume round" : "Continue", tip: night ? `Back to ${roundLabel}.` : event ? `Back to ${event.name}.` : `Back to ${challenge?.name ?? (special.title || "your round")} on hole ${courseHoleIdx + 1}.`, act: go(() => setSheet(null)) }] : []),
           ...(homeMenu==="arcade" ? [
             ...arcade.map((a,i)=>({label:a.name,tip:a.detail,mark:["shuffle","pinhunt","birdie","upstream"][i],act:go(()=>startArcade(i))})),
             {label:"‹ Back",tip:"Bonus",act:()=>setHomeMenu("bonus")},
@@ -1172,7 +1181,7 @@ export default function App() {
                 </button>; })}
             </nav>
             {finishedScore && <button type="button" className="home-recap" onClick={() => setSheet("scorecard")} aria-label="View your last round's scorecard">
-              {/Night|Frozen|Trial|Daily|Horizon Golf 2028|PGA Tour|Sugar River/.test(finishedScore.model.label) && <img className="recap-seal" src="ngc-seal.png" alt="Newport Golf Club seal" width={56} height={56} />}
+              {/Glow|Frozen|Trial|Daily|Horizon Golf 2028|PGA Tour|Sugar River/.test(finishedScore.model.label) && <img className="recap-seal" src="ngc-seal.png" alt="Newport Golf Club seal" width={56} height={56} />}
               <small>Last round · {finishedScore.model.label}</small>
               <b>{finishedScore.model.total} <span>({finishedScore.model.toPar === 0 ? "E" : (finishedScore.model.toPar > 0 ? "+" : "") + finishedScore.model.toPar})</span></b>
               <small>{finishedScore.model.putts != null ? finishedScore.model.putts + " putts · " : ""}{finishedScore.model.gir?.known ? "GIR " + finishedScore.model.gir.made + "/" + finishedScore.model.gir.known + " · " : ""}View scorecard ›</small>

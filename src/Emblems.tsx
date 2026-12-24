@@ -19,6 +19,8 @@ const ICON: Record<string, ReactNode> = {
   tree: P("M12 1l6 8h-3l5 7h-6.5v6h-3v-6H4l5-7H6z"),
   snow: S("M12 2v20 M3.3 7l17.4 10 M20.7 7L3.3 17 M9.5 3.5L12 6l2.5-2.5 M9.5 20.5L12 18l2.5 2.5 M3.5 10.5l3.4-1L6 6 M20.5 13.5l-3.4 1 .9 3.5 M20.5 10.5l-3.4-1L18 6 M3.5 13.5l3.4 1L6 18", 1.7),
   star: P("M12 1.5l3.2 6.8 7.3.9-5.4 5 1.4 7.3L12 17.9l-6.5 3.6 1.4-7.3-5.4-5 7.3-.9z"),
+  flag: P("M4 1.5h2.6v21H4z M7.8 2.5L21 7.8 7.8 13z M9 18.5h13v3H9z"),
+  waves: <>{S("M2 6.5c3.5-4 6.5 4 10 0s6.500 4 10 0", 2.4)}{S("M2 12.5c3.5-4 6.500 4 10 0s6.500 4 10 0", 2.4)}{S("M2 18.5c3.5-4 6.500 4 10 0s6.500 4 10 0", 2.4)}</>,
 };
 interface EvArt { icon: string; award: string; form: string; c1: string; c2: string; }
 export const EV_ART: Record<string, EvArt> = {
@@ -35,6 +37,8 @@ export const EV_ART: Record<string, EvArt> = {
   foliage: { icon: "tree", award: "Foliage Wreath", form: "wreath", c1: "#a33a0e", c2: "#ffe08a" },
   carnival: { icon: "snow", award: "Ice Crystal", form: "crystal", c1: "#1b4f9c", c2: "#e4f4ff" },
   legends: { icon: "star", award: "Legends Star", form: "column", c1: "#0b4a2b", c2: "#ffe07a" },
+  blueline: { icon: "flag", award: "Blue Line Pennant", form: "pennant", c1: "#123fb0", c2: "#cfe0ff" },
+  rivermedal: { icon: "waves", award: "River Pendant", form: "pendant", c1: "#0b5563", c2: "#8ff0e0" },
 };
 const SHAPES = [
   "M24 2l19 6v17c0 11-8 18-19 21C13 43 5 36 5 25V8z", // shield
@@ -69,6 +73,8 @@ export function Award({ id, place, size = 64 }: { id: string; place: Place | 0; 
     stein: <><path d="M57 28h9c8 0 8 30-1 30h-8" fill="none" stroke={mid} strokeWidth="5.5" /><path d="M20 20h38v46H20z" fill={fill} {...ln} /><path d="M16 20c0-9 9-10 12-6 3-9 18-8 19 0 8-4 15 0 14 6z" fill={place ? "#fffaf0" : "#414c46"} stroke={lo} strokeWidth="1" />{icon(39, 43, 1.15)}{base(70, 38)}</>,
     wreath: <>{Array.from({ length: 16 }, (_, i) => { const t = (i / 16) * 6.283; return <ellipse key={i} cx={40 + 28 * Math.cos(t)} cy={44 + 28 * Math.sin(t)} rx="10" ry="4.8" fill={i % 3 === 0 ? c2 : i % 3 === 1 ? c1 : mid} transform={`rotate(${(t * 180) / Math.PI + 62} ${40 + 28 * Math.cos(t)} ${44 + 28 * Math.sin(t)})`} />; })}<circle cx="40" cy="44" r="20" fill={fill} {...ln} /><path d="M30 74l-6 20 16-9 16 9-6-20z" fill={c1} />{icon(40, 44, 1.05)}</>,
     crystal: <><path d="M40 2l24 18v34L40 70 16 54V20z" fill={fill} {...ln} /><path d="M40 2v68M16 20l24 14 24-14M16 54l24-20 24 20" fill="none" stroke={hi} strokeOpacity=".7" strokeWidth="1.3" /><circle cx="40" cy="35" r="15" fill={c1} />{icon(40, 35, .950, c2)}{base(72, 36)}</>,
+    pennant: <><path d="M8 5h64" stroke={mid} strokeWidth="6" strokeLinecap="round" /><circle cx="8" cy="5" r="4.500" fill={mid} {...ln} /><circle cx="72" cy="5" r="4.500" fill={mid} {...ln} /><path d="M14 9h52v52L40 88 14 61z" fill={c1} stroke={c2} strokeWidth="2" strokeLinejoin="round" /><path d="M14 9h52v8H14z" fill={c2} /><path d="M21 24h38v33L40 77 21 57z" fill={fill} {...ln} />{icon(40, 45, 1.1)}</>,
+    pendant: <><path d="M10 0c0 24 14 30 30 34M70 0c0 24-14 30-30 34" fill="none" stroke={mid} strokeWidth="3.500" strokeDasharray="5 2.500" /><circle cx="40" cy="33" r="6" fill="none" stroke={mid} strokeWidth="3.500" /><path d="M40 38c17 0 27 11 27 25S55 94 40 94 13 77 13 63s10-25 27-25z" fill={fill} {...ln} /><path d="M40 45c12 0 20 8 20 18S51 87 40 87 20 73 20 63s8-18 20-18z" fill={c1} />{icon(40, 66, 1.1, c2)}</>,
     column: <><path d="M40 2l9 18 20 3-14 14 3 20-18-9-18 9 3-20L11 23l20-3z" fill={fill} {...ln} /><path d="M33 48h14l3 22H30z" fill={mid} {...ln} /><circle cx="40" cy="30" r="8" fill={c1} />{icon(40, 30, .500, c2)}{base(70, 40)}</>,
   };
   return <svg className="award" width={size * 80 / 96} height={size} viewBox="0 0 80 96" role="img" aria-label={place ? `${a.award}, ${["gold", "silver", "bronze"][place - 1]}` : `${a.award}, not won yet`}>
