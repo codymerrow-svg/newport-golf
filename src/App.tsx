@@ -6,7 +6,7 @@ import {PROS, proBag, tourPro} from "./tour";
 import { Award, Crest, EV_ART, ModeMark } from "./Emblems";
 import { MODES, modeById } from "./modes";
 import { PlayerLookup, Ramp, Sec, SwingPick, TeePick } from "./Pickers";
-import { FIELD_SIZE, medalFor, medalKey, medalScores, METALS, nth, placeOf, standing, type Place, type Standing } from "./field";
+import { FIELD_SIZE, medalFor, doneWithMedals, medalKey, medalScores, METALS, nth, placeOf, standing, type Place, type Standing } from "./field";
 import {SchoolMark} from "./SchoolMark";
 import { Boards, MainBoard, BadgeGrid, VersusCard } from "./Compete";
 import { GUESTS, currentSeason, guestScore, invite, inviteId, inviteSeed, inviteState, seasonState, shortNames, teamScore, type Invite, type InviteKind } from "./invitational";
@@ -1058,7 +1058,7 @@ export default function App() {
             {([["Main tour", (e: Event) => !e.requires, "#ffd23f"], ["Side events", (e: Event) => !!e.requires, "#5ad1c8"]] as const).map(([title, pick, color]) => <Sec key={title} title={title} color={color}>
               <div className="season">{EVENTS.map((ev, i) => {
                 if (!pick(ev)) return null;
-                const open = unlocked(i, golfer.done), pars = day.map((g) => g.hole.par), medal = medalFor(ev, golfer.done, save.rounds, pars), best = bestIn(ev, save.rounds, pars), art = EV_ART[ev.id], need = ev.requires ? EVENTS.find((e) => e.id === ev.requires)!.name : EVENTS.slice(0, i).reverse().find((e) => !e.requires)?.name;
+                const pars = day.map((g) => g.hole.par), open = unlocked(i, doneWithMedals(golfer.done, save.rounds, pars)), medal = medalFor(ev, golfer.done, save.rounds, pars), best = bestIn(ev, save.rounds, pars), art = EV_ART[ev.id], need = ev.requires ? EVENTS.find((e) => e.id === ev.requires)!.name : EVENTS.slice(0, i).reverse().find((e) => !e.requires)?.name;
                 return <div key={ev.id} className={"ev career-ev" + (medal ? " won" : "") + (open ? "" : " locked")} style={{ "--c1": art.c1, "--c2": art.c2 } as CSSProperties}>
                   <Crest id={ev.id} size={50} dim={!open} />
                   <div className="ev-main"><b>{ev.name}</b><small>{ev.blurb}</small><small>{ev.holes} holes · {TEES[ev.tee]} tees · {ev.diff} · +{ev.xp} XP</small>

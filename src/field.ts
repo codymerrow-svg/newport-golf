@@ -46,5 +46,8 @@ export function medalFor(ev: Event, done: string[], rounds: RoundRec[], pars: nu
   if (best > 3 && done.includes(wonKey(ev))) best = 3;
   return best <= 3 ? best as Place : null;
 }
+/** Milestones plus any event whose saved round now earns a medal, so an eased target also opens what it unlocks. */
+export const doneWithMedals = (done: string[], rounds: RoundRec[], pars: number[]): string[] =>
+  done.concat(EVENTS.filter((e) => !done.includes(wonKey(e)) && medalFor(e, done, rounds, pars)).map(wonKey));
 export const medalScores = (ev: Event): number[] => fieldFor(ev).slice(0, 3).map((x) => x.total);
 export { EVENTS };

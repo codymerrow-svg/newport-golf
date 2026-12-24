@@ -11,7 +11,7 @@ export const EVENTS: Event[] = [
   { id: "memberguest", name: "Member-Guest", blurb: "Tougher pins, Pro difficulty.", holes: 18, tee: 1, diff: "Pro", target: 10, xp: 300, seed: 33217, pinShift: 2 },
   { id: "clubchamp", name: "Club Championship", blurb: "Back to the Blue tees.", holes: 18, tee: 0, diff: "Pro", target: 6, xp: 400, seed: 44351, pinShift: 3 },
   { id: "fallclassic", name: "Fall Classic", blurb: "Autumn wind and firm greens.", holes: 18, tee: 0, diff: "Pro", target: 3, xp: 450, seed: 55487, pinShift: 4 },
-  { id: "open", name: "Newport Open", blurb: "Tour difficulty. Shoot even par or better.", holes: 18, tee: 0, diff: "Tour", target: 0, xp: 750, seed: 66529, pinShift: 5 },
+  { id: "open", name: "Newport Open", blurb: "Tour difficulty from the Blue tees. Three over earns a medal.", holes: 18, tee: 0, diff: "Tour", target: 3, xp: 750, seed: 66529, pinShift: 5 },
   // Side events (weekly drops): unlocked by a named event, never shift the main ladder.
   { id: "goldsprint", name: "Gold Tee Sprint", blurb: "Front nine from the Gold tees: a scoring test, not a distance test.", holes: 9, tee: 2, diff: "Pro", target: 1, xp: 200, seed: 120719, pinShift: 0, requires: "twilight" },
   { id: "windcup", name: "White Tee Wind Cup", blurb: "Eighteen from the Whites where club choice beats swinging harder.", holes: 18, tee: 1, diff: "Pro", target: 7, xp: 350, seed: 120721, pinShift: 3, requires: "memberguest" },
@@ -19,8 +19,8 @@ export const EVENTS: Event[] = [
   { id: "seniorsmixer", name: "Tuesday Seniors Mixer", blurb: "Gold tees, Pro greens and the old guard watching every putt.", holes: 18, tee: 2, diff: "Pro", target: 2, xp: 300, seed: 130803, pinShift: 2, requires: "twilight" },
   { id: "foliage", name: "Foliage Four-Ball", blurb: "Peak color, back pins, Blue tees. Keep it under five over.", holes: 18, tee: 0, diff: "Pro", target: 5, xp: 420, seed: 130807, pinShift: 4, requires: "clubchamp" },
   { id: "carnival", name: "Winter Carnival Warm-up", blurb: "One cold nine from the Blues before the course closes for snow.", holes: 9, tee: 0, diff: "Tour", target: 2, xp: 380, seed: 130809, pinShift: 5, requires: "fallclassic" },
-  { id: "legends", name: "Newport Legends Invitational", blurb: "Tour greens, Sunday pins, Blue tees. Two under wins the jacket.", holes: 18, tee: 0, diff: "Tour", target: -2, xp: 1000, seed: 130811, pinShift: 5, requires: "open" },
-  { id: "blueline", name: "Blue Line Nine", blurb: "Front nine from the Blues. Learn which fairways are worth laying back on.", holes: 9, tee: 0, diff: "Amateur", target: 5, xp: 200, seed: 120723, pinShift: 1, requires: "qualifier" },
+  { id: "legends", name: "Newport Legends Invitational", blurb: "Tour greens, Sunday pins, Blue tees. Two under wins the jacket.", holes: 18, tee: 0, diff: "Tour", target: 2, xp: 1000, seed: 130811, pinShift: 5, requires: "open" },
+  { id: "blueline", name: "Blue Line Nine", blurb: "Front nine from the Blues. Learn which fairways are worth laying back on.", holes: 9, tee: 0, diff: "Amateur", target: -3, xp: 200, seed: 120723, pinShift: 1, requires: "qualifier" },
   { id: "rivermedal", name: "Sugar River Medal", blurb: "Gold tees put wedges in your hand. Tour timing decides if you score.", holes: 18, tee: 2, diff: "Tour", target: 3, xp: 400, seed: 120725, pinShift: 2, requires: "clubchamp" },
 ];
 export const wonKey = (e: Event) => "ev_" + e.id;
