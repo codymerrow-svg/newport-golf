@@ -28,7 +28,7 @@ try {
    console.log(x.id,n,dist);
    return x;
  }
- await tap('Bonus');await tap('2027 Trial');await tap('Tee off');await page.locator('.setup .primary').tap();
+ await tap('Bonus');await tap('Horizon Golf');await tap('2027');await page.locator('.setup .primary').tap();
  await hole(10);
  const x=await settle(10);
  // Fast forward to the final stroke on 18 to exercise the actual turn.

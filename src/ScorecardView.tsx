@@ -5,6 +5,9 @@ import type { SGTotals } from "./engine/engine";
 import { fmtToPar } from "./game";
 import { shareScorecard, teesText } from "./scorecard";
 import type { ScorecardModel } from "./scorecard";
+import { brandOf } from "./away";
+import { ModeMark } from "./Emblems";
+import type { CSSProperties } from "react";
 
 const CATEGORIES = [
   ["ott", "Driving"], ["app", "Approach"], ["arg", "Short game"], ["putt", "Putting"],
@@ -60,8 +63,9 @@ export function ScorecardView({ model, tee }: { model: ScorecardModel; tee: numb
   };
   const fir = model.fir.known ? `${Math.round(model.fir.made / model.fir.known * 100)}%` : "–";
   const gir = model.gir.known ? `${model.gir.made}/${model.gir.known}` : "–";
-  const layout = model.holes.length;
-  return <section className="round-scorecard" aria-label={model.label + " scorecard"}>
+  const layout = model.holes.length, brand = brandOf(model.label);
+  return <section className={"round-scorecard" + (brand ? " branded-card" : "")} style={brand ? { "--c1": brand.c1, "--c2": brand.c2, "--ink": brand.ink, "--hi": brand.hi, "--bf": brand.font } as CSSProperties : undefined} aria-label={model.label + " scorecard"}>
+    {brand && <div className="card-brand"><ModeMark id={brand.id} size={40} /><div><b>{brand.name}</b><small>{brand.place}</small></div></div>}
     <div className="round-scorecard-top">
       <div><b>{model.label}</b><small>{teesText(model.label, tee)} · {model.played}/{layout} holes</small></div>
       <div className="round-total"><small>Total</small><b>{model.played ? `${model.total} · ${fmtToPar(model.toPar)}` : "–"}</b></div>

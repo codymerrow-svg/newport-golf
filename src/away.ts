@@ -3,16 +3,18 @@
 import { addAway, awayGeos, setAwayCourse, type AwayRaw } from "./engine/engine";
 import { fetchBoard, postEntry, type Feat } from "./feats";
 
-export interface AwayCourse { id: string; name: string; place: string; line: string; holes: 9 | 18; par: number; yards: [number, number, number]; c1: string; c2: string; ink: string; about: string; credit: string; short: string; }
+export interface AwayCourse { id: string; name: string; place: string; line: string; holes: 9 | 18; par: number; yards: [number, number, number]; c1: string; c2: string; ink: string; hi: string; font: string; about: string; credit: string; short: string; }
 const OSM = "© OpenStreetMap contributors (ODbL)";
 export const AWAY: AwayCourse[] = [
-  { id: "claremont", name: "Claremont Nine", place: "Claremont, New Hampshire", line: "Big hill, small greens, a pond on 6", holes: 9, par: 34, yards: [2682, 2609, 2334], c1: "#4a1620", c2: "#a8324a", ink: "#ffe6d8",
+  { id: "claremont", name: "Claremont Nine", place: "Claremont, New Hampshire", line: "Big hill, small greens, a pond on 6", holes: 9, par: 34, yards: [2682, 2609, 2334], c1: "#4a1620", c2: "#a8324a", ink: "#ffe6d8", hi: "#ff9f7d", font: "Rockwell, 'Roboto Slab', Georgia, serif",
     about: "A short nine on the side of a steep hill. The first drops 95 feet from tee to green and the ninth climbs most of it back.", credit: `Holes ${OSM}. Trees and ground: NH GRANIT lidar. Photo: USDA NAIP 2023.`, short: "© OpenStreetMap contributors · NH GRANIT · USDA NAIP" },
-  { id: "windsor", name: "Windsor Nine", place: "Windsor, Vermont", line: "Along the tracks by the Connecticut River", holes: 9, par: 34, yards: [2703, 2616, 2440], c1: "#0f3a34", c2: "#1f8a72", ink: "#e2fff4",
+  { id: "windsor", name: "Windsor Nine", place: "Windsor, Vermont", line: "Along the tracks by the Connecticut River", holes: 9, par: 34, yards: [2703, 2616, 2440], c1: "#43290a", c2: "#a8691a", ink: "#fff1cf", hi: "#ffc94d", font: "Georgia, 'Times New Roman', serif",
     about: "Nine tree-lined holes between the road and the railroad, just above the river. Three par 3s and one par 5.", credit: `Holes ${OSM}. Trees and ground: Vermont Center for Geographic Information lidar and imagery.`, short: "© OpenStreetMap contributors · VT Center for Geographic Info" },
-  { id: "brinecrest", name: "Brinecrest", place: "The South Carolina coast", line: "Eighteen by the marsh, one around a lake", holes: 18, par: 72, yards: [6704, 6222, 5628], c1: "#0b3550", c2: "#2b8fb0", ink: "#fff3d6",
+  { id: "brinecrest", name: "Brinecrest", place: "The South Carolina coast", line: "Eighteen by the marsh, one around a lake", holes: 18, par: 72, yards: [6704, 6222, 5628], c1: "#0b3550", c2: "#2b8fb0", ink: "#fff3d6", hi: "#5fd8ea", font: "Futura, 'Trebuchet MS', sans-serif",
     about: "A made-up name on a real coastal layout. Tall pines, marsh along the back nine, and a par 5 thirteenth that bends hard around a lake. Cut off as much water as you dare.", credit: `Holes ${OSM}. Trees and ground: USGS 3DEP lidar. Photo: USDA NAIP 2025.`, short: "© OpenStreetMap contributors · USGS 3DEP · USDA NAIP" },
 ];
+/** Which course a scorecard belongs to, from its title. */
+export const brandOf = (label: string): AwayCourse | undefined => AWAY.find((c) => label.includes(c.name));
 export const awayCourse = (id: string): AwayCourse | undefined => AWAY.find((c) => c.id === id);
 export const AWAY_NOTE = "Built from public maps and survey data. Not affiliated with or endorsed by any club.";
 

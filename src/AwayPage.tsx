@@ -5,6 +5,7 @@ import { drawLandscape } from "./landscape-draw";
 import { AWAY_GAMES, AWAY_NOTE, awayBest, awayDone, awayRound, fetchAway, hasBoard, layoutName, loadAway, pickCode, type AwayCourse, type AwayGame, type AwayLayout } from "./away";
 import { fmtToPar, DIFFS } from "./game";
 import { fmtDate } from "./season";
+import { ModeMark } from "./Emblems";
 import { proFoe } from "./versus";
 import { PROS } from "./tour";
 import type { Feat } from "./feats";
@@ -44,8 +45,8 @@ export function AwayPage({ course: c, tee, diff, setTee, start }: { course: Away
   const on = useMemo(() => use ? awayRound(`away-${c.id}-stroke0-${use}-x`)?.order ?? [] : picks, [use, picks, c.id]);
   const best = use ? awayBest(c.id, use, tee, diff) : null, geos = awayGeos(c.id), mine = awayDone().filter((r) => awayRound(r.id)?.course.id === c.id).slice(-3).reverse();
   if (state !== "ok") return <div className="away">{state === "load" ? <p role="status">Loading the course…</p> : <><p role="status">Couldn't load this course. Check your connection.</p><button className="primary" onClick={() => again(tries + 1)}>Try again</button></>}</div>;
-  return <div className="away" style={{ "--c1": c.c1, "--c2": c.c2, "--ink": c.ink } as CSSProperties}>
-    <header><b>{c.name}</b><small>{c.place}</small><small>Par {c.par} · {c.yards.map((y, i) => `${TEES[i]} ${y.toLocaleString()}`).join(" · ")} yd</small></header>
+  return <div className="away" style={{ "--c1": c.c1, "--c2": c.c2, "--ink": c.ink, "--hi": c.hi, "--bf": c.font } as CSSProperties}>
+    <header><ModeMark id={c.id} size={44} /><b>{c.name}</b><small>{c.place}</small><small>Par {c.par} · {c.yards.map((y, i) => `${TEES[i]} ${y.toLocaleString()}`).join(" · ")} yd</small></header>
     <p className="small">{c.about}</p>
     <Routing id={c.id} on={on} />
     <h4>Game</h4>

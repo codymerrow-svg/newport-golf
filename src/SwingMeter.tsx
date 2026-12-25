@@ -53,12 +53,13 @@ export default function SwingMeter({ taps, tapAt, diff, target, shot, sound, las
   const s = m.current, now = performance.now(), t = (now - (s.phase === 2 ? s.t1 : s.t0)) / 1000;
   const top = s.phase === 2 ? s.pPos : tgt;
   const pos = s.phase === 1 ? backPos(t, back, tgt) : s.phase === 2 ? downPos(t, down, s.pPos) : 0;
-  // Waiting to swing: a faint marker keeps making the ideal swing, so the rhythm is in your head before you tap.
+  // Waiting to swing: a yellow dot keeps making the ideal swing on its own thin track above the bar, so it can't be mistaken for the real marker.
   const g = ((now - born.current) / 1000) % (back + down + 0.35 + REST), ghost = s.phase || calm() ? null : g < back ? backPos(g, back, tgt) : g < back + down + 0.35 ? downPos(g - back, down, tgt) : null;
   const a = downPos(down + win, down, top), b = downPos(Math.max(0, down - win), down, top);
-  const hint = s.phase === 0 ? (lastTempo ? `Last swing ${lastTempo}` : "Feel the rhythm, then tap HIT") : s.phase === 1 ? "Tap at the white line for power" : "Tap at impact, the dark line";
+  const hint = s.phase === 0 ? (lastTempo ? `Last: ${lastTempo}` : "Get the rhythm, then tap HIT") : s.phase === 1 ? "Tap at the white line for power" : "Tap at impact, the dark line";
   return (
-    <div className="meter" aria-live="polite">
+    <div className={"meter" + (s.phase ? "" : " resting")} aria-live="polite">
+      {!calm() && <div className="practice" aria-hidden="true"><small>Practice</small><div className="practice-line">{ghost !== null && <i style={{ left: Math.max(0, Math.min(1, ghost / Math.max(.05, tgt))) * 100 + "%" }} />}</div></div>}
       <div className="meter-bar">
         <div className="mz" style={{ left: pct(LO) + "%", width: pct(0) - pct(LO) + "%", background: "rgba(255,255,255,.18)" }} />
         <div className="mz" style={{ left: pct(0) + "%", width: pct(1) - pct(0) + "%", background: "rgba(120,200,120,.55)" }} />
@@ -66,7 +67,6 @@ export default function SwingMeter({ taps, tapAt, diff, target, shot, sound, las
         <div className="mz acc" style={{ left: pct(a) + "%", width: Math.max(0.6, pct(b) - pct(a)) + "%" }} />
         <div className="mk imp" style={{ left: pct(0) + "%" }} />
         <div className="mk tgt" style={{ left: pct(tgt) + "%" }} />
-        {ghost !== null && <div className="mk pos ghost" style={{ left: pct(ghost) + "%" }} />}
         {s.phase === 2 && <div className="mk set" style={{ left: pct(s.pPos) + "%" }} />}
         {s.phase > 0 && <div className="mk pos" style={{ left: pct(pos) + "%" }} />}
       </div>

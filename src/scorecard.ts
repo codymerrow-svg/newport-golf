@@ -1,5 +1,6 @@
 import type { HoleRec, SGTotals } from "./engine/engine";
 import { TEES } from "./engine/engine";
+import { brandOf } from "./away";
 
 export interface HoleLayout { n: number; par: number }
 export interface ScorecardHole extends HoleLayout { playedOrder?: number; score: number | null; toPar: number | null }
@@ -69,7 +70,7 @@ export function shareScorecard(model: ScorecardModel, tee: number, url = "https:
   if (model.sg) stats.push(`Est. SG ${model.sg.total >= 0 ? "+" : ""}${model.sg.total.toFixed(1)}`);
   const teeLabel = teesText(model.label, tee);
   return [
-    `Newport Golf Club · ${model.label} · ${teeLabel} · ${model.total} (${scoreSign(model.toPar)})${model.complete ? "" : " through " + model.played}`,
+    `${brandOf(model.label) ? "Newport Golf" : "Newport Golf Club"} · ${model.label} · ${teeLabel} · ${model.total} (${scoreSign(model.toPar)})${model.complete ? "" : " through " + model.played}`,
     model.in ? `Front ${model.out.total} · Back ${model.in.total}` : "",
     markLine, stats.join(" · "), url,
   ].filter(Boolean).join("\n");

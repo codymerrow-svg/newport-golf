@@ -1,6 +1,7 @@
 import { scoring } from "./RoundForm";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ScorecardModel } from "./scorecard";
+import { brandOf } from "./away";
 
 function draw(m: ScorecardModel, tee: string) {
   const canvas = document.createElement("canvas");
@@ -8,10 +9,11 @@ function draw(m: ScorecardModel, tee: string) {
   canvas.height = m.holes.length > 9 ? 1250 : 1020;
   const context = canvas.getContext("2d");
   if (!context) throw Error("No canvas"); const c=context;
-  const mint = "#85f4b6", white = "#f6f9ef", muted = "#b6d2c9";
+  const brand = brandOf(m.label), mint = brand?.hi ?? "#85f4b6", white = "#f6f9ef", muted = brand ? "#e3d9cf" : "#b6d2c9", face = brand?.font ?? "Arial, sans-serif";
   const bg = c.createLinearGradient(0,0,850,960);
-  bg.addColorStop(0,"#144f42");
-  bg.addColorStop(1,"#061f21");
+  bg.addColorStop(0,brand?.c2 ?? "#144f42");
+  bg.addColorStop(.75,brand?.c1 ?? "#092b2a");
+  bg.addColorStop(1,brand ? brand.c1 : "#061f21");
   c.fillStyle = bg;
   c.fillRect(0,0,1080,canvas.height);
   c.strokeStyle = "#ffffff12";
@@ -24,14 +26,14 @@ function draw(m: ScorecardModel, tee: string) {
   function label(s:string|number,x:number,y:number,size:number,color=white,align:CanvasTextAlign="left",width=960){
     c.fillStyle=color;
     c.textAlign=align;
-    c.font="bold "+size+"px Arial, sans-serif";
+    c.font="bold "+size+"px "+face;
     c.fillText(String(s),x,y,width);
   }
   c.fillStyle=mint;
   c.fillRect(60,48,5,52);
   c.beginPath(); c.moveTo(65,48); c.lineTo(108,62); c.lineTo(65,75); c.fill();
-  label("NEWPORT GOLF CLUB",127,88,39);
-  label("SIMULATOR",1020,85,25,mint,"right");
+  label(brand ? brand.name.toUpperCase() : "NEWPORT GOLF CLUB",127,88,39,white,"left",600);
+  label(brand ? "NEWPORT GOLF" : "SIMULATOR",1020,85,25,mint,"right");
   label(m.total,52,316,212,white,"left",420);
   label(m.toPar===0?"EVEN":(m.toPar>0?"+":"")+m.toPar,1020,235,86,mint,"right");
   label(m.complete?"FINAL  /  "+m.played+" HOLES":"THRU "+m.played+" OF "+m.holes.length,1020,301,32,muted,"right");

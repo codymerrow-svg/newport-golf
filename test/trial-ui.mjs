@@ -12,7 +12,7 @@ try{
  await page.getByRole('button',{name:'Menu'}).tap(); await page.waitForTimeout(300)
  await page.locator('.sheet button[aria-label="Close"], .sheet .close').first().tap().catch(()=>{})
  await page.reload(); await page.waitForSelector('.home')
- await page.locator('.home-btn',{hasText:'Bonus'}).tap(); await page.locator('.home-btn',{hasText:'2027 Trial'}).tap({timeout:9000}); await page.locator('.home-btn',{hasText:'Tee off'}).tap(); await page.waitForTimeout(900)
+ await page.locator('.home-btn',{hasText:'Bonus'}).tap(); await page.locator('.home-btn',{hasText:'Horizon Golf'}).tap({timeout:9000}); await page.locator('.home-btn',{hasText:'2027'}).tap(); await page.waitForTimeout(900)
  
  const hud=await page.locator('.hud-hole').innerText(); console.log(hud)
  assert(/Hole 10/.test(hud)); assert.deepEqual(errors,[]); console.log('trial ok')

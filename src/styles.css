@@ -511,7 +511,9 @@ textarea { width: 100%; margin-top: 8px; border-radius: 10px; border: 1px solid 
 .invite-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; } .invite-list button { width: 100%; border-radius: 10px; min-height: 52px; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 12px; text-align: left; }
 .invite-list small { display: block; opacity: .8; font-weight: 400; } .invite-list span:last-child { text-align: right; flex: none; }
 .invite-table { overflow-x: auto; margin: 8px 0; } .invite-table table { border-collapse: collapse; font-size: 13px; white-space: nowrap; } .invite-table th, .invite-table td { padding: 5px 7px; text-align: center; } .invite-table td:nth-child(2), .invite-table th:nth-child(2) { text-align: left; } .invite-table .you { background: #2fbf7140; font-weight: 700; } .invite-table small { opacity: .75; font-weight: 400; }
-.mk.ghost { opacity: .38; }
+.practice { display: flex; align-items: center; gap: 9px; height: 16px; margin-bottom: 7px; } .meter .practice small { color: #ffd23f; opacity: 1; line-height: 1; }
+.practice-line { position: relative; flex: 1; height: 2px; margin: 0 7px 0 5px; background: rgba(255,210,63,.4); } .practice-line i { position: absolute; top: -5px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; border: 2px solid #ffd23f; background: #17201b; box-sizing: border-box; }
+.meter:not(.resting) .practice { visibility: hidden; } .meter-bar { transition: opacity .12s; } .meter.resting .meter-bar { opacity: .5; }
 .meter .mk.imp { background: #7a4b00; width: 3px; top: 0; bottom: 0; }
 .swinging .dock-side, .swinging .nudge, .pacebar.swinging, .map-lock > .map { pointer-events: none; }
 @media (max-height: 600px) { .invite-top { position: static; } }
@@ -680,3 +682,17 @@ html.ios-app :is(.setup, .home) { bottom: calc(-1 * var(--cut)); }
 .island-total { display: grid; gap: 2px; justify-items: center; padding: 16px; border-radius: 16px; background: linear-gradient(135deg, #0a5a4a, #1690c4); color: #fff; } .island-total strong { font-size: 46px; line-height: 1.1; }
 .island-list { margin: 12px 0; padding: 0; list-style: none; font-size: 14px; } .island-list li { display: grid; grid-template-columns: 112px 1fr auto; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
 .is-done.island > .sheet { z-index: 5; }
+/* Each away course wears its own colors */
+.app.away-on { --hit: var(--hi); --accent: var(--hi); }
+.away-on .hud, .away-on .dock-side, .away-on .nudge, .away-on .round:not(.safe):not(.bold) { background: color-mix(in srgb, var(--c1) 78%, rgba(8,10,9,.86)); border-color: color-mix(in srgb, var(--hi) 34%, transparent); }
+.away-tag { display: flex; align-items: center; gap: 7px; margin-top: 6px; padding: 5px 10px; border-radius: 9px; background: linear-gradient(100deg, var(--c2), var(--c1)); color: var(--ink); } .away-tag b { font: 700 14px/1.3 var(--bf); } .away-tag svg { flex: none; }
+.away-on .arc-goal { background: rgba(0,0,0,.34); color: var(--hi); margin-top: 5px; }
+.away-on .sheet, .away-on .sheet-header { background: color-mix(in srgb, var(--c1) 46%, #10130f); } .away-on .sheet .podium { background: linear-gradient(145deg, var(--c2), var(--c1)); color: var(--ink); } .away-on .podium small { color: var(--ink); } .away-on .podium strong { font-family: var(--bf); }
+.branded-card .card-brand { display: flex; align-items: center; gap: 12px; margin: 2px 0 10px; padding: 11px 14px; border-radius: 14px; background: linear-gradient(110deg, var(--c2), var(--c1)); color: var(--ink); } .card-brand b { display: block; font: 700 22px/1.1 var(--bf); } .card-brand small { font-size: 12px; } .card-brand svg { flex: none; }
+.branded-card .round-total b { color: var(--hi); }
+.away { --accent: var(--hi); --hit: var(--hi); } .away header { position: relative; } .away header svg { position: absolute; right: 14px; top: 12px; opacity: .9; } .away header b { font-family: var(--bf); padding-right: 54px; }
+.away .seg button.on, .away .grid button.on { background: var(--c2); border-color: var(--hi); color: var(--ink); } .away .away-go { background: var(--hi); }
+.app.island { --hit: #5fe0cf; --accent: #ffe07a; } .island .hud, .island .dock-side, .island .nudge { background: rgba(6,58,66,.86); }
+.branded-card section[aria-label="Scoring breakdown"] { background: rgba(0,0,0,.28) !important; }
+.hud-open .practice { display: none; }
+.hud-open .chip { margin-right: 62px; }

@@ -12,11 +12,11 @@ const add=(name,path,o={})=>plan.push({name,path,...o})
 for(const [t,d,m] of [['White','Amateur','One tap'],['Blue','Tour','One tap'],['Gold','Beginner','Swing meter'],['Ladies','Pro','One tap'],['Blue','Pro','Swing meter'],['White','Tour','One tap'],['Gold','Pro','One tap'],['Ladies','Amateur','One tap']])
  for(const q of ['18 holes','Front 9','Back 9'])add(`${q} ${t} ${d} ${m}`,['Quick round',q],{t,d,m,n:q[0]==='1'?18:9,post:q[0]==='1'})
 for(let i=0;i<15;i++)add('Career '+i,['Career'],{ev:i})
-add('Daily',['Bonus','Daily 3','Tee off'],{n:3}); for(let i=0;i<2;i++){add('Glow',['Bonus','Glow Golf','Tee off'],{n:9});add('Frozen',['Bonus','Frozen Open','Tee off'],{n:9});add('Trial',['Bonus','2027 Trial','Tee off'],{n:18})}
+add('Daily',['Bonus','Daily 3','Tee off'],{n:3}); for(let i=0;i<2;i++){add('Glow',['Bonus','Glow Golf','Tee off'],{n:9});add('Frozen',['Bonus','Frozen Open','Tee off'],{n:9});add('Trial',['Bonus','Horizon Golf','2027'],{n:18})}
 for(let i=0;i<4;i++){add('Tour '+i,['Bonus','PGA Tour','#'+i],{n:18});add('Match '+i,['Bonus','Compete','Match Play','#'+i],{n:9});add('Arcade '+i,['Bonus','Arcade','#'+i]);add('Arcade again '+i,['Bonus','Arcade','#'+i],{d:pick(['Tour','Pro']),t:pick(['Blue','Gold'])})}
 for(let i=0;i<5;i++)add('Rival '+i,['Career'],{rival:i,n:9})
 for(let i=0;i<6;i++)add('Sugar '+i,['Bonus','Sugar River Championship','#'+i],{n:9})
-for(let i=0;i<3;i++)add('Horizon '+i,['Bonus','Horizon Golf 2028','#'+i],{n:18})
+for(let i=0;i<3;i++)add('Horizon '+i,['Bonus','Horizon Golf','2028','#'+i],{n:18})
 for(const x of ['Weekly Tournament','Three-Club Week','Twin State Cup'])for(let i=0;i<2;i++)add(x+' '+i,['Bonus','Compete',x],{n:x.startsWith("Weekly")?18:9})
 for(const k of ['stroke','scramble','season'])for(let i=0;i<3;i++)add(`Invite ${k} ${i}`,['Bonus','Internet Invitational','Pick your group'],{inv:k,i,...(i===2?{t:'Gold',d:'Tour'}:{})})
 for(const [m,n] of [['Skins',2],['Stableford',2],['Nassau',4]])for(let i=0;i<n;i++)add(m+' '+i,['Bonus','Compete',m,'#'+i],{n:m==='Nassau'||i===1?18:9});
