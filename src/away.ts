@@ -16,13 +16,15 @@ export const AWAY: AwayCourse[] = [
     about: "A made-up name on a real coastal layout. Tall pines, marsh along the back nine, and a par 5 thirteenth that bends hard around a lake. Cut off as much water as you dare.", credit: `Holes ${OSM}. Trees and ground: USGS 3DEP lidar. Photo: USDA NAIP 2025.`, short: "© OpenStreetMap contributors · USGS 3DEP · USDA NAIP" },
   { id: "granitewake", name: "Granitewake", place: "The California coast", line: "Cliffs, tiny greens and the open ocean", holes: 18, par: 72, yards: [6802, 6083, 5547], c1: "#2a2f38", c2: "#76828f", ink: "#f5f3ee", hi: "#ffd08a", font: "'Palatino Linotype', Palatino, 'Book Antiqua', serif",
     about: "A made-up name on a famous real layout. Nine holes run along the ocean. The 7th is 107 yards straight downhill to a green on the rocks, the 8th makes you hit over a cove, and the 18th curls along the sea wall.", credit: `Holes and shoreline ${OSM}. Trees, ground and turf: USGS 3DEP lidar.`, short: "© OpenStreetMap contributors · USGS 3DEP" },
+  { id: "rosinwood", name: "Rosinwood", place: "Georgia pine country", line: "Tall pines, big hills and very fast greens", holes: 18, par: 72, yards: [7565, 6365, 5630], c1: "#14382a", c2: "#2f7f55", ink: "#fff3f7", hi: "#ff9fca", font: "Didot, 'Bodoni MT', 'Playfair Display', Georgia, serif",
+    about: "A made-up name on a famous real layout. The 10th drops 101 feet, the 12th is a short par 3 over a creek, and two back-nine par 5s dare you to go for it over water. Home of the Rosinwood Invitational.", credit: `Holes ${OSM}. Trees and ground: USGS 3DEP lidar. Photo: USDA NAIP.`, short: "© OpenStreetMap contributors · USGS 3DEP · USDA NAIP" },
 ];
 /** Which course a scorecard belongs to, from its title. */
 export const brandOf = (label: string): AwayCourse | undefined => AWAY.find((c) => label.includes(c.name));
 export const awayCourse = (id: string): AwayCourse | undefined => AWAY.find((c) => c.id === id);
 export const AWAY_NOTE = "Built from public maps and survey data. Not affiliated with or endorsed by any club.";
 
-export type AwayGame = "stroke" | "match" | "nassau" | "skins" | "points";
+export type AwayGame = "major" | "stroke" | "match" | "nassau" | "skins" | "points";
 export const AWAY_GAMES: { id: AwayGame; name: string; line: string }[] = [
   { id: "stroke", name: "Stroke play", line: "Lowest score. This is the one with an online board." },
   { id: "match", name: "Match play", line: "Hole by hole against a made-up tour pro." },
@@ -43,7 +45,7 @@ export function orderOf(c: AwayCourse, layout: AwayLayout): number[] | null {
   return m < 2 ** 18 && out.length === 9 ? out : null;
 }
 export const layoutName = (c: AwayCourse, l: AwayLayout): string => l === "all" ? `${c.holes} holes` : l === "twice" ? "18 holes, twice round" : l === "front" ? "Front 9" : l === "back" ? "Back 9" : "Your nine";
-const ID = /^away-([a-z0-9]+)-(stroke|match|nassau|skins|points)([0-3])-([a-z0-9]+)-/;
+const ID = /^away-([a-z0-9]+)-(stroke|match|nassau|skins|points|major)([0-3])-([a-z0-9]+)-/;
 export function awayRound(id = ""): AwayRound | null {
   const m = ID.exec(id), course = m && awayCourse(m[1]); if (!m || !course) return null; const order = orderOf(course, m[4]);
   return order && (m[2] !== "nassau" || order.length === 18) ? { course, game: m[2] as AwayGame, foe: +m[3], layout: m[4], order } : null;

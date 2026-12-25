@@ -11,11 +11,11 @@ export function groundImage(ready: () => void, src = "ground.webp"): HTMLImageEl
 }
 
 // Crown sprites: a few pines (dark, star-edged) and hardwoods (rounder, lighter), lit from the upper left.
-const SP = 72; let sprites: { pine: HTMLCanvasElement[]; leaf: HTMLCanvasElement[] } | null = null;
-function crown(seed: number, pine: boolean): HTMLCanvasElement {
+const SP = 72; let sprites: { pine: HTMLCanvasElement[]; leaf: HTMLCanvasElement[]; bloom: HTMLCanvasElement[] } | null = null;
+function crown(seed: number, pine: boolean, tint?: number[]): HTMLCanvasElement {
   const c = document.createElement("canvas"); c.width = c.height = SP; const x = c.getContext("2d")!; let s = seed * 7919 + 17; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
   const R = SP / 2 - 2; x.translate(SP / 2, SP / 2);
-  const tone = pine ? [[34, 66, 38], [30, 60, 36], [40, 74, 40], [36, 68, 44]][seed % 4] : [[64, 104, 44], [74, 112, 46], [56, 96, 44], [82, 116, 50]][seed % 4];
+  const tone = tint ?? (pine ? [[34, 66, 38], [30, 60, 36], [40, 74, 40], [36, 68, 44]][seed % 4] : [[64, 104, 44], [74, 112, 46], [56, 96, 44], [82, 116, 50]][seed % 4]);
   const col = (k: number, a = 1) => `rgba(${tone.map((v) => Math.max(0, Math.min(255, Math.round(v * k)))).join(",")},${a})`;
   const n = pine ? 13 : 11, edge: [number, number][] = [];
   for (let i = 0; i < n * 2; i++) { const a = (i / (n * 2)) * Math.PI * 2 + rnd() * 0.12, r = R * (pine ? (i % 2 ? 0.76 : 0.98) : (i % 2 ? 0.88 : 0.99)) * (0.94 + rnd() * 0.06); edge.push([Math.cos(a) * r, Math.sin(a) * r]); }
@@ -26,7 +26,7 @@ function crown(seed: number, pine: boolean): HTMLCanvasElement {
   else for (let i = 0; i < 26; i++) { const a = rnd() * 6.28, r = Math.sqrt(rnd()) * R * 0.86, px = Math.cos(a) * r, py = Math.sin(a) * r, lit = (px + py) < 0; x.fillStyle = lit ? col(1.5, 0.35) : col(0.5, 0.3); x.beginPath(); x.arc(px, py, 3 + rnd() * 5, 0, 7); x.fill(); }
   x.restore(); return c;
 }
-function getSprites() { return sprites ??= { pine: [1, 2, 3, 4].map((i) => crown(i, true)), leaf: [5, 6, 7, 8].map((i) => crown(i, false)) }; }
+function getSprites() { return sprites ??= { pine: [1, 2, 3, 4].map((i) => crown(i, true)), leaf: [5, 6, 7, 8].map((i) => crown(i, false)), bloom: [[196, 62, 122], [214, 96, 150], [222, 214, 220], [178, 48, 96]].map((c, i) => crown(9 + i, false, c)) }; }
 
 const trace = (ctx: CanvasRenderingContext2D, pts: Pt[], X: Fn, Y: Fn) => { ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(X(p), Y(p)) : ctx.moveTo(X(p), Y(p)))); };
 
@@ -64,7 +64,7 @@ export function drawLandscape(ctx: CanvasRenderingContext2D, g: Geo, X: Fn, Y: F
   for (const i of seen) { const r = T.r[i] * vs, k = Math.min(9, T.h[i] * 0.34) * vs; ctx.moveTo(sx[i] + k + r, sy[i] + k * 0.75); ctx.arc(sx[i] + k, sy[i] + k * 0.75, r * 0.95, 0, 6.2832); }
   ctx.fill("nonzero");
   seen.sort((p, q) => T.h[p] - T.h[q]);
-  for (const i of seen) { const r = T.r[i] * vs * 1.08, v = (i * 7 + Math.round(T.x[i])) & 3; ctx.drawImage((T.pine[i] ? S.pine : S.leaf)[v], sx[i] - r, sy[i] - r, r * 2, r * 2); }
+  for (const i of seen) { const r = T.r[i] * vs * 1.08, v = (i * 7 + Math.round(T.x[i])) & 3; ctx.drawImage((T.pine[i] ? S.pine : L.bloom && T.h[i] < 8 && i % 4 ? S.bloom : S.leaf)[v], sx[i] - r, sy[i] - r, r * 2, r * 2); }
   // white out-of-bounds stakes
   const sr = Math.max(1.5, Math.min(3, 0.9 * vs));
   for (const w of L.stakes) { const x = WX(w), y = WY(w); if (x < -5 || y < -5 || x > W + 5 || y > H + 5) continue; ctx.beginPath(); ctx.arc(x, y, sr, 0, 6.2832); ctx.fillStyle = "#fff"; ctx.strokeStyle = "rgba(0,0,0,.55)"; ctx.lineWidth = 1; ctx.fill(); ctx.stroke(); }

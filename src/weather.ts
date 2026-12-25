@@ -121,6 +121,12 @@ export function windArrowDeg(w: Wind, dir: [number, number]): number {
   return Math.atan2(right, along) * 180 / Math.PI;
 }
 
+/** The Rosinwood Invitational: seeded spring weather, firm fairways and fast greens for every round. */
+export function springConditions(g: Geo, seed: string, holeIdx: number): Conditions {
+  const c = conditionsFor(g, seed, holeIdx, true), mph = Math.min(14, c.mph), multipliers = { fairwayRollMult: 1.15, roughCarryMult: .98, greenFrictionMult: .87 };
+  return { ...c, wind: compassWindForHole(c.fromDeg ?? 200, mph, 72, g, multipliers), mph, tempF: 72, surface: "Firm", label: `Spring: ${c.windRangeLabel}, firm fairways, fast greens (simulated est.)`, hudShort: `${c.windRangeLabel} · Fast` };
+}
+
 /** Frozen Open: always cold and icy. Firm, fast fairways; slick ice greens. Fixed, not randomized. */
 export function frozenConditions(g: Geo): Conditions {
   const multipliers = { fairwayRollMult: 1.45, roughCarryMult: 0.97, greenFrictionMult: 0.85 };

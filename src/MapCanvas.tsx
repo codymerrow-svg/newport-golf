@@ -188,8 +188,8 @@ export default function MapCanvas(p: Props) {
   const viewBase = (): View => {
     const v = viewFit(), P = propsRef.current, { w, h: H, safeB, safeT } = sizeRef.current;
     if (w > H) return { ...v, cx: v.cx + w * 0.18 / v.s }; // sideways, the dock and meter fill the right half
-    // Keep the flag under the top bar and the ball above the buttons (and the swing meter): slide first, shrink only if both can't fit.
-    const bar = document.querySelector<HTMLElement>(".hud"), top = safeT + 8 + (bar?.offsetHeight ? Math.min(150, bar.offsetHeight) : 60) + 38, bot = H - safeB - (P.meter ? 200 : 106);
+    // Keep the flag under the top bar and the shot message below it (kept free even after the message fades, so the map never jumps), and the ball above the buttons (and the swing meter): slide first, shrink only if both can't fit.
+    const bar = document.querySelector<HTMLElement>(".hud"), strip = document.querySelector<HTMLElement>(".invite-strip")?.offsetHeight ?? 0, top = (strip ? strip + 6 : 0) + safeT + 8 + (bar?.offsetHeight ? Math.min(150, bar.offsetHeight) : 60) + 38 + (dist(P.ball.pos, P.h.tee) > 1 ? 80 : 54), bot = H - safeB - (P.meter ? 200 : 106);
     const y = (q: Pt) => H / 2 - (q[1] - v.cy) * v.s, by = y(P.ball.pos), cy = y(P.h.cup), span = by - cy;
     if ((by <= bot && cy >= top) || span < 0) return v;
     if (span <= bot - top) { const to = by > bot ? bot : top + span; return { ...v, cy: v.cy - (by - to) / v.s }; }
@@ -216,6 +216,7 @@ export default function MapCanvas(p: Props) {
     const cv = cvRef.current; if (!cv) return; const ctx = cv.getContext("2d"); if (!ctx) return;
     const P = propsRef.current; const { w: W, h: H, dpr } = sizeRef.current; const v = viewOf();
     const X = (q: Pt) => W / 2 + (q[0] - v.cx) * v.s; const Y = (q: Pt) => H / 2 - (q[1] - v.cy) * v.s;
+    cv.dataset.flagY = Y(P.h.cup).toFixed(0); cv.dataset.ballY = Y(P.ball.pos).toFixed(0); cv.dataset.aimY = Y(P.s.aim).toFixed(0); cv.dataset.mode = dist(P.ball.pos, P.h.cup) < 32 ? "green" : "hole"; // read by test/chip-ui.mjs
     // 3D read: putting, not on Tour, within 45 yds, ball at rest
     const readOn = P.diff !== "Tour" && P.clubs[P.s.clubIdx].id === "P" && !P.flight && !P.ball.holed && dist(P.ball.pos, P.h.cup) < 45;
     const readMode = readOn ? P.puttReadMode : "off";

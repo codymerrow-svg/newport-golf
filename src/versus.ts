@@ -36,7 +36,7 @@ const CUP_FOE = foe("Vermont", "", .22, .56, .18, .02);
 const CUP_MATE = foe("Partner", "", .18, .56, .20, .02);
 export function versus(id = ""): Versus | null {
   const aw = awayRound(id); if (aw) {
-    const n = aw.order.length as 9 | 18, at = ` · ${aw.course.name}`; if (aw.game === "stroke") return null;
+    const n = aw.order.length as 9 | 18, at = ` · ${aw.course.name}`; if (aw.game === "stroke" || aw.game === "major") return null;
     return aw.game === "match" || aw.game === "nassau" ? { kind: aw.game, i: aw.foe, foe: PRO_FOES[aw.foe], title: `${aw.game === "match" ? "Match play" : "Nassau"} vs ${PRO_FOES[aw.foe].name}${at}`, holes: n }
       : { kind: aw.game, i: n === 18 ? 1 : 0, foe: NOBODY, title: (aw.game === "skins" ? "Skins" : "Stableford") + at, holes: n };
   }

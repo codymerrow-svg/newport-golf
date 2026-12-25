@@ -150,7 +150,7 @@ export function mulberry(seed: number): () => number { let a = seed >>> 0; retur
 // Every tree on and around the course, measured: where it stands, how wide its crown is and how tall it is. The map
 // draws these and the ball hits these, so what you see is what you get. A made-up test course has none (`landed` false)
 // and falls back to its own tree squares.
-export interface Land { x0: number; y0: number; w?: number; h?: number; img?: string; trees: string[]; cart: Pt[][]; roads: [number, Pt[]][]; bld: Pt[][]; park: Pt[][]; streams: Pt[][]; ob: Pt[]; stakes: Pt[]; }
+export interface Land { x0: number; y0: number; w?: number; h?: number; img?: string; bloom?: number; trees: string[]; cart: Pt[][]; roads: [number, Pt[]][]; bld: Pt[][]; park: Pt[][]; streams: Pt[][]; ob: Pt[]; stakes: Pt[]; }
 export interface Trees { n: number; x: Float32Array; y: Float32Array; r: Float32Array; h: Float32Array; pine: Uint8Array; }
 /** One course's ground: heights, measured trees and map vectors. Every hole knows which one it stands on. */
 export interface World { id: string; E: ElevRaw; elev: Float32Array; land: Land | null; T: Trees; top: { w: number; h: number; d: Uint8Array } } // top: canopy height, half-yards, on a 1-yd grid
