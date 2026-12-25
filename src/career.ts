@@ -102,7 +102,7 @@ export function completedRounds(rounds: readonly RoundRec[]): CompletedRound[] {
     } else {
       const inv = invite(r.id), vs = versus(r.id), ev = EVENTS.find(e => r.id.startsWith(roundPrefix(e))) ?? weeklyById(r.id);
       if (inv) { length = inv.holes; layout = day.slice(0, length); label = inv.title; }
-      else if (vs) { length = 9; layout = day.slice(0, 9); label = vs.title; }
+      else if (vs) { length = vs.holes; layout = day.slice(0, length); label = vs.title; }
       else if (ev) { length = ev.holes; layout = day.slice(0, length); label = ev.id === "twilight" ? "Twilight 9" : ev.name; }
       else if (r.id.startsWith("front9-")) { length = 9; layout = day.slice(0, 9); label = "Front 9"; }
       else if (r.id.startsWith("back9-")) { length = 9; layout = day.slice(9, 18); label = "Back 9"; }

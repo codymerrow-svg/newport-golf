@@ -19,6 +19,7 @@ for(let i=0;i<6;i++)add('Sugar '+i,['Bonus','Sugar River Championship','#'+i],{n
 for(let i=0;i<3;i++)add('Horizon '+i,['Bonus','Horizon Golf 2028','#'+i],{n:18})
 for(const x of ['Weekly Tournament','Three-Club Week','Twin State Cup'])for(let i=0;i<2;i++)add(x+' '+i,['Bonus','Compete',x],{n:x.startsWith("Weekly")?18:9})
 for(const k of ['stroke','scramble','season'])for(let i=0;i<3;i++)add(`Invite ${k} ${i}`,['Bonus','Internet Invitational','Pick your group'],{inv:k,i,...(i===2?{t:'Gold',d:'Tour'}:{})})
+for(const [m,n] of [['Skins',2],['Stableford',2],['Nassau',4]])for(let i=0;i<n;i++)add(m+' '+i,['Bonus','Compete',m,'#'+i],{n:m==='Nassau'||i===1?18:9});
 for(let i=0;i<4;i++)add('Smash '+i,['Bonus','Sugar River Smash','Hit the range'],{smash:1})
 while(plan.length<100)add('Mix '+plan.length,['Quick round',pick(['Front 9','Back 9'])],{n:9,t:pick(['Blue','White','Gold','Ladies']),d:pick(['Beginner','Amateur','Pro','Tour']),m:pick(['One tap','Swing meter']),wild:1})
 const mine=plan.map((p,i)=>({...p,id:i})).filter(p=>ONLY?new RegExp(ONLY).test(p.name):p.id%N===wk)
@@ -95,7 +96,7 @@ for(const g of mine){
     await p.locator('.next-btn').tap();await wait(200);await looks('awards');const aw=await p.locator('.sheet').innerText();endInfo+=' | '+aw.replace(/\s+/g,' ').slice(0,260)
     const ag=p.locator('.again-btn');if(await ag.count()&&R()<.6){await ag.tap();await wait(500);const s=await st();if(s.next||s.home&&!g.inv)await bug('Play again went nowhere',JSON.stringify(s));else if(!s.home){if(s.sheet)await p.locator('.sheet-close').tap().catch(()=>{});await p.locator('.hit').tap();await wait(500);const a=(await st()).c;await p.locator('.side [aria-label=Menu]').tap();const m2=await p.locator('.sheet').innerText();endInfo+=' | again: '+(a?.id||'?')+' '+(a?.diff||'')}}
     else{await p.locator('.next-btn').tap();await wait(120);await looks('home after');if(!await p.locator('.home').count())await bug('Main menu button did not go home')}
-    const round=posts.filter(x=>/r18-/.test(x));if(!g.post&&!/Career|Weekly|Trial|Invite s[te]/.test(g.name)&&round.length)await bug('bonus mode posted to the leaderboard',round.join())
+    const round=posts.filter(x=>/r18-/.test(x));if(!g.post&&!/Career|Weekly|Trial|Invite s[te]|Nassau|(Skins|Stableford) 1/.test(g.name)&&round.length)await bug('bonus mode posted to the leaderboard',round.join())
    }}
  }catch(e){await bug('crash in test: '+String(e).split('\n')[0].slice(0,120),String(e).slice(0,900))}
  log({id:g.id,name:g.name,label:label.replace(/\s+/g,' ').slice(0,60),size:w,ended,shots,max,secs:Math.round((Date.now()-t1)/1000),end:endInfo,posts:[...new Set(posts)].slice(0,8),bugs})

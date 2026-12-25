@@ -286,7 +286,9 @@ export function treeRisk(g: Geo, from: Pt, di: DispEllipse, lie: Lie): { pct: nu
   return { pct: Math.round((w / tot) * 100), center, hit };
 }
 
-export interface ShotResult { from: Pt; land: Pt; end: Pt; final: Pt; lie: Lie; penalty: number; holed: boolean; note: string; carry: number; total: number; putt: boolean; apex: number; path: Pt[] | null; roll?: Pt[]; bulge: number; impact?: {target:Pt; fraction:number}; }
+export interface ShotResult { from: Pt; land: Pt; end: Pt; final: Pt; lie: Lie; penalty: number; holed: boolean; note: string; carry: number; total: number; putt: boolean; apex: number; path: Pt[] | null; roll?: Pt[]; bulge: number; impact?: {target:Pt; fraction:number}; fx?: ShotFx; }
+/** What moved this ball, in yards (right and long are positive). For explaining the shot only; it changes nothing. */
+export interface ShotFx { push: number; stray: number; slope: number; wind: number; contact: number; uphill: number; tail: number; power: number; carry: number; lie: "" | "flyer" | "buried"; clipped: boolean; }
 /** Penalty drop: the nearest fairway spot (else fringe) that is no nearer the hole. Casual "drop zone" relief. */
 export function fairwayDrop(g: Geo, pos: Pt, cup: Pt): Pt | null {
   const d0 = dist(pos, cup);
@@ -457,13 +459,17 @@ export function simulate(g: Geo, from: Pt, lie: Lie, club: Club, power: number, 
   let carry = base * carryMult(lie, club) * roughWeather * sh.carry * contact * (1 + Math.max(-3,Math.min(3,strike)) * 0.045 * Math.sqrt(dm)) + club.sb * power / 100;
   if (lie === "trees") carry = Math.min(carry, (shape === "Punch" ? 100 : 65) + rng() * 35);
   let lat = gauss() * club.disp * base * dm * (.94 + .06 * Math.min(4,strike*strike)) + club.lr * power / 100;
-  const un = uneven(g, from, d, lie); carry *= 1 - un.along * 0.5; lat -= un.cross * carry * 0.6;
+  const strikeMult = contact * (1 + Math.max(-3,Math.min(3,strike)) * 0.045 * Math.sqrt(dm));
+  const fx: ShotFx = { push: 0, stray: lat, slope: 0, wind: 0, contact: carry * (1 - 1 / strikeMult), uphill: 0, tail: 0, power: 0, carry: 0, lie: flyer ? "flyer" : buried ? "buried" : "", clipped: false };
+  const un = uneven(g, from, d, lie); fx.uphill = -carry * un.along * 0.5; carry *= 1 - un.along * 0.5; fx.slope = -un.cross * carry * 0.6; lat -= un.cross * carry * 0.6;
   const apex = Math.max(6, club.apex * (0.55 + 0.45 * power / 100) * sh.apex * (1 + un.along * .75));
   const tail = wind.v[0] * d[0] + wind.v[1] * d[1]; const cross = wind.v[0] * right[0] + wind.v[1] * right[1];
+  fx.tail = carry * (windK(tail * sh.wind, apex, carry) - 1);
   carry *= windK(tail * sh.wind, apex, carry) * tempK(wind.tempF);
   const drift = sideWind(cross * sh.wind, apex, carry);
   lat += drift;
   carry = Math.max(3, carry);
+  fx.wind = drift; fx.push = -Math.sin(ra) * carry; fx.carry = carry;
   let land = elevatedLanding(g, from, d, right, carry, lat);
   if (sw && sw.land) land = sw.land;
   // Trees stop a ball flying lower than they are tall. It clears them only where its arc is above that tree,
@@ -478,10 +484,10 @@ export function simulate(g: Geo, from: Pt, lie: Lie, club: Club, power: number, 
     for (let k = skip; k < L - 1; k += 1.5) {
       const t = k / L;
       const p = airPoint(from,land,bulge,t);
-      if (hitsTree(g, p, t, apex, from, land)) { impact={target:land,fraction:t}; land = add(add(p, u, -(1 + rng() * 3)), right, gauss() * 2); carry = Math.max(1, dist(from, land)); clipped = true; break; }
+      if (hitsTree(g, p, t, apex, from, land)) { impact={target:land,fraction:t}; land = add(add(p, u, -(1 + rng() * 3)), right, gauss() * 2); carry = Math.max(1, dist(from, land)); clipped = fx.clipped = true; break; }
     } }
   const landLie = lieAt(g, land);
-  const mk = (end: Pt, final: Pt, fl: Lie, penalty: number, holed: boolean, note: string): ShotResult => ({ from, land, end, final, lie: fl, penalty, holed, note, carry: dist(from, land), total: dist(from, end), putt: false, apex, path: null, bulge, impact });
+  const mk = (end: Pt, final: Pt, fl: Lie, penalty: number, holed: boolean, note: string): ShotResult => ({ from, land, end, final, lie: fl, penalty, holed, note, carry: dist(from, land), total: dist(from, end), putt: false, apex, path: null, bulge, impact, fx });
   if (landLie === "ob") return mk(land, from, lie, 1, false, "Out of bounds. Stroke and distance: replay from the same spot.");
   if (landLie === "water") { const dr = waterDrop(g, land, from); return mk(land, dr, lieAt(g, dr), 1, false, "Splash! In the water. 1-stroke penalty, drop taken."); }
   const incoming = clipped || dist(from, land) < 2 ? norm(from, land) : norm(airPoint(from, land, bulge, 0.96), land); // roll leaves along the flight's arrival line, so curved shots don't kink at landing
@@ -773,7 +779,7 @@ export function caddieAdvice(g: Geo, b: BallState, lie: Lie, clubs: Club[], wind
   else if (bb.r >= dp - 0.5) why = "Go at the flag: you find the green about " + Math.round(bb.s.green * 100) + "% of the time from here.";
   else why = "Straight down the middle leaves the best next shot.";
   const un = unevenText(uneven(g, b.pos, norm(b.pos, bb.aim), lie));
-  return { aim: bb.aim, idx: bb.idx, power: bb.pw, text: c.name + (bb.pw < 100 ? " at " + bb.pw + "%" : "") + " to " + Math.round(dist(b.pos, bb.aim)) + " yds. " + why + " " + plays + (un ? " Watch the " + un + "." : "") };
+  return { aim: bb.aim, idx: bb.idx, power: bb.pw, text: c.name + (bb.pw < 100 ? " at " + bb.pw + "%" : "") + (dist(b.pos, bb.aim) > expCarry(c, lie) + 40 ? ", as far as it goes. " : " to " + Math.round(dist(b.pos, bb.aim)) + " yds. ") + why + " " + plays + (un ? " Watch the " + un + "." : "") };
 }
 export interface RoundRec { id: string; date: string; player: string; tee: number; holes: HoleRec[]; }
 export interface Stats { holes: number; score: number; par: number; firHit: number; firOpp: number; gir: number; putts: number; byPar: Record<number, [number, number]>; }

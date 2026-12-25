@@ -81,5 +81,8 @@ export function VersusCard({ v, st }: { v: Versus; st: VersusState }) {
   return <section className="versus"><b>{v.title}</b><strong>{st.line}</strong>{v.foe.line && <p>{v.foe.line}</p>}
     {st.matches.map((x) => x.m.rows.length > 0 && <div key={x.name}><small>{x.name} · {x.m.text}</small>
       <div className="versus-row">{x.m.rows.map((r) => <span key={r.n} className={r.res > 0 ? "w" : r.res < 0 ? "l" : ""}><i>{r.n}</i>{r.you}–{r.foe}</span>)}</div></div>)}
-    <p>{v.kind === "cup" ? "Your two matches are worth 2 points each; six teammates' matches are worth 1. Four-ball counts the better of you and a simulated partner. " : ""}Opponent scores are simulated. Holes read you–them.</p></section>;
+    {st.table && st.table.rows.length > 0 && <table className="game-table"><thead><tr>{st.table.head.map((x) => <th key={x}>{x}</th>)}</tr></thead><tbody>{st.table.rows.map((r) => <tr key={r.cells[0]} className={r.hot ? "w" : ""}>{r.cells.map((x, i) => <td key={i}>{x}</td>)}</tr>)}</tbody></table>}
+    {v.kind === "nassau" && <p>Three matches in one: the front nine, the back nine and all 18. Each is worth a point.</p>}
+    {st.table && <p>{st.table.foot}</p>}
+    {v.kind === "points" ? null : <p>{v.kind === "cup" ? "Your two matches are worth 2 points each; six teammates' matches are worth 1. Four-ball counts the better of you and a simulated partner. " : ""}{v.kind === "skins" ? "Opponent scores are simulated." : "Opponent scores are simulated. Holes read you–them."}</p>}</section>;
 }

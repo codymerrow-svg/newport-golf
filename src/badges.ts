@@ -23,6 +23,7 @@ export const BADGES: Badge[] = [
   { id: "matchwin", name: "Giant Killer", how: "Beat a tour pro at match play" },
   { id: "rivalwin", name: "Lunch Is Served", how: "Win all five rival matches" },
   { id: "cupwin", name: "Live Free or Die", how: "Win the Twin State Cup" },
+  { id: "gameswin", name: "Settle Up", how: "Win at Skins, Nassau and Stableford" },
   { id: "weekly", name: "Tournament Tested", how: "Finish a Weekly Tournament" },
   { id: "season", name: "Season Champion", how: "Win the Newport Open" },
 ];
@@ -50,7 +51,7 @@ export function earned(all: RoundRec[], done: string[], today: string): string[]
   }
   put("allbird", birdied.size === 18);
   const st = playStreak(rounds, today).best; put("day3", st >= 3); put("day7", st >= 7);
-  put("weekly", rounds.some((r) => r.id.startsWith("ev-weekly-"))); put("matchwin", done.includes("won_match")); put("cupwin", done.includes("won_cup"));
+  put("weekly", rounds.some((r) => r.id.startsWith("ev-weekly-"))); put("matchwin", done.includes("won_match")); put("cupwin", done.includes("won_cup")); put("gameswin", ["won_skins", "won_nassau", "won_points"].every((k) => done.includes(k)));
   put("rivalwin", [0, 1, 2, 3, 4].every((i) => done.includes("rival_" + i))); const open = EVENTS.find((e) => e.id === "open"); put("season", !!open && done.includes(wonKey(open)));
   return BADGES.map((b) => b.id).filter((id) => got.has(id) || done.includes(badgeKey(id)));
 }

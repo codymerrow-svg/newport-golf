@@ -1,6 +1,6 @@
 // The computer field for career events: 23 made-up golfers whose scores are fixed for each event, so every player
 // faces the same leaderboard. Third place always equals the event's target, so a top-three finish is a win.
-import { EVENTS, bestIn, wonKey, type Event } from "./season";
+import { EVENTS, RETUNED, bestIn, wonKey, type Event } from "./season";
 import { mulberry, type RoundRec } from "./engine/engine";
 
 const NAMES = ["Hal Brubaker", "Denny Coyle", "Marge Tuttle", "Russ Pelkey", "Kip Lavoie", "Nora Finch", "Augie Stearns", "Del Whitcomb", "Peg Sawtelle", "Toby Marsh", "Ike Farnham", "Lou Bettencourt", "Jo Haskell", "Vern Ouellette", "Sadie Pratt", "Buck Thayer", "Gil Moody", "Rita Colburn", "Moe Kenniston", "Fern Dube", "Clay Rowell", "Etta Blodgett", "Skip Hadley"];
@@ -43,6 +43,7 @@ export const medalKey = (ev: Event, place: Place): string => `md_${ev.id}_${plac
 export function medalFor(ev: Event, done: string[], rounds: RoundRec[], pars: number[]): Place | null {
   let best = 9; for (const p of [1, 2, 3] as Place[]) if (done.includes(medalKey(ev, p))) best = Math.min(best, p);
   const b = bestIn(ev, rounds, pars); if (b !== null) best = Math.min(best, placeOf(ev, b));
+  if (ev.was !== undefined) { const o = bestIn(ev, rounds.filter((r) => r.date < RETUNED), pars), g = ev.holes === 18 ? 2 : 1; if (o !== null && o <= ev.was) best = Math.min(best, o <= ev.was - 2 * g ? 1 : o <= ev.was - g ? 2 : 3); }
   if (best > 3 && done.includes(wonKey(ev))) best = 3;
   return best <= 3 ? best as Place : null;
 }
