@@ -1,0 +1,69 @@
+// Play Away: other courses, played in the same screen as Newport. Away rounds live in their own list on the phone and their
+// own online boards. They never reach Newport's rounds, leaderboard, career, hole records or handicap.
+import { addAway, awayGeos, setAwayCourse, type AwayRaw } from "./engine/engine";
+import { fetchBoard, postEntry, type Feat } from "./feats";
+
+export interface AwayCourse { id: string; name: string; place: string; line: string; holes: 9 | 18; par: number; yards: [number, number, number]; c1: string; c2: string; ink: string; about: string; credit: string; short: string; }
+const OSM = "© OpenStreetMap contributors (ODbL)";
+export const AWAY: AwayCourse[] = [
+  { id: "claremont", name: "Claremont Nine", place: "Claremont, New Hampshire", line: "Big hill, small greens, a pond on 6", holes: 9, par: 34, yards: [2682, 2609, 2334], c1: "#4a1620", c2: "#a8324a", ink: "#ffe6d8",
+    about: "A short nine on the side of a steep hill. The first drops 95 feet from tee to green and the ninth climbs most of it back.", credit: `Holes ${OSM}. Trees and ground: NH GRANIT lidar. Photo: USDA NAIP 2023.`, short: "© OpenStreetMap contributors · NH GRANIT · USDA NAIP" },
+  { id: "windsor", name: "Windsor Nine", place: "Windsor, Vermont", line: "Along the tracks by the Connecticut River", holes: 9, par: 34, yards: [2703, 2616, 2440], c1: "#0f3a34", c2: "#1f8a72", ink: "#e2fff4",
+    about: "Nine tree-lined holes between the road and the railroad, just above the river. Three par 3s and one par 5.", credit: `Holes ${OSM}. Trees and ground: Vermont Center for Geographic Information lidar and imagery.`, short: "© OpenStreetMap contributors · VT Center for Geographic Info" },
+  { id: "brinecrest", name: "Brinecrest", place: "The South Carolina coast", line: "Eighteen by the marsh, one around a lake", holes: 18, par: 72, yards: [6704, 6222, 5628], c1: "#0b3550", c2: "#2b8fb0", ink: "#fff3d6",
+    about: "A made-up name on a real coastal layout. Tall pines, marsh along the back nine, and a par 5 thirteenth that bends hard around a lake. Cut off as much water as you dare.", credit: `Holes ${OSM}. Trees and ground: USGS 3DEP lidar. Photo: USDA NAIP 2025.`, short: "© OpenStreetMap contributors · USGS 3DEP · USDA NAIP" },
+];
+export const awayCourse = (id: string): AwayCourse | undefined => AWAY.find((c) => c.id === id);
+export const AWAY_NOTE = "Built from public maps and survey data. Not affiliated with or endorsed by any club.";
+
+export type AwayGame = "stroke" | "match" | "nassau" | "skins" | "points";
+export const AWAY_GAMES: { id: AwayGame; name: string; line: string }[] = [
+  { id: "stroke", name: "Stroke play", line: "Lowest score. This is the one with an online board." },
+  { id: "match", name: "Match play", line: "Hole by hole against a made-up tour pro." },
+  { id: "nassau", name: "Nassau", line: "Front, back and all 18, a point each." },
+  { id: "skins", name: "Skins", line: "You against three. Low score alone takes the skin, ties carry over." },
+  { id: "points", name: "Stableford", line: "Bogey 1, par 2, birdie 3, eagle 4." },
+];
+/** "all" is every hole once, "twice" a nine-hole course played round again, "p" + base 36 any nine you like. */
+export type AwayLayout = string;
+export interface AwayRound { course: AwayCourse; game: AwayGame; foe: number; layout: AwayLayout; order: number[]; }
+export const pickCode = (picks: number[]): AwayLayout => "p" + picks.reduce((m, i) => m + 2 ** i, 0).toString(36);
+export function orderOf(c: AwayCourse, layout: AwayLayout): number[] | null {
+  const run = (a: number, b: number) => Array.from({ length: b - a }, (_, i) => a + i);
+  if (layout === "all") return run(0, c.holes);
+  if (c.holes === 9) return layout === "twice" ? [...run(0, 9), ...run(0, 9)] : null;
+  if (layout === "front") return run(0, 9); if (layout === "back") return run(9, 18);
+  if (!/^p[0-9a-z]{1,4}$/.test(layout)) return null; const m = parseInt(layout.slice(1), 36), out = run(0, 18).filter((i) => Math.floor(m / 2 ** i) % 2);
+  return m < 2 ** 18 && out.length === 9 ? out : null;
+}
+export const layoutName = (c: AwayCourse, l: AwayLayout): string => l === "all" ? `${c.holes} holes` : l === "twice" ? "18 holes, twice round" : l === "front" ? "Front 9" : l === "back" ? "Back 9" : "Your nine";
+const ID = /^away-([a-z0-9]+)-(stroke|match|nassau|skins|points)([0-3])-([a-z0-9]+)-/;
+export function awayRound(id = ""): AwayRound | null {
+  const m = ID.exec(id), course = m && awayCourse(m[1]); if (!m || !course) return null; const order = orderOf(course, m[4]);
+  return order && (m[2] !== "nassau" || order.length === 18) ? { course, game: m[2] as AwayGame, foe: +m[3], layout: m[4], order } : null;
+}
+export const awayId = (course: string, game: AwayGame, foe: number, layout: AwayLayout): string => `away-${course}-${game}${foe}-${layout}-`;
+
+const loading = new Map<string, Promise<void>>();
+/** Fetch a course once. Safe to call again. */
+export function loadAway(id: string): Promise<void> {
+  if (awayGeos(id).length) return Promise.resolve(); const now = loading.get(id); if (now) return now;
+  const p = fetch(`./away/${id}.json`, { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error("course " + r.status); return r.json(); }).then((c: AwayRaw) => { addAway(c); }).finally(() => loading.delete(id));
+  loading.set(id, p); return p;
+}
+export const teeOffAway = (r: AwayRound): boolean => setAwayCourse(r.course.id, r.order);
+
+export interface AwayDone { id: string; tee: number; diff: number; date: string; toPar: number; total: number; won: boolean; }
+const KEY = "newport-away-v1", KEEP = 200;
+export function awayDone(): AwayDone[] { try { const x = JSON.parse(localStorage.getItem(KEY) || "[]"); return Array.isArray(x) ? x.filter((r) => r && typeof r.id === "string" && Number.isFinite(r.toPar)) : []; } catch { return []; } }
+export function saveAway(r: AwayDone): void { const all = awayDone(); if (all.some((x) => x.id === r.id)) return; try { localStorage.setItem(KEY, JSON.stringify([...all, r].slice(-KEEP))); } catch { /* storage is optional */ } }
+/** Best stroke-play score for one course, set of holes, tee and difficulty. Any-nine rounds rank only on this phone. */
+export function awayBest(course: string, layout: AwayLayout, tee: number, diff: number): number | null {
+  const s = awayDone().filter((r) => { const a = awayRound(r.id); return a?.course.id === course && a.game === "stroke" && a.layout === layout && r.tee === tee && r.diff === diff; }).map((r) => r.toPar);
+  return s.length ? Math.min(...s) : null;
+}
+/** Each course has its own online boards, one per tee and difficulty. Newport's are named r18-…, these away-…, so they can't mix. */
+export const awayBoard = (course: string, layout: AwayLayout, tee: number, diff: number): string => `away-${course}-${layout}-${tee}-${diff}`;
+export const hasBoard = (layout: AwayLayout): boolean => !layout.startsWith("p");
+export const fetchAway = (course: string, layout: AwayLayout, tee: number, diff: number): Promise<Feat[]> => fetchBoard(awayBoard(course, layout, tee, diff), 10);
+export const postAway = (r: AwayRound, id: string, f: Feat, tee: number, diff: number): Promise<void> => postEntry(awayBoard(r.course.id, r.layout, tee, diff), id, f);

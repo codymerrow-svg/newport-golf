@@ -1,7 +1,7 @@
 // Text play-by-play. Short lines built from what actually happened, so the call is never wrong about the shot.
 import type { Lie } from "./engine/engine";
 
-export interface Call { tee: boolean; putt: boolean; holed: boolean; gimme: boolean; picked: boolean; score: number; par: number; lie: Lie; penalty: number; ob: boolean; toCupFt: number; total: number; clipped: boolean; last: boolean; roundToPar: number; }
+export interface Call { tee: boolean; putt: boolean; holed: boolean; gimme: boolean; picked: boolean; score: number; par: number; lie: Lie; penalty: number; ob: boolean; toCupFt: number; total: number; clipped: boolean; last: boolean; roundToPar: number; at?: string; }
 const say = (r: () => number, xs: string[]) => xs[Math.floor(r() * xs.length)];
 const forWhat = (d: number) => d <= -3 ? "albatross" : d === -2 ? "eagle" : d === -1 ? "birdie" : d === 0 ? "par" : d === 1 ? "bogey" : "";
 const fmt = (n: number) => n === 0 ? "even par" : n > 0 ? `${n} over` : `${-n} under`;
@@ -11,7 +11,7 @@ export function callShot(c: Call, r: () => number = Math.random): string {
   const d = c.score - c.par;
   if (c.holed) {
     if (c.picked) return say(r, ["And that one goes in the pocket. On we go.", "Enough of that hole. Next tee, please."]);
-    if (c.score === 1) return "IT'S IN! A hole in one at Newport!";
+    if (c.score === 1) return `IT'S IN! A hole in one at ${c.at ?? "Newport"}!`;
     const end = c.last ? ` That's the round, ${fmt(c.roundToPar)}.` : "";
     if (!c.putt && !c.gimme) return say(r, ["From off the green, and it drops!", "No putter needed. It's in!"]) + end;
     return (d <= -2 ? say(r, ["Eagle! That will move the needle.", "An eagle! Listen to that clubhouse deck."]) : d === -1 ? say(r, ["Birdie! Right in the middle.", "Down it goes for birdie.", "That's a birdie, and it never looked like missing."])

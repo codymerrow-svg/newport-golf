@@ -5,7 +5,7 @@ const BASE = "https://firestore.googleapis.com/v1/" + ROOT;
 export interface Feat { name: string; value: number; note: string; date: string; }
 export const PAR3S = [4, 7, 11, 16];
 export const LD_HOLES = [1, 10, 18];
-const HIGH = (board: string) => board.startsWith("ld-");
+const HIGH = (board: string) => /^(ld|island)-/.test(board);
 const better = (board: string, a: number, b: number) => HIGH(board) ? a > b : a < b;
 
 type Doc = { name: string; fields: Record<string, { stringValue?: string; integerValue?: string }> };

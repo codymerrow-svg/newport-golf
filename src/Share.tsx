@@ -2,8 +2,8 @@ import { useState } from "react";
 
 export const GAME_URL = "https://codymerrow-svg.github.io/newport-golf/";
 export const INVITE_TEXT = "Come play Newport Golf Club with me. It's free and plays right on your phone.";
-export function scoreText(total: number, toPar: number, label: string): string {
-  return `I shot ${total} (${toPar === 0 ? "E" : toPar > 0 ? "+" + toPar : toPar}) at Newport Golf Club, ${label}. Think you can beat it?`;
+export function scoreText(total: number, toPar: number, label: string, away = false): string {
+  return `I shot ${total} (${toPar === 0 ? "E" : toPar > 0 ? "+" + toPar : toPar}) ${away ? `at ${label} in Newport Golf` : `at Newport Golf Club, ${label}`}. Think you can beat it?`;
 }
 
 // Opens the phone's own share sheet (Messages, Mail, anything installed). Without one, copies the message instead.

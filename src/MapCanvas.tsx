@@ -16,7 +16,7 @@ export interface Flight { r: ShotResult; t0: number; d1: number; d2: number; }
 interface Props {
   h: HoleCtx; ball: BallState; clubs: Club[]; s: Setup; wind: Wind; diff: Diff; shape: string; boost: boolean;
   onImpact?: (stage: "land" | "cup", lie: Lie) => void;
-  flight: Flight | null; onFlightDone: () => void; onAim: (p: Pt, ft?: number) => void; onPuttPreview?: (ft: number | null) => void; showRead: boolean; puttReadMode: PuttReadMode; ballColor?: string; night?: boolean; frozen?: boolean; zoom?: number; meter?: boolean;
+  flight: Flight | null; onFlightDone: () => void; onAim: (p: Pt, ft?: number) => void; onPuttPreview?: (ft: number | null) => void; showRead: boolean; puttReadMode: PuttReadMode; ballColor?: string; night?: boolean; frozen?: boolean; zoom?: number; meter?: boolean; still?: boolean;
 }
 type Impact = { stage: "land" | "cup"; lie: Lie; pos: Pt; at: number };
 const IMPACT_MS = 320;
@@ -271,7 +271,7 @@ export default function MapCanvas(p: Props) {
     ctx.fillStyle = P.h.g.hole.tour28 ? "#ff8114" : "#ff5a4e"; ctx.beginPath(); ctx.moveTo(cx, cy - 26); ctx.lineTo(cx + 14, cy - 21); ctx.lineTo(cx, cy - 16); ctx.closePath(); ctx.fill();
 
     const F = P.flight;
-    if (!F && !ball.holed) {
+    if (!F && !ball.holed && !P.still) {
       const aim = aimRef.current || P.s.aim; const sAim = { ...P.s, aim, puttFt: paceRef.current ?? P.s.puttFt };
       const target = putt ? puttTarget(ball, sAim, P.h.cup) : aim;
       if (putt) {

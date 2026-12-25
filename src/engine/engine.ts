@@ -10,9 +10,9 @@ export let COURSE: CourseRaw;
 export let rng: () => number = Math.random;
 export function setRng(r: () => number): void { rng = r; }
 export function initEngine(course: CourseRaw, random?: () => number): void {
-  COURSE = course; plantTrees(); aimMemo.clear();
-  ELEV = decodeElev();
-  GEOS = DAY_GEOS = COURSE.H.map(buildGeo); NIGHT_GEOS = [];
+  COURSE = course; aimMemo.clear(); AWAY.clear(); awayId = "";
+  const o = course.H[0]?.o; HOME = makeWorld("", course, course.H.length === 18 && Math.abs(o[0] - 129.9) < 0.1 && Math.abs(o[1] + 230.6) < 0.1 ? LAND as unknown as Land : null);
+  GEOS = DAY_GEOS = COURSE.H.map((h) => buildGeo(h)); NIGHT_GEOS = [];
   fixGreens(); fixTees(); fixPins(); clearCorridors();
   if (random) rng = random;
 }
@@ -31,7 +31,22 @@ export function frozenGeos(): Geo[] {
 }
 export function setCourseMode(night: boolean | "frozen" | "tiger" | number): void {
   GEOS = typeof night === "number" ? build2028(night) : night === "tiger" ? tigerGeos() : night === "frozen" ? frozenGeos() : night ? nightGeos() : DAY_GEOS;
+  awayId = "";
 }
+/** Play Away: another course in the same format as Newport, with its own ground, trees and map. */
+export type AwayRaw = Omit<CourseRaw, "FC" | "OBS" | "FCAT"> & { id: string; land: Land };
+const AWAY = new Map<string, Geo[]>(); let awayId = "";
+export function addAway(c: AwayRaw): Geo[] {
+  const seen = AWAY.get(c.id); if (seen) return seen;
+  const w = makeWorld(c.id, c, c.land), geos = c.H.map((h) => buildGeo(h, c, w)); AWAY.set(c.id, geos); return geos;
+}
+export const awayGeos = (id: string): Geo[] => AWAY.get(id) ?? [];
+/** Put an away course on the tee. `order` is the holes to play, by index; a hole can come round twice. */
+export function setAwayCourse(id: string, order: number[]): boolean {
+  const g = awayGeos(id); if (!g.length || !order.every((i) => g[i])) return false;
+  GEOS = order.map((i, k) => k >= g.length ? { ...g[i], hole: { ...g[i].hole, n: g[i].hole.n + g.length } } : g[i]); awayId = id; return true;
+}
+export const awayNow = (): string => awayId;
 export const isNight = (): boolean => GEOS === NIGHT_GEOS && GEOS.length > 0;
 // world <-> hole frame
 export function toWorld(g: Geo, p: Pt): Pt { const o = g.hole.o; return [o[0] + p[0] * g.ca + p[1] * g.sa, o[1] - p[0] * g.sa + p[1] * g.ca]; }
@@ -72,14 +87,13 @@ export const DEFAULT_CLUBS: Club[] = BASE_CLUBS.map((c: [string, string, string,
 export const WEDGES = ["PW", "GW", "SW", "LW"];
 
 // ---------- elevation (USGS 3DEP 1 m lidar, resampled to an 8-yd grid, feet) ----------
-export let ELEV: Float32Array = new Float32Array(0);
-export function decodeElev(): Float32Array {
-  const E = COURSE.E; const out = new Float32Array(E.nx * E.ny); let i = 0, k = 0;
+export function decodeElev(E: ElevRaw): Float32Array {
+  const out = new Float32Array(E.nx * E.ny); let i = 0, k = 0;
   for (let r = 0; r < E.ny; r++) { let prev = 0; for (let c = 0; c < E.nx; c++) { const ch = E.m[i++]; let v: number; if (ch === "_") { v = B62.indexOf(E.m[i]) * 3844 + B62.indexOf(E.m[i + 1]) * 62 + B62.indexOf(E.m[i + 2]); i += 3; } else v = prev + B62.indexOf(ch) - 31; prev = v; out[k++] = (E.base + v) / 2; } }
   return out;
 }
-export function elevWorld(wx: number, wy: number): number {
-  const E = COURSE.E; const fx = (wx - E.x0) / E.c, fy = (wy - E.y0) / E.c;
+export function elevWorld(wx: number, wy: number, w: World = HOME): number {
+  const E = w.E, ELEV = w.elev; const fx = (wx - E.x0) / E.c, fy = (wy - E.y0) / E.c;
   const c0 = Math.max(0, Math.min(E.nx - 2, Math.floor(fx))), r0 = Math.max(0, Math.min(E.ny - 2, Math.floor(fy)));
   const tx = Math.max(0, Math.min(1, fx - c0)), ty = Math.max(0, Math.min(1, fy - r0));
   const a = ELEV[r0 * E.nx + c0], b = ELEV[r0 * E.nx + c0 + 1], c = ELEV[(r0 + 1) * E.nx + c0], d = ELEV[(r0 + 1) * E.nx + c0 + 1];
@@ -87,25 +101,25 @@ export function elevWorld(wx: number, wy: number): number {
 }
 
 export interface Poly { k: string; rings: Pt[][]; bb: number[]; }
-export interface Geo { hole: HoleRaw; polys: Poly[]; rivers: Pt[][]; streams: { p: Pt[]; bb: number[] }[]; bound: Pt[]; line: Pt[]; center: Pt; green: Poly; xmin: number; xmax: number; ymax: number; trees: Uint8Array | null; ca: number; sa: number; }
+export interface Geo { hole: HoleRaw; polys: Poly[]; rivers: Pt[][]; streams: { p: Pt[]; bb: number[] }[]; bound: Pt[]; line: Pt[]; center: Pt; green: Poly; xmin: number; xmax: number; ymax: number; trees: Uint8Array | null; ca: number; sa: number; w: World; }
 export function bbox(rings: Pt[][]): number[] { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const r of rings) for (const p of r) { if (p[0] < a) a = p[0]; if (p[1] < b) b = p[1]; if (p[0] > c) c = p[0]; if (p[1] > d) d = p[1]; } return [a, b, c, d]; }
 export function decodeTrees(h: HoleRaw): Uint8Array {
   const w = h.tw, ht = h.th, m = h.tm; const out = new Uint8Array(w * ht); let i = 0;
   for (let r = 0; r < ht; r++) { let x = 0, cur = 0; while (x < w && i < m.length) { const n = B62.indexOf(m[i++]); if (cur) out.fill(1, r * w + x, r * w + Math.min(w, x + n)); x += n; cur ^= 1; } }
   return out;
 }
-export function buildGeo(h: HoleRaw): Geo {
+export function buildGeo(h: HoleRaw, course: Pick<CourseRaw, "F" | "R" | "B"> = COURSE, w: World = HOME): Geo {
   const ca = Math.cos(h.a), sa = Math.sin(h.a);
   const tr = (p: Pt): Pt => { const dx = p[0] - h.o[0], dy = p[1] - h.o[1]; return [dx * ca - dy * sa, dx * sa + dy * ca]; };
-  const polys: Poly[] = COURSE.F.map((f: [string, Pt[][]]) => { const rings = f[1].map((r: Pt[]) => r.map(tr)); return { k: f[0], rings, bb: bbox(rings) }; });
+  const polys: Poly[] = course.F.map((f: [string, Pt[][]]) => { const rings = f[1].map((r: Pt[]) => r.map(tr)); return { k: f[0], rings, bb: bbox(rings) }; });
   const line = h.line.map(tr);
   let xmin = 1e9, xmax = -1e9, ymax = -1e9;
   for (const p of line) { xmin = Math.min(xmin, p[0]); xmax = Math.max(xmax, p[0]); ymax = Math.max(ymax, p[1]); }
   const green = polys[h.g]; ymax = Math.max(ymax, green.bb[3]);
-  return { hole: h, polys, rivers: COURSE.R.map((r: Pt[]) => r.map(tr)), streams: landed ? LAND.streams.map((r) => { const p = r.map((q) => tr(q as Pt)); return { p, bb: bbox([p]) }; }) : [], bound: (landed ? LAND.ob as Pt[] : COURSE.B).map(tr), line, center: tr(h.pin), green, xmin, xmax, ymax, trees: null, ca, sa };
+  return { hole: h, polys, rivers: course.R.map((r: Pt[]) => r.map(tr)), streams: w.land ? w.land.streams.map((r) => { const p = r.map((q) => tr(q as Pt)); return { p, bb: bbox([p]) }; }) : [], bound: (w.land ? w.land.ob as Pt[] : course.B).map(tr), line, center: tr(h.pin), green, xmin, xmax, ymax, trees: null, ca, sa, w };
 }
 export let GEOS: Geo[] = [];
-export function elevHole(g: Geo, p: Pt): number { const h = g.hole; return elevWorld(h.o[0] + p[0] * g.ca + p[1] * g.sa, h.o[1] - p[0] * g.sa + p[1] * g.ca); }
+export function elevHole(g: Geo, p: Pt): number { const h = g.hole; return elevWorld(h.o[0] + p[0] * g.ca + p[1] * g.sa, h.o[1] - p[0] * g.sa + p[1] * g.ca, g.w); }
 export function slopeAt(g: Geo, p: Pt): Pt { const e = 4; return [(elevHole(g, [p[0] + e, p[1]]) - elevHole(g, [p[0] - e, p[1]])) / (2 * e * 3), (elevHole(g, [p[0], p[1] + e]) - elevHole(g, [p[0], p[1] - e])) / (2 * e * 3)]; }
 // green surface: cubic fit to smoothed lidar, scaled to a playable average slope
 export function greenZ(g: Geo, p: Pt): number {
@@ -136,35 +150,40 @@ export function mulberry(seed: number): () => number { let a = seed >>> 0; retur
 // Every tree on and around the course, measured: where it stands, how wide its crown is and how tall it is. The map
 // draws these and the ball hits these, so what you see is what you get. A made-up test course has none (`landed` false)
 // and falls back to its own tree squares.
-let landed = false; const TREES = { n: 0, x: new Float32Array(0), y: new Float32Array(0), r: new Float32Array(0), h: new Float32Array(0), pine: new Uint8Array(0) };
-const TOP = { w: 0, h: 0, d: new Uint8Array(0) }; // canopy height, half-yards, on a 1-yd grid
-export const landTrees = (): typeof TREES | null => (landed ? TREES : null);
-export const land = (): typeof LAND | null => (landed ? LAND : null);
-function plantTrees(): void {
-  const o = COURSE.H[0]?.o; landed = COURSE.H.length === 18 && Math.abs(o[0] - 129.9) < 0.1 && Math.abs(o[1] + 230.6) < 0.1; if (!landed) return;
-  const B = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_", at: Record<string, number> = {}; for (let i = 0; i < 64; i++) at[B[i]] = i;
-  const n = LAND.trees.reduce((t, s) => t + s.length / 5, 0); TREES.n = n; TREES.x = new Float32Array(n); TREES.y = new Float32Array(n); TREES.r = new Float32Array(n); TREES.h = new Float32Array(n); TREES.pine = new Uint8Array(n);
-  let k = 0; LAND.trees.forEach((s, q) => { for (let i = 0; i < s.length; i += 5) { let v = 0; for (let c = 0; c < 5; c++) v = v * 64 + at[s[i + c]];
-    TREES.x[k] = LAND.x0 + (q & 1) * 1024 + (v >>> 20); TREES.y[k] = LAND.y0 + ((v >>> 9) & 2047); TREES.r[k] = 1.5 + ((v >>> 5) & 15) * 0.6; TREES.h[k] = 2 + (v & 31); TREES.pine[k++] = q < 2 ? 1 : 0; } });
-  rasterTrees();
+export interface Land { x0: number; y0: number; w?: number; h?: number; img?: string; trees: string[]; cart: Pt[][]; roads: [number, Pt[]][]; bld: Pt[][]; park: Pt[][]; streams: Pt[][]; ob: Pt[]; stakes: Pt[]; }
+export interface Trees { n: number; x: Float32Array; y: Float32Array; r: Float32Array; h: Float32Array; pine: Uint8Array; }
+/** One course's ground: heights, measured trees and map vectors. Every hole knows which one it stands on. */
+export interface World { id: string; E: ElevRaw; elev: Float32Array; land: Land | null; T: Trees; top: { w: number; h: number; d: Uint8Array } } // top: canopy height, half-yards, on a 1-yd grid
+let HOME: World;
+function makeWorld(id: string, c: Pick<CourseRaw, "E">, land: Land | null): World {
+  const none = () => new Float32Array(0), w: World = { id, E: c.E, elev: decodeElev(c.E), land, T: { n: 0, x: none(), y: none(), r: none(), h: none(), pine: new Uint8Array(0) }, top: { w: 0, h: 0, d: new Uint8Array(0) } };
+  if (land) { plantTrees(w, land); rasterTrees(w); } return w;
 }
-function rasterTrees(): void {
-  TOP.w = 1760; TOP.h = 1680; TOP.d = new Uint8Array(TOP.w * TOP.h);
-  for (let k = 0; k < TREES.n; k++) { const r = TREES.r[k], h = TREES.h[k], cx = TREES.x[k] - LAND.x0, cy = TREES.y[k] - LAND.y0; if (r <= 0) continue;
+export const landTrees = (w: World = HOME): Trees | null => (w.land ? w.T : null);
+export const land = (w: World = HOME): Land | null => w.land;
+function plantTrees(w: World, L: Land): void {
+  const B = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_", at: Record<string, number> = {}; for (let i = 0; i < 64; i++) at[B[i]] = i;
+  const n = L.trees.reduce((t, s) => t + s.length / 5, 0), T = w.T = { n, x: new Float32Array(n), y: new Float32Array(n), r: new Float32Array(n), h: new Float32Array(n), pine: new Uint8Array(n) };
+  let k = 0; L.trees.forEach((s, q) => { for (let i = 0; i < s.length; i += 5) { let v = 0; for (let c = 0; c < 5; c++) v = v * 64 + at[s[i + c]];
+    T.x[k] = L.x0 + (q & 1) * 1024 + (v >>> 20); T.y[k] = L.y0 + ((v >>> 9) & 2047); T.r[k] = 1.5 + ((v >>> 5) & 15) * 0.6; T.h[k] = 2 + (v & 31); T.pine[k++] = q < 2 ? 1 : 0; } });
+}
+function rasterTrees(w: World): void {
+  const T = w.T, L = w.land!, TOP = w.top; TOP.w = L.w ?? 1760; TOP.h = L.h ?? 1680; TOP.d = new Uint8Array(TOP.w * TOP.h);
+  for (let k = 0; k < T.n; k++) { const r = T.r[k], h = T.h[k], cx = T.x[k] - L.x0, cy = T.y[k] - L.y0; if (r <= 0) continue;
     for (let y = Math.max(0, Math.floor(cy - r)); y <= Math.min(TOP.h - 1, cy + r); y++) for (let x = Math.max(0, Math.floor(cx - r)); x <= Math.min(TOP.w - 1, cx + r); x++) {
       const d = Math.hypot(x + 0.5 - cx, y + 0.5 - cy) / r; if (d > 1) continue; // pines taper to a point, hardwoods are domes
-      const t = Math.round(2 * h * (TREES.pine[k] ? 1 - 0.6 * d : 1 - 0.4 * d * d)), i = y * TOP.w + x; if (t > TOP.d[i]) TOP.d[i] = t; } }
+      const t = Math.round(2 * h * (T.pine[k] ? 1 - 0.6 * d : 1 - 0.4 * d * d)), i = y * TOP.w + x; if (t > TOP.d[i]) TOP.d[i] = t; } }
 }
-const topWorld = (w: Pt): number => { const x = Math.floor(w[0] - LAND.x0), y = Math.floor(w[1] - LAND.y0); return x < 0 || y < 0 || x >= TOP.w || y >= TOP.h ? 0 : TOP.d[y * TOP.w + x] / 2; };
+const topWorld = (p: Pt, w: World = HOME): number => { const T = w.top, x = Math.floor(p[0] - w.land!.x0), y = Math.floor(p[1] - w.land!.y0); return x < 0 || y < 0 || x >= T.w || y >= T.h ? 0 : T.d[y * T.w + x] / 2; };
 /** Height of the canopy over a spot, yards; 0 in the open. */
-export function treeTop(g: Geo, p: Pt): number { return landed ? topWorld(toWorld(g, p)) : treeAt(g, p) ? TREE_H : 0; }
+export function treeTop(g: Geo, p: Pt): number { return g.w.land ? topWorld(toWorld(g, p), g.w) : treeAt(g, p) ? TREE_H : 0; }
 /** True when a ball `t` of the way along its flight is still below the tree standing there, hills included. */
 export function hitsTree(g: Geo, p: Pt, t: number, apex: number, from: Pt, to: Pt): boolean {
-  const top = treeTop(g, p); if (!top) return false; const ball = 4 * apex * t * (1 - t); if (!landed) return ball < top;
+  const top = treeTop(g, p); if (!top) return false; const ball = 4 * apex * t * (1 - t); if (!g.w.land) return ball < top;
   const z0 = elevHole(g, from), z1 = elevHole(g, to); return ball + (z0 + (z1 - z0) * t - elevHole(g, p)) / 3 < top;
 }
 export function treeAt(g: Geo, p: Pt): boolean {
-  if (landed) return topWorld(toWorld(g, p)) > 0;
+  if (g.w.land) return topWorld(toWorld(g, p), g.w) > 0;
   if (g.hole.src !== undefined) { const w = toWorld(g, p); for (const o of DAY_GEOS) if (treeAt(o, toFrame(o, w))) return true; return false; }
   if (!g.trees) g.trees = decodeTrees(g.hole);
   const fr = g.hole.fr; const cx = Math.floor((p[0] - fr[0]) / 2), cy = Math.floor((fr[1] - p[1]) / 2);
@@ -174,7 +193,7 @@ export function treeAt(g: Geo, p: Pt): boolean {
 /** Half the width of the small streams, yards. */
 export const STREAM_HALF = 1.1;
 export function lieAt(g: Geo, p: Pt): Lie {
-  if (!pipRing(p, g.bound)) return landed || distRing(p, g.bound, true) > 30 ? "ob" : "trees";
+  if (!pipRing(p, g.bound)) return g.w.land || distRing(p, g.bound, true) > 30 ? "ob" : "trees";
   if (inPoly(p, g.green)) return "green";
   for (const q of g.polys) if (q.k === "b" && inPoly(p, q)) return "sand";
   for (const q of g.polys) if (q.k === "w" && inPoly(p, q)) return "water";
@@ -549,7 +568,7 @@ export type AimStyle = "normal" | "safe" | "bold";
 const aimMemo = new Map<string, Pt | null>();
 function teeAim(g: Geo, pos: Pt, clubs: Club[], maxE: number, cup: Pt, style: AimStyle = "normal"): Pt | null {
   const bold = style === "bold", safe = style === "safe";
-  const key = [DAY_GEOS === GEOS, g.hole.n, g.hole.src ?? "", !!g.hole.tour28, pos[0].toFixed(1), pos[1].toFixed(1), Math.round(maxE), style].join("|"); const seen = aimMemo.get(key); if (seen !== undefined) return seen;
+  const key = [g.w.id, DAY_GEOS === GEOS, g.hole.n, g.hole.src ?? "", !!g.hole.tour28, pos[0].toFixed(1), pos[1].toFixed(1), Math.round(maxE), style].join("|"); const seen = aimMemo.get(key); if (seen !== undefined) return seen;
   const base = norm(pos, g.line[1] || cup); let best: Pt | null = null, bs = 1e9; const list: [number, Pt, number][] = [];
   for (let d = maxE * 0.98; d >= Math.min(100, maxE * 0.5); d -= 6) for (let deg = bold ? -45 : -36; deg <= (bold ? 45 : 36); deg += 3) {
     const a = (deg * Math.PI) / 180, u: Pt = [base[0] * Math.cos(a) - base[1] * Math.sin(a), base[0] * Math.sin(a) + base[1] * Math.cos(a)]; const p = add(pos, u, d);
@@ -563,13 +582,13 @@ function teeAim(g: Geo, pos: Pt, clubs: Club[], maxE: number, cup: Pt, style: Ai
     if (!bold && cutsCorner(g, pos, p)) continue; list.push([sc, p, d]);
   }
   // Best-looking spots first, then hit a few dozen practice balls down each line (same luck for every line) and count trouble.
-  list.sort((x, y) => x[0] - y[0]); let looked = 0; const keep = rng, calm: Wind = { mph: 0, v: [0, 0], tempF: 70 }, N = landed ? 40 : 0, near: Pt[] = [];
+  list.sort((x, y) => x[0] - y[0]); let looked = 0; const keep = rng, calm: Wind = { mph: 0, v: [0, 0], tempF: 70 }, N = g.w.land ? 40 : 0, near: Pt[] = [];
   try {
     for (const [sc, p, d] of list) {
       if (sc >= bs || looked >= 14) break; if (near.some((q) => dist(q, p) < 7)) continue;
       const pk = pickClub(clubs, d, "tee"), c = clubs[pk.idx]; if (!laneOpen(g, pos, p, c.apex, d * 0.03)) continue; looked++; near.push(p);
       let hit = 0; rng = mulberry(4242); for (let i = 0; i < N; i++) { const r = simulate(g, pos, "tee", c, pk.power, p, calm, cup, "Straight"); if (r.impact) hit++; else if (r.lie === "trees") hit += 0.4; if (r.penalty) hit += bold ? 0.5 : 1; }
-      let over = 0; if (!bold && landed) { const v = norm(pos, p); for (let k = 6; k < d; k += 6) if (treeTop(g, add(pos, v, k)) > 5) over++; } // play around the woods, not over them
+      let over = 0; if (!bold && g.w.land) { const v = norm(pos, p); for (let k = 6; k < d; k += 6) if (treeTop(g, add(pos, v, k)) > 5) over++; } // play around the woods, not over them
       const t = sc + (N ? hit / N : 0) * (bold ? 60 : safe ? 260 : 170) + Math.min(18, over * 2); if (t < bs) { bs = t; best = p; }
     }
   } finally { rng = keep; }
@@ -911,7 +930,7 @@ export const NIGHT_ROUTE: { from: number | "start"; to: number; name: string }[]
   { from: 12, to: 15, name: "Moonrise" }, { from: 15, to: 16, name: "Searchlight" }, { from: 16, to: 14, name: "Short Fuse" },
   { from: 14, to: 18, name: "Glow Stick" }, { from: 18, to: 6, name: "Long Way Home" }, { from: 6, to: 9, name: "Last Call" },
 ];
-const treeWorld = (w: Pt): boolean => landed ? topWorld(w) > 0 : DAY_GEOS.some((o) => treeAt(o, toFrame(o, w)));
+const treeWorld = (w: Pt): boolean => HOME.land ? topWorld(w) > 0 : DAY_GEOS.some((o) => treeAt(o, toFrame(o, w)));
 function nightTee(fromHole: number | "start", target: Pt): Pt {
   // Search around the previous green (or the 10th tee) for a spot on grass with the clearest line through the trees.
   const dg = DAY_GEOS[0];
@@ -997,7 +1016,7 @@ function clearCorridors(): void {
   for (const c of CORRIDORS) {
     const h = DAY_GEOS[c.hole - 1]; if (!h) continue;
     const segs: [Pt, Pt][] = [0, 1, 2].map((t) => [toWorld(h, teeSpot(h, t)), toWorld(h, h.center)]);
-    if (landed) { for (let k = 0; k < TREES.n; k++) for (const [a, b] of segs) TREES.r[k] = Math.max(0, Math.min(TREES.r[k], distSeg([TREES.x[k], TREES.y[k]], a, b) - c.clearYd)); rasterTrees(); continue; }
+    if (HOME.land) { const TREES = HOME.T; for (let k = 0; k < TREES.n; k++) for (const [a, b] of segs) TREES.r[k] = Math.max(0, Math.min(TREES.r[k], distSeg([TREES.x[k], TREES.y[k]], a, b) - c.clearYd)); rasterTrees(HOME); continue; }
     for (const g of DAY_GEOS) {
       if (!g.trees) g.trees = decodeTrees(g.hole); const fr = g.hole.fr, tw = g.hole.tw;
       for (let i = 0; i < g.trees.length; i++) { if (!g.trees[i]) continue;
@@ -1188,7 +1207,7 @@ function improve2028(g: Geo): Geo {
   const tf = (h.tf?.slice() ?? [null, null, null]) as (Pt | null)[]; const yd = h.yd.slice();
   if (h.n === 11) { const t = teeSpot(g, 0), d = norm(t, gc); for (let k = 15; k >= 4; k--) { const p = add(t, d, k); if (okTurf(p)) { tf[0] = p; yd[0] -= k; break; } } } // Blue forward: a different club than 4 and 16
   if (h.n === 18) { const t = teeSpot(g, 0), d = norm(t, gc); const want = Math.max(0, 545 - yd[0]); for (let k = want; k >= 4; k -= 2) { const p = add(t, d, -k); if (okTurf(p) && pipRing(p, g.bound)) { tf[0] = p; yd[0] += k; break; } } } // longer closer
-  if (h.n === 2 && !landed) { // trim only branches on the stock line, not the whole corner
+  if (h.n === 2 && !g.w.land) { // trim only branches on the stock line, not the whole corner
     if (!trees) trees = decodeTrees(h); trees = new Uint8Array(trees);
     const fr = h.fr, tw = h.tw; const segs = [0, 1, 2].map((t) => [teeSpot(g, t), teePos(g, Math.max(0, h.yd[t] - 215))] as [Pt, Pt]);
     for (let i = 0; i < trees.length; i++) { if (!trees[i]) continue; const cx = i % tw, cy = (i - cx) / tw; const p: Pt = [fr[0] + cx * 2 + 1, fr[1] - cy * 2 - 1]; if (segs.some(([a, b]) => distSeg(p, a, b) < 3)) trees[i] = 0; }

@@ -21,6 +21,7 @@ for(const x of ['Weekly Tournament','Three-Club Week','Twin State Cup'])for(let 
 for(const k of ['stroke','scramble','season'])for(let i=0;i<3;i++)add(`Invite ${k} ${i}`,['Bonus','Internet Invitational','Pick your group'],{inv:k,i,...(i===2?{t:'Gold',d:'Tour'}:{})})
 for(const [m,n] of [['Skins',2],['Stableford',2],['Nassau',4]])for(let i=0;i<n;i++)add(m+' '+i,['Bonus','Compete',m,'#'+i],{n:m==='Nassau'||i===1?18:9});
 for(let i=0;i<4;i++)add('Smash '+i,['Bonus','Sugar River Smash','Hit the range'],{smash:1})
+for(const [a,b] of [['Claremont Nine',9],['Windsor Nine',9],['Brinecrest',18]])for(const [j,q] of ['Stroke play','Match play','Skins','Stableford','Nassau'].entries())add(`Away ${a} ${q}`,['Bonus','Play Away',a],{away:q,n:q==='Nassau'?18:b,t:['Blue','White','Gold','White','Blue'][j],d:['Pro','Amateur','Tour','Beginner','Amateur'][j]})
 while(plan.length<100)add('Mix '+plan.length,['Quick round',pick(['Front 9','Back 9'])],{n:9,t:pick(['Blue','White','Gold','Ladies']),d:pick(['Beginner','Amateur','Pro','Tour']),m:pick(['One tap','Swing meter']),wild:1})
 const mine=plan.map((p,i)=>({...p,id:i})).filter(p=>ONLY?new RegExp(ONLY).test(p.name):p.id%N===wk)
 const log=(o)=>{fs.appendFileSync(`${OUT}/log-${W}.jsonl`,JSON.stringify(o)+'\n')}
@@ -51,6 +52,7 @@ for(const g of mine){
   if(g.ev!=null){const c=p.locator('.career-ev').nth(g.ev),b=c.locator('button');if(!await b.count())throw Error('event locked '+await c.innerText());label=await c.locator('b').first().innerText();await b.tap()}
   if(g.rival!=null){const c=p.locator('.season .ev:not(.career-ev)').nth(g.rival);label=await c.innerText();await c.locator('button').first().tap()}
   if(g.inv){const tb=p.locator('.invite button');await looks('invite picker');await p.locator('.invite').getByRole('button',{name:g.inv==='stroke'?/stroke|round|single/i:g.inv==='scramble'?/scramble/i:/season/i}).first().tap().catch(()=>{});await p.locator('.invite button',{hasText:/random/i}).first().tap();await wait(80);if(g.i===1)await p.locator('.invite button',{hasText:/18/}).first().tap().catch(()=>{});await looks('invite ready');const go=p.locator('.invite button.primary, .invite .primary').first();await go.tap()}
+  if(g.away){await p.locator('.away-map').waitFor();await looks('away page');await p.locator('.away-games button',{hasText:g.away}).tap();await p.locator('.away-go').tap()}
   await wait(200)
   if(g.smash){let last='',over=0;for(let i=0;i<160&&Date.now()<t1+60e3&&!over;i++){const b=p.locator('.smash-hit').first();if(/again/i.test(await b.innerText())){over=1;break}if(await b.isEnabled()){await b.tap({timeout:1500}).catch(()=>{});shots++}await wait(40+R()*120);if(i===20)await looks('smash')}last=(await p.locator('body').innerText()).replace(/\s+/g,' ').slice(0,300);endInfo=last;await p.screenshot({path:`${OUT}/${g.id}-smash.png`});ended=!!over;if(!over)await bug('smash never finished',last)}
   let prev=null, idle=0, lastPos='', rel=0
@@ -96,7 +98,7 @@ for(const g of mine){
     await p.locator('.next-btn').tap();await wait(200);await looks('awards');const aw=await p.locator('.sheet').innerText();endInfo+=' | '+aw.replace(/\s+/g,' ').slice(0,260)
     const ag=p.locator('.again-btn');if(await ag.count()&&R()<.6){await ag.tap();await wait(500);const s=await st();if(s.next||s.home&&!g.inv)await bug('Play again went nowhere',JSON.stringify(s));else if(!s.home){if(s.sheet)await p.locator('.sheet-close').tap().catch(()=>{});await p.locator('.hit').tap();await wait(500);const a=(await st()).c;await p.locator('.side [aria-label=Menu]').tap();const m2=await p.locator('.sheet').innerText();endInfo+=' | again: '+(a?.id||'?')+' '+(a?.diff||'')}}
     else{await p.locator('.next-btn').tap();await wait(120);await looks('home after');if(!await p.locator('.home').count())await bug('Main menu button did not go home')}
-    const round=posts.filter(x=>/r18-/.test(x));if(!g.post&&!/Career|Weekly|Trial|Invite s[te]|Nassau|(Skins|Stableford) 1/.test(g.name)&&round.length)await bug('bonus mode posted to the leaderboard',round.join())
+    const round=posts.filter(x=>/r18-/.test(x));if(g.away&&posts.some(x=>!/boards\/away-/.test(x)))await bug('away round posted elsewhere',posts.join());if(!g.post&&!/Career|Weekly|Trial|Invite s[te]|Nassau|(Skins|Stableford) 1/.test(g.name)&&round.length)await bug('bonus mode posted to the leaderboard',round.join())
    }}
  }catch(e){await bug('crash in test: '+String(e).split('\n')[0].slice(0,120),String(e).slice(0,900))}
  log({id:g.id,name:g.name,label:label.replace(/\s+/g,' ').slice(0,60),size:w,ended,shots,max,secs:Math.round((Date.now()-t1)/1000),end:endInfo,posts:[...new Set(posts)].slice(0,8),bugs})

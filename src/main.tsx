@@ -1,6 +1,8 @@
 import { createRoot } from "react-dom/client";
 import { initEngine, CourseRaw } from "./engine/engine";
 import App from "./App";
+import { awayCourse, loadAway } from "./away";
+import { RESUME_KEY } from "./resume";
 import "./styles.css";
 
 // Installed on an iPhone Home Screen, iOS can report the page about one status bar shorter than the screen and cut
@@ -21,7 +23,12 @@ const root = createRoot(document.getElementById("root") as HTMLElement);
 // course.json = the same course data v9's build pasted into '__DATA__' (OSM geometry, elevation, pins, saved forecast).
 fetch("./course.json", { cache: "no-cache" })
   .then((r) => { if (!r.ok) throw new Error("course.json " + r.status); return r.json(); })
-  .then((c: CourseRaw) => { initEngine(c); root.render(<App />); })
+  .then(async (c: CourseRaw) => {
+    initEngine(c);
+    // A round saved on another course needs that course before the first screen. Offline, the round just isn't offered.
+    try { const id = /^away-([a-z0-9]+)-/.exec(JSON.parse(localStorage.getItem(RESUME_KEY) || "null")?.id ?? "")?.[1]; if (id && awayCourse(id)) await loadAway(id); } catch { /* start without it */ }
+    root.render(<App />);
+  })
   .catch((e) => root.render(<div className="boot">Couldn't load the course ({String(e.message || e)}). Try reloading.</div>));
 
 // Auto-update: phones (especially a Home Screen web app) can keep an old copy of the game.

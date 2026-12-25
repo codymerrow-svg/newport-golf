@@ -1,4 +1,5 @@
 import { arcade, arcadeId } from "./arcade";
+import { awayRound } from "./away";
 import type { BallState, HoleRec, Pt, ShotResult } from "./engine/engine";
 type KV = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 import type { Diff, Setup } from "./game";
@@ -40,6 +41,7 @@ export function readCheckpoint(st: KV, owner: string, completed: readonly { id: 
     if ((x.seasonId || x.dailyDate) && (!ev || !x.preEvent || !int(x.preEvent.tee, 0, 2) || !diffs.includes(x.preEvent.diff) || typeof x.preEvent.gimme !== "boolean" || x.mode !== "day" || x.backNine)) return null;
     // A missing tour profile would crash the bag and HUD on startup.
     if (x.id.startsWith("tour-") && !/^tour-[0-3]-.+$/.test(x.id)) return null;
+    if (x.id.startsWith("away-")) { const a = awayRound(x.id); if (!a || ev || x.backNine || x.mode !== "day" || x.holes?.length !== a.order.length) return null; }
     const challenge=arcade[arcadeId(x.id)];
     if (challenge && (ev || x.backNine || x.mode!=="day")) return null;
     if (!Array.isArray(x.holes) || (challenge ? x.holes.length!==challenge.holes.length : ![3, 9, 18].includes(x.holes.length))

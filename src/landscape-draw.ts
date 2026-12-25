@@ -2,11 +2,11 @@
 import { land, landTrees, toFrame, STREAM_HALF, type Geo, type Pt } from "./engine/engine";
 
 type Fn = (p: Pt) => number;
-let ground: HTMLImageElement | null = null, waiting = false;
+const grounds = new Map<string, HTMLImageElement>();
 /** The ground texture, or null until it has loaded; `ready` runs once when it arrives. */
-export function groundImage(ready: () => void): HTMLImageElement | null {
-  if (ground?.complete && ground.naturalWidth) return ground;
-  if (!waiting && typeof Image !== "undefined") { waiting = true; ground = new Image(); ground.onload = ready; ground.src = "ground.webp"; }
+export function groundImage(ready: () => void, src = "ground.webp"): HTMLImageElement | null {
+  const im = grounds.get(src); if (im) return im.complete && im.naturalWidth ? im : null;
+  if (typeof Image !== "undefined") { const n = new Image(); grounds.set(src, n); n.onload = ready; n.onerror = () => grounds.delete(src); n.src = src; }
   return null;
 }
 
@@ -32,15 +32,15 @@ const trace = (ctx: CanvasRenderingContext2D, pts: Pt[], X: Fn, Y: Fn) => { ctx.
 
 /** True when it drew the map; false for a course with no measured data. */
 export function drawLandscape(ctx: CanvasRenderingContext2D, g: Geo, X: Fn, Y: Fn, vs: number, W: number, H: number, ready: () => void): boolean {
-  const L = land(), T = landTrees(); if (!L || !T) return false;
+  const L = land(g.w), T = landTrees(g.w); if (!L || !T) return false;
   // one straight-line transform takes course yards to screen pixels
   const at = (w: Pt): [number, number] => { const p = toFrame(g, w); return [X(p), Y(p)]; };
   const o = at([0, 0]), ex = at([1, 0]), ey = at([0, 1]), a = ex[0] - o[0], b = ex[1] - o[1], c = ey[0] - o[0], d = ey[1] - o[1];
   const WX: Fn = (w) => o[0] + w[0] * a + w[1] * c, WY: Fn = (w) => o[1] + w[0] * b + w[1] * d;
   ctx.lineCap = "round"; ctx.lineJoin = "round";
   ctx.fillStyle = "#4c7738"; ctx.fillRect(0, 0, W, H);
-  const im = groundImage(ready);
-  if (im) { const k = 1740 / im.naturalWidth, p = at([L.x0, 790]); ctx.save(); ctx.transform(a * k, b * k, -c * k, -d * k, p[0], p[1]); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high"; ctx.drawImage(im, 0, 0); ctx.restore(); }
+  const im = groundImage(ready, L.img);
+  if (im) { const k = (L.w ?? 1740) / im.naturalWidth, p = at([L.x0, L.h ? L.y0 + L.h : 790]); ctx.save(); ctx.transform(a * k, b * k, -c * k, -d * k, p[0], p[1]); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high"; ctx.drawImage(im, 0, 0); ctx.restore(); }
   // roads, parking, buildings
   for (const [w, p] of L.roads) { trace(ctx, p, WX, WY); ctx.strokeStyle = "#8f9089"; ctx.lineWidth = Math.max(1.5, w * vs); ctx.stroke(); }
   for (const p of L.park) { trace(ctx, p, WX, WY); ctx.closePath(); ctx.fillStyle = "#94958d"; ctx.fill(); }

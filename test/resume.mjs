@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {registerHooks} from 'node:module';
-registerHooks({resolve(s,c,next){return next(['./season','./arcade','./weekly','./engine/engine'].includes(s)?s+'.ts':s,c)}});
+registerHooks({resolve(s,c,next){return next(/^\.\.?\/[\w/]+$/.test(s)?s+'.ts':s,c)}});
 const {readCheckpoint,writeCheckpoint,RESUME_KEY,checkpointEvent,checkpointCompletedId}=await import('../src/resume.ts');
 const m=new Map(); const st={getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k)};
 const holes=n=>Array.from({length:n},()=>({score:null,putts:null,fir:null,gir:null}));

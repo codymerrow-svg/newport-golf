@@ -1,5 +1,6 @@
 import { mulberry, type HoleRec } from "./engine/engine";
 import { PROS } from "./tour";
+import { awayRound } from "./away";
 
 // Nine-hole head-to-head games on the regular course with your own bag: match play against a tour pro,
 // the career rival, and the Twin State Cup. Opponent scores are a fixed draw per seed and hole, so a
@@ -34,6 +35,11 @@ export const pointsFor = (score: number, par: number): number => Math.max(0, 2 +
 const CUP_FOE = foe("Vermont", "", .22, .56, .18, .02);
 const CUP_MATE = foe("Partner", "", .18, .56, .20, .02);
 export function versus(id = ""): Versus | null {
+  const aw = awayRound(id); if (aw) {
+    const n = aw.order.length as 9 | 18, at = ` · ${aw.course.name}`; if (aw.game === "stroke") return null;
+    return aw.game === "match" || aw.game === "nassau" ? { kind: aw.game, i: aw.foe, foe: PRO_FOES[aw.foe], title: `${aw.game === "match" ? "Match play" : "Nassau"} vs ${PRO_FOES[aw.foe].name}${at}`, holes: n }
+      : { kind: aw.game, i: n === 18 ? 1 : 0, foe: NOBODY, title: (aw.game === "skins" ? "Skins" : "Stableford") + at, holes: n };
+  }
   const m = /^(match|rival|cup|skins|nassau|points)-([0-4])-/.exec(id); if (!m) return null; const i = +m[2];
   if (m[1] === "cup") return { kind: "cup", i: 0, foe: CUP_FOE, title: "Twin State Cup", holes: 9 };
   if (m[1] === "skins" || m[1] === "points") return i > 1 ? null : { kind: m[1], i, foe: NOBODY, title: `${m[1] === "skins" ? "Skins" : "Stableford"}, ${i ? 18 : 9} holes`, holes: i ? 18 : 9 };
