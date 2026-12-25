@@ -708,3 +708,4 @@ html.ios-app :is(.setup, .home) { bottom: calc(-1 * var(--cut)); }
 .major-strip { background: linear-gradient(90deg, #0f2c21ee, #1e5a3eee); }
 .major-table table { width: 100%; } .major-table td:nth-child(2), .major-table th:nth-child(2) { width: 60%; text-align: left; }
 @media (orientation: portrait) and (max-height: 700px) { .app.hud-open :is(.chip, .pacebar) { display: none; } } /* the opened top bar needs the room; tap it to close */
+@media (orientation: portrait) and (max-height: 620px) { .app.hud-open .side:has(> :nth-child(4)) { display: grid; grid-template-columns: auto auto; gap: 6px; direction: rtl; } } /* four side buttons under the opened top bar on the smallest phones: two by two */
