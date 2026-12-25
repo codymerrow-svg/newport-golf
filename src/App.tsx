@@ -11,7 +11,7 @@ import { FIELD_SIZE, medalFor, doneWithMedals, medalKey, medalScores, METALS, nt
 import {SchoolMark} from "./SchoolMark";
 import { Boards, MainBoard, VersusCard } from "./Compete";
 import { BadgeWall, EventCard, TourList, TrophyCase, useCareer } from "./CareerTours";
-import { AWAY, awayId, awayRound, hasBoard, layoutName, postAway, saveAway, teeOffAway, type AwayCourse, type AwayGame, type AwayLayout } from "./away";
+import { AWAY, awayId, awayRound, hasBoard, layoutName, postAway, saveAway, teeOffAway, type AwayCourse, type AwayGame, type AwayLayout, awayTip } from "./away";
 import { AwayBoard, AwayPage } from "./AwayPage";
 import { GUESTS, currentSeason, guestScore, invite, inviteId, inviteSeed, inviteState, seasonState, shortNames, teamScore, type Invite, type InviteKind } from "./invitational";
 import { InviteCard, InvitePicker, InviteStrip, SeasonCard } from "./InvitePicker";
@@ -1218,7 +1218,7 @@ export default function App() {
             { label: homeMenu === "invite" ? "Pick your group" : homeMenu === "major" ? (loadMajor() ? "See the leaderboard" : "Enter the field") : homeMenu === "daily" && dailyDone ? "See today's result" : homeMenu === "smash" ? "Hit the range" : "Tee off", tip: modeById(homeMenu).tag, act: homeMenu === "glow" ? go(startNight) : homeMenu === "frozen" ? go(startFrozen) : homeMenu === "smash" ? () => setRangeOpen(true) : homeMenu === "invite" ? () => setSheet("invite") : homeMenu === "major" ? () => setSheet("major") : dailyDone ? () => setSheet("career") : go(() => startEvent(dailyLoop(localDateKey()))) },
             {label:"‹ Back",tip:"Bonus",act:()=>setHomeMenu("bonus")},
           ] : homeMenu==="away" ? [
-            ...AWAY.map((c)=>({label:c.name,tip:`${c.place}. ${c.line}`,mark:c.id,act:()=>{setAwayAt(c);setSheet("away");}})),
+            ...AWAY.map((c)=>({label:c.name,tip:awayTip(c),mark:c.id,act:()=>{setAwayAt(c);setSheet("away");}})),
             {label:"Island Green Challenge",tip:"Ten balls, one green in the water, more wind every shot",mark:"island",act:()=>{ if (!prof.bag.length) { setHome(false); return; } setIslandOpen(true); }},
             {label:"‹ Back",tip:"Bonus",act:()=>setHomeMenu("bonus")},
           ] : homeMenu==="compete" ? [

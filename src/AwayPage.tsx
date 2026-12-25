@@ -46,7 +46,7 @@ export function AwayPage({ course: c, tee, diff, setTee, start }: { course: Away
   const best = use ? awayBest(c.id, use, tee, diff) : null, geos = awayGeos(c.id), mine = awayDone().filter((r) => awayRound(r.id)?.course.id === c.id).slice(-3).reverse();
   if (state !== "ok") return <div className="away">{state === "load" ? <p role="status">Loading the course…</p> : <><p role="status">Couldn't load this course. Check your connection.</p><button className="primary" onClick={() => again(tries + 1)}>Try again</button></>}</div>;
   return <div className="away" style={{ "--c1": c.c1, "--c2": c.c2, "--ink": c.ink, "--hi": c.hi, "--bf": c.font } as CSSProperties}>
-    <header><ModeMark id={c.id} size={44} /><b>{c.name}</b><small>{c.place}</small><small>Par {c.par} · {c.yards.map((y, i) => `${TEES[i]} ${y.toLocaleString()}`).join(" · ")} yd</small></header>
+    <header><ModeMark id={c.id} size={44} /><b>{c.name}</b>{c.like && <small>Inspired by {c.like}</small>}<small>{c.place}</small><small>Par {c.par} · {c.yards.map((y, i) => `${TEES[i]} ${y.toLocaleString()}`).join(" · ")} yd</small></header>
     <p className="small">{c.about}</p>
     <Routing id={c.id} on={on} />
     <h4>Game</h4>

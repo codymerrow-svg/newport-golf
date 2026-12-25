@@ -52,7 +52,7 @@ export function MajorPage({ diff, playing, begin, next, end, resume }: { diff: n
   if (state !== "ok") return <div className="away major">{state === "load" ? <p role="status">Loading the course…</p> : <><p role="status">Couldn't load the course. Check your connection.</p><button className="primary" onClick={() => again(tries + 1)}>Try again</button></>}</div>;
   const s = loadMajor(), b = s ? majorBoard(s) : null, past = pastMajors(), wins = past.filter((p) => p.place === 1 && !p.cut).length, set = s ? setupOf(s.tag) : null, live = !!s && playing === s.tag;
   return <div className="away major" style={theme}>
-    <header><ModeMark id={C.id} size={44} /><b>{MAJOR.name}</b><small>{C.place}</small><small>Four rounds · {YOU + 1} players · cut to the top {MAJOR.keep} and ties</small></header>
+    <header><ModeMark id={C.id} size={44} /><b>{MAJOR.name}</b><small>Inspired by {C.like}</small><small>{C.place}</small><small>Four rounds · {YOU + 1} players · cut to the top {MAJOR.keep} and ties</small></header>
     {b && s && set ? <>
       <h4>{boardLine(b)}</h4>
       {b.champion?.you && <div className="major-prize"><Pinecone size={150} /></div>}
