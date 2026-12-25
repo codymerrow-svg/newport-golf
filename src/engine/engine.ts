@@ -164,8 +164,9 @@ export const land = (w: World = HOME): Land | null => w.land;
 function plantTrees(w: World, L: Land): void {
   const B = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_", at: Record<string, number> = {}; for (let i = 0; i < 64; i++) at[B[i]] = i;
   const n = L.trees.reduce((t, s) => t + s.length / 5, 0), T = w.T = { n, x: new Float32Array(n), y: new Float32Array(n), r: new Float32Array(n), h: new Float32Array(n), pine: new Uint8Array(n) };
+  const nk = L.trees.length / 2; // strips 1,024 yards wide, pines first
   let k = 0; L.trees.forEach((s, q) => { for (let i = 0; i < s.length; i += 5) { let v = 0; for (let c = 0; c < 5; c++) v = v * 64 + at[s[i + c]];
-    T.x[k] = L.x0 + (q & 1) * 1024 + (v >>> 20); T.y[k] = L.y0 + ((v >>> 9) & 2047); T.r[k] = 1.5 + ((v >>> 5) & 15) * 0.6; T.h[k] = 2 + (v & 31); T.pine[k++] = q < 2 ? 1 : 0; } });
+    T.x[k] = L.x0 + (q % nk) * 1024 + (v >>> 20); T.y[k] = L.y0 + ((v >>> 9) & 2047); T.r[k] = 1.5 + ((v >>> 5) & 15) * 0.6; T.h[k] = 2 + (v & 31); T.pine[k++] = q < nk ? 1 : 0; } });
 }
 function rasterTrees(w: World): void {
   const T = w.T, L = w.land!, TOP = w.top; TOP.w = L.w ?? 1760; TOP.h = L.h ?? 1680; TOP.d = new Uint8Array(TOP.w * TOP.h);

@@ -691,7 +691,7 @@ html.ios-app :is(.setup, .home) { bottom: calc(-1 * var(--cut)); }
 .branded-card .card-brand { display: flex; align-items: center; gap: 12px; margin: 2px 0 10px; padding: 11px 14px; border-radius: 14px; background: linear-gradient(110deg, var(--c2), var(--c1)); color: var(--ink); } .card-brand b { display: block; font: 700 22px/1.1 var(--bf); } .card-brand small { font-size: 12px; } .card-brand svg { flex: none; }
 .branded-card .round-total b { color: var(--hi); }
 .away { --accent: var(--hi); --hit: var(--hi); } .away header { position: relative; } .away header svg { position: absolute; right: 14px; top: 12px; opacity: .9; } .away header b { font-family: var(--bf); padding-right: 54px; }
-.away .seg button.on, .away .grid button.on { background: var(--c2); border-color: var(--hi); color: var(--ink); } .away .away-go { background: var(--hi); }
+.app .sheet .away .seg button.on, .app .sheet .away .grid button.on { background: var(--hi); border-color: var(--hi); color: #10151a; font-weight: 700; } .away .away-go { background: var(--hi); }
 .app.island { --hit: #5fe0cf; --accent: #ffe07a; } .island .hud, .island .dock-side, .island .nudge { background: rgba(6,58,66,.86); }
 .branded-card section[aria-label="Scoring breakdown"] { background: rgba(0,0,0,.28) !important; }
 .hud-open .practice { display: none; }
