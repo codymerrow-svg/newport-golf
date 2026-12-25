@@ -22,8 +22,8 @@ assert(/Front 1 up · Total 1 up/.test(M.versusState(M.versus('nassau-0-x'),5,H(
  assert(seen.size>12);console.log([...seen].slice(0,9))}
 // Announcer: no blanks or bad words for any result
 {const base={tee:false,putt:false,holed:false,gimme:false,picked:false,score:3,par:4,lie:'fairway',penalty:0,ob:false,toCupFt:20,total:150,clipped:false,last:false,roundToPar:2},r=M.mulberry(3),all=new Set()
- for(let k=0;k<6000;k++){const p=a=>a[Math.floor(r()*a.length)],x=M.callShot({...base,tee:r()<.3,putt:r()<.4,holed:r()<.3,picked:r()<.05,score:1+Math.floor(r()*9),par:p([3,4,5]),lie:p(['fairway','rough','sand','trees','green','fringe']),penalty:r()<.1?1:0,ob:r()<.5,toCupFt:p([.6,1.6,5,12,45]),total:p([90,230,280]),clipped:r()<.05,last:r()<.1,roundToPar:p([-3,0,5])},r);assert(x&&!/undefined|NaN|null/.test(x),x);assert(x.length<100,x);all.add(x)}console.log(all.size,'calls')
- assert.equal(M.callHole(7,3,148,0,0,9),'Hole 7, par 3, 148 yards. Here we go.')}
+ for(let k=0;k<6000;k++){const p=a=>a[Math.floor(r()*a.length)],x=M.callShot({...base,tee:r()<.3,putt:r()<.4,holed:r()<.3,picked:r()<.05,score:1+Math.floor(r()*9),par:p([3,4,5]),lie:p(['fairway','rough','sand','trees','green','fringe']),penalty:r()<.1?1:0,ob:r()<.5,toCupFt:p([.6,1.6,5,12,45]),total:p([90,230,280]),clipped:r()<.05,last:r()<.1,roundToPar:p([-3,0,5])},r);assert(x&&!/undefined|NaN|null/.test(x),x);assert(x.length<135,x);all.add(x)}console.log(all.size,'calls')
+ assert.equal(M.callHole(7,3,148,0,0,9,()=>0),'Hole 7, par 3, 148 yards. Here we go.');{const tones=new Set();for(let k=0;k<400;k++)tones.add(M.callHole(7,3,148,0,0,9,M.mulberry(k)).slice(29));assert(tones.size>=5,'the booth changes its mood')}}
 // Caddie: finds a real lean, ignores noise, corrects the other way
 {const c=M.DEFAULT_CLUBS,i7=c.findIndex(x=>x.id==='7i'),shot=(side,past)=>({from:[0,0],end:[side,150+past],final:[side,150+past],putt:false,penalty:0,fx:{push:side,stray:0,carry:150,clipped:false}});let b={};const r=M.mulberry(4)
  for(let k=0;k<7;k++)b=M.noteMiss(b,'Tap',c[i7],shot(9,-8),[0,150],[0,150]);assert(/Still learning, 7 of 8/.test(M.habitText(M.habit(b,'Tap','irons'))))

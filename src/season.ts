@@ -3,8 +3,9 @@
 // milestones ("ev_<id>"), so they sync with the career profile; scores live in saved rounds ("ev-<id>-…").
 import type { RoundRec } from "./engine/engine";
 import type { Diff } from "./game";
+import { stepOpen, TOUR_EVENTS, TOURS } from "./tours";
 
-export interface Event { id: string; name: string; blurb: string; holes: 9 | 18; tee: number; diff: Diff; target: number; xp: number; seed: number; pinShift: number; requires?: string; /** The easier target before RETUNED: medals won under it still count. */ was?: number; }
+export interface Event { id: string; name: string; blurb: string; holes: 9 | 18; tee: number; diff: Diff; target: number; xp: number; seed: number; pinShift: number; requires?: string; /** The easier target before RETUNED: medals won under it still count. */ was?: number; /** Back-nine events start at index 9. */ start?: 9; tour?: number; step?: number; }
 /** Rounds finished before this date are judged on the old targets. */
 export const RETUNED = "2026-12-25";
 export const EVENTS: Event[] = [
@@ -24,11 +25,16 @@ export const EVENTS: Event[] = [
   { id: "legends", name: "Newport Legends Invitational", blurb: "Tour greens, Sunday pins, Blue tees. Two under wins the jacket.", holes: 18, tee: 0, diff: "Tour", target: 2, xp: 1000, seed: 130811, pinShift: 5, requires: "open" },
   { id: "blueline", name: "Blue Line Nine", blurb: "Front nine from the Blues. Learn which fairways are worth laying back on.", holes: 9, tee: 0, diff: "Amateur", target: -3, was: 5, xp: 200, seed: 120723, pinShift: 1, requires: "qualifier" },
   { id: "rivermedal", name: "Sugar River Medal", blurb: "Gold tees put wedges in your hand. Tour timing decides if you score.", holes: 18, tee: 2, diff: "Tour", target: 1, was: 3, xp: 400, seed: 120725, pinShift: 2, requires: "clubchamp" },
+  ...TOUR_EVENTS,
 ];
 export const wonKey = (e: Event) => "ev_" + e.id;
 export const roundPrefix = (e: Event) => "ev-" + e.id + "-";
+/** Career events won so far, any medal. */
+export const trophies = (done: string[]): number => { const d = new Set(done); return EVENTS.filter((e) => d.has(wonKey(e))).length; };
 export function unlocked(i: number, done: string[]): boolean {
-  const e = EVENTS[i]; if (e.requires) return done.indexOf("ev_" + e.requires) >= 0;
+  const e = EVENTS[i];
+  if (e.tour !== undefined) return trophies(done) >= TOURS[e.tour].need && stepOpen(e.step!, EVENTS.filter((x) => x.tour === e.tour && done.includes(wonKey(x))).length);
+  if (e.requires) return done.indexOf("ev_" + e.requires) >= 0;
   let p = i - 1; while (p >= 0 && EVENTS[p].requires) p--;
   return p < 0 || done.indexOf(wonKey(EVENTS[p])) >= 0;
 }
@@ -39,7 +45,7 @@ export function bestIn(e: Event, rounds: RoundRec[], pars: number[]): number | n
   for (const r of rounds) {
     if (!r.id.startsWith(roundPrefix(e))) continue;
     const hs = r.holes.slice(0, e.holes); if (hs.length < e.holes || hs.some((h) => h.score === null)) continue;
-    const tp = hs.reduce((t, h, i) => t + (h.score as number) - pars[i], 0);
+    const tp = hs.reduce((t, h, i) => t + (h.score as number) - pars[i + (e.start ?? 0)], 0);
     if (best === null || tp < best) best = tp;
   }
   return best;

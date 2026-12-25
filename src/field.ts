@@ -30,7 +30,7 @@ export const placeOf = (ev: Event, toPar: number): number => 1 + fieldFor(ev).fi
 export interface Standing { place: number; tied: boolean; rows: { name: string; score: number; you?: boolean }[]; }
 /** Live standings over just the holes you have finished. */
 export function standing(ev: Event, scores: (number | null)[], pars: number[]): Standing {
-  const done = scores.map((s, i) => (s === null ? -1 : i)).filter((i) => i >= 0), you = done.reduce((t, i) => t + (scores[i] as number) - pars[i], 0);
+  const done = scores.map((s, i) => (s === null ? -1 : i)).filter((i) => i >= 0), you = done.reduce((t, i) => t + (scores[i] as number) - pars[i + (ev.start ?? 0)], 0);
   const rows = fieldFor(ev).map((x) => ({ name: x.name, score: done.reduce((t, i) => t + x.by[i], 0) } as Standing["rows"][number]));
   const place = 1 + rows.filter((x) => x.score < you).length, tied = rows.some((x) => x.score === you);
   rows.push({ name: "You", score: you, you: true }); rows.sort((a, b) => a.score - b.score || (a.you ? -1 : b.you ? 1 : 0));

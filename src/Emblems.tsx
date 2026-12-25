@@ -1,6 +1,7 @@
 // Original artwork, all drawn in code: one crest and one award for every career event, one logo for every bonus mode.
 import { useId, type ReactNode } from "react";
 import type { Place } from "./field";
+import { TOURS } from "./tours";
 
 const P = (d: string) => <path d={d} fillRule="evenodd" fill="currentColor" />;
 const S = (d: string, w = 2) => <path d={d} fill="none" stroke="currentColor" strokeWidth={w} strokeLinecap="round" strokeLinejoin="round" />;
@@ -21,6 +22,18 @@ const ICON: Record<string, ReactNode> = {
   star: P("M12 1.5l3.2 6.8 7.3.9-5.4 5 1.4 7.3L12 17.9l-6.5 3.6 1.4-7.3-5.4-5 7.3-.9z"),
   flag: P("M4 1.5h2.6v21H4z M7.8 2.5L21 7.8 7.8 13z M9 18.5h13v3H9z"),
   waves: <>{S("M2 6.5c3.5-4 6.5 4 10 0s6.500 4 10 0", 2.4)}{S("M2 12.5c3.5-4 6.500 4 10 0s6.500 4 10 0", 2.4)}{S("M2 18.5c3.5-4 6.500 4 10 0s6.500 4 10 0", 2.4)}</>,
+  coffee: P("M3 8h13v7.500a4.500 4.500 0 0 1-4.500 4.500h-4A4.500 4.500 0 0 1 3 15.500z M17 9.500h1.500a3.250 3.250 0 0 1 0 6.500H17v-2h1.500a1.250 1.250 0 0 0 0-2.500H17z M5.500 2h1.700v4H5.500z M8.700 2h1.700v4H8.700z M11.900 2h1.700v4h-1.700z M2 21h15v1.600H2z"),
+  fish: P("M1.500 12C6 5.500 13 5.500 16.500 10.500L22 6.500v11l-5.500-4C13 18.500 6 18.500 1.500 12z M6.500 10a1.300 1.300 0 1 0 0 2.600 1.300 1.300 0 0 0 0-2.600z"),
+  peak: P("M1 21L9 5.500l4.200 7.200L16 9l7 12z M9 9.200l-2.200 4.300 2.200-1 2 1.200z"),
+  moon: P("M14.500 1.500a10.500 10.500 0 1 0 8 15.200A9.200 9.200 0 0 1 14.500 1.500z"),
+  sun: <><circle cx="12" cy="12" r="5.200" fill="currentColor" />{S("M12 1.500v3M12 19.500v3M1.500 12h3M19.500 12h3M4.600 4.600l2.100 2.100M17.300 17.300l2.100 2.100M19.400 4.600l-2.100 2.100M6.700 17.300l-2.100 2.100")}</>,
+  paw: <>{[[5, 10, 2.3], [9.500, 5.500, 2.500], [14.500, 5.500, 2.500], [19, 10, 2.300]].map(([x, y, r]) => <circle key={x} cx={x} cy={y} r={r} fill="currentColor" />)}{P("M12 11c4 0 7 4.500 7 7.500 0 3-3.500 3.500-7 2.300C8.500 22 5 21.500 5 18.500 5 15.500 8 11 12 11z")}</>,
+  gear: <><circle cx="12" cy="12" r="6" fill="none" stroke="currentColor" strokeWidth="3.500" />{S("M12 1.500v3.500M12 19v3.500M1.500 12H5M19 12h3.500M4.600 4.600L7 7M17 17l2.400 2.400M19.400 4.600L17 7M7 17l-2.400 2.400", 3)}</>,
+  wall: P("M1.500 4h9.500v5H1.500z M12.500 4h10v5h-10z M1.500 10.500h5v5h-5z M8 10.500h7v5H8z M16.500 10.500h6v5h-6z M1.500 17h9.500v5H1.500z M12.500 17h10v5h-10z"),
+  clock: <><circle cx="12" cy="12" r="9.500" fill="none" stroke="currentColor" strokeWidth="2.500" />{S("M12 6v6.500l4.500 2.500", 2.400)}</>,
+  tee: P("M5 2h14c-.5 4-4.500 5.500-5.500 8L12 23l-1.500-13C9.500 7.500 5.500 6 5 2z"),
+  barn: P("M12 2l9.500 6v14H15v-7H9v7H2.500V8z M10 8.500h4V12h-4z"),
+  key: P("M7.500 6a6 6 0 1 1 0 12 6 6 0 0 1 0-12z M7.500 9.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5z M12.500 10.500H23v3h-2v3h-3v-3h-5.500z"),
 };
 interface EvArt { icon: string; award: string; form: string; c1: string; c2: string; }
 export const EV_ART: Record<string, EvArt> = {
@@ -40,6 +53,14 @@ export const EV_ART: Record<string, EvArt> = {
   blueline: { icon: "flag", award: "Blue Line Pennant", form: "pennant", c1: "#123fb0", c2: "#cfe0ff" },
   rivermedal: { icon: "waves", award: "River Pendant", form: "pendant", c1: "#0b5563", c2: "#8ff0e0" },
 };
+/** Tour trophies: fifteen shapes, each tour's own colors and pictures, never the same pairing twice in a tour. */
+const FORMS: [string, string][] = [["medal", "Medal"], ["cup", "Cup"], ["shield", "Shield"], ["rosette", "Rosette"], ["platter", "Platter"], ["jug", "Jug"], ["diamond", "Diamond"], ["flute", "Flute"], ["bottle", "Bottle"], ["stein", "Stein"], ["wreath", "Wreath"], ["crystal", "Crystal"], ["pennant", "Pennant"], ["pendant", "Pendant"], ["column", "Star"]];
+const PICS: Record<string, string[]> = { town: ["guests", "flag", "tee"], diner: ["coffee", "drop", "star"], river: ["fish", "waves", "drop"], bridge: ["bridge", "barn", "pencil"], season: ["leaf", "snow", "sun"], backnine: ["sunset", "clock", "moon"], peaks: ["peak", "snow", "flag"], critter: ["paw", "tree", "fish"], mill: ["gear", "clock", "wall"], stone: ["wall", "barn", "leaf"], bluetee: ["tee", "flag", "key"], guard: ["cap", "tee", "crown"], school: ["pencil", "key", "bolt"], grand: ["crown", "star", "bridge"] };
+const shift = (hex: string, k: number) => "#" + [1, 3, 5].map((i) => Math.max(0, Math.min(255, Math.round(parseInt(hex.slice(i, i + 2), 16) * k))).toString(16).padStart(2, "0")).join("");
+TOURS.forEach((t, ti) => t.ev.forEach((row, j) => {
+  const name = row.slice(4).split("|")[0], [form, word] = FORMS[(j + ti * 4) % FORMS.length], short = name.replace(/^The /, "").replace(/ (Open|Classic|Cup|Nine|Championship|Invitational|Trophy)$/, "");
+  EV_ART[t.id + (j + 1)] = { icon: PICS[t.id][(j + (j > 4 ? 1 : 0)) % 3], award: `${short} ${word}`, form, c1: shift(t.c1, [1, 1.3, .8, 1.15, .95][j % 5]), c2: t.c2 };
+}));
 const SHAPES = [
   "M24 2l19 6v17c0 11-8 18-19 21C13 43 5 36 5 25V8z", // shield
   "M24 2a22 22 0 1 1 0 44 22 22 0 0 1 0-44z", // roundel
@@ -99,6 +120,7 @@ const MARK: Record<string, ReactNode> = {
   course: <>{S("M16 43V7", 3)}{P("M18 7l17 6.500-17 6.500z")}{S("M6 40c8-9 28-9 36 0", 3)}</>,
   claremont: <>{P("M2 42c6-3 9-14 15-20 4-4 8-3 12 2 4 6 9 13 17 18z")}{S("M22 21V5", 3)}{P("M23 5l13 5-13 5z")}{S("M4 13c4-3 7 3 11 0", 2.5)}</>,
   windsor: <>{P("M24 6l21 12v5H3v-5z")}{P("M7 25h34v17h-8V34a9 7 0 0 0-18 0v8H7z")}{S("M2 44h44", 2.5)}</>,
+  grantham: <>{P("M2 34L16 11l7 10 6-7 17 20z")}{P("M34 3l7 11h-4l6 9h-7v5h-4v-5h-7l6-9h-4z")}{S("M4 40h26M36 40h8M10 45h28", 2.5)}</>,
   brinecrest: <>{S("M23 40c3-10 3-17 0-25", 3.5)}{S("M23 15c-5-6-12-6-16-1M23 15c-7-2-12 2-13 9M23 15c4-7 11-8 16-3M23 15c7-1 12 3 13 10", 3)}{S("M3 42c5-4 9 3 14 0s9 3 14 0 9 3 14 0", 3)}</>,
   island: <>{S("M4 38c5-5 10 5 16 0s11 5 16 0 6 2 8 0", 3)}{P("M10 31a14 8 0 0 1 28 0z")}{S("M24 24V6", 3)}{P("M25 6l12 4.500-12 4.500z")}</>,
   weekly: <>{P("M13 6h22v12a11 11 0 0 1-22 0z M21 29h6v7h-6z M15 36h18v6H15z")}{S("M13 10H6c0 8 3 11 8 12M35 10h7c0 8-3 11-8 12", 3)}</>,

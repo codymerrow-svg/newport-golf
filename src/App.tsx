@@ -9,7 +9,8 @@ import { MODES, modeById } from "./modes";
 import { PlayerLookup, Ramp, Sec, SwingPick, TeePick } from "./Pickers";
 import { FIELD_SIZE, medalFor, doneWithMedals, medalKey, medalScores, METALS, nth, placeOf, standing, type Place, type Standing } from "./field";
 import {SchoolMark} from "./SchoolMark";
-import { Boards, MainBoard, BadgeGrid, VersusCard } from "./Compete";
+import { Boards, MainBoard, VersusCard } from "./Compete";
+import { BadgeWall, EventCard, TourList, TrophyCase, useCareer } from "./CareerTours";
 import { AWAY, awayId, awayRound, hasBoard, layoutName, postAway, saveAway, teeOffAway, type AwayCourse, type AwayGame, type AwayLayout } from "./away";
 import { AwayBoard, AwayPage } from "./AwayPage";
 import { GUESTS, currentSeason, guestScore, invite, inviteId, inviteSeed, inviteState, seasonState, shortNames, teamScore, type Invite, type InviteKind } from "./invitational";
@@ -53,6 +54,8 @@ import { dropBall, DROP_LIES,
 } from "./game";
 
 const PLAYER = "Player 1";
+/** The swatch for a ball in the picker. */
+const ballLook = (color: string): CSSProperties => { const [a, p, b] = color.split("/"); return { background: p === "split" ? `linear-gradient(${a} 50%, ${b} 50%)` : p === "stripe" ? `linear-gradient(${a} 36%, ${b} 36% 64%, ${a} 64%)` : p === "dots" ? `radial-gradient(circle at 50% 50%, ${b} 14%, transparent 15%), radial-gradient(circle at 18% 24%, ${b} 13%, transparent 14%), radial-gradient(circle at 82% 24%, ${b} 13%, transparent 14%), radial-gradient(circle at 18% 78%, ${b} 13%, transparent 14%), radial-gradient(circle at 82% 78%, ${b} 13%, transparent 14%), ${a}` : p === "ring" ? `radial-gradient(circle, ${a} 30%, ${b} 31% 52%, ${a} 53%)` : a }; };
 const CREDITS = "Map data © OpenStreetMap contributors (ODbL) · Elevation: USGS 3DEP lidar · Weather: National Weather Service";
 type Sheet = null | "club" | "shot" | "menu" | "caddie" | "bag" | "career" | "scorecard" | "turn" | "info" | "install" | "boards" | "invite" | "leaders" | "awards" | "ranks" | "away";
 const Info = lazy(() => import("./Info"));
@@ -104,7 +107,7 @@ export default function App() {
     const aw = awayRound(x.id);
     if (aw && (x.holes.length !== aw.order.length || !teeOffAway(aw))) { setCourseMode(false); return null; }
     const ev = checkpointEvent(x);
-    const i = x.id.startsWith("trial27-") ? (x.holeIdx + 9) % 18 : (arcade[arcadeId(x.id)]?.holes[x.holeIdx] ?? x.holeIdx+1) - 1 + (ev && "dateKey" in ev ? ev.startIdx : x.backNine ? 9 : 0);
+    const i = x.id.startsWith("trial27-") ? (x.holeIdx + 9) % 18 : (arcade[arcadeId(x.id)]?.holes[x.holeIdx] ?? x.holeIdx+1) - 1 + (ev && "dateKey" in ev ? ev.startIdx : ev?.start ?? (x.backNine ? 9 : 0));
     const pins = getGeos()[i]?.hole.pins.length ?? 0; // an update can change a hole's pins mid-round: keep the round, use a pin that exists
     if (pins) return x.pin < pins ? x : { ...x, pin: x.pin % pins };
     setCourseMode(false);
@@ -204,7 +207,7 @@ export default function App() {
   const [islandOpen, setIslandOpen] = useState(false);
   const [homeMenu, setHomeMenu] = useState<string>("main"); // Frozen Open rides on the Night Nine flow (9 fixed holes)
   const daily = event && "dateKey" in event ? event : null;
-  const roundStart = daily?.startIdx ?? (backNine && !night ? 9 : 0);
+  const roundStart = daily?.startIdx ?? event?.start ?? (backNine && !night ? 9 : 0);
   const cIdx = (i: number): number => challenge ? challenge.holes[i]-1 : trial && !night && !event ? (i + 9) % 18 : roundStart + i;
   const holesInRound = event ? event.holes : night ? getGeos().length : Math.min(holes.length, getGeos().length);
   const courseHoleIdx = cIdx(Math.min(holeIdx, holesInRound - 1));
@@ -300,6 +303,7 @@ export default function App() {
   const toPin = dist(ball.pos, h.cup); const onGreen = ball.lie === "green";
   const dirToPin = norm(ball.pos, h.cup);
   const scoreTP = toRoundPar(holes);
+  const dayPars = useMemo(() => dayGeos().map((g) => g.hole.par), []), career = useCareer(golfer.done, save.rounds, dayPars);
 
   const [dragPace, setDragPace] = useState<number | null>(null);
   const onAim = (p: Pt, ft?: number) => setS((cur) => {
@@ -524,7 +528,7 @@ export default function App() {
         } else {
           tell(`Round saved: ${roundLabel}.`);
         }
-        const fresh = away ? [] : earned(save.rounds, p2.golfer.done, localDateKey()).filter((id) => !p2.golfer.done.includes(badgeKey(id)));
+        const fresh = away ? [] : earned(save.rounds, p2.golfer.done, localDateKey(), p2.golfer.xp).filter((id) => !p2.golfer.done.includes(badgeKey(id)));
         if (fresh.length) { let g3 = p2.golfer; for (const id of fresh) g3 = addXp(g3, 50, badgeKey(id)); p2.golfer = g3; setGolfer(g3); }
         setNewBadges(fresh);
         setRecap({ title: roundLabel, line: said, xp: p2.golfer.xp - golfer.xp, ev: place ? event as Event : null, place, toPar: tp, stand, opened: openedNow });
@@ -931,7 +935,7 @@ export default function App() {
           {!r?.ev && <section className="podium plain"><ModeMark id={/PGA/.test(finishedScore.model.label) ? "tour" : /Frozen/.test(finishedScore.model.label) ? "frozen" : /Night|Glow/.test(finishedScore.model.label) ? "glow" : /^Horizon/.test(finishedScore.model.label) ? "horizon" : awayRound(finishedScore.again) ? awayRound(finishedScore.again)!.course.id : "weekly"} size={64} /><strong>{fmtToPar(finishedScore.model.toPar)}</strong><small>{r?.line || finishedScore.model.label}</small></section>}
           {awayRound(finishedScore.again) ? <p className="muted small">Saved in Play Away. Your Newport rounds, handicap and career are unchanged.</p> : <section className="xp-box"><div className="card-top"><b>{titleFor(c.level)} · Level {c.level}</b><span>{r && r.xp > 0 ? `+${r.xp} XP` : ""}</span></div>
             <div className="xpbar"><i style={{ width: `${(c.xpInto / c.xpNeed) * 100}%` }} /></div><small className="muted">{c.xpInto}/{c.xpNeed} XP to level {c.level + 1}</small></section>}
-          {newBadges.length > 0 && <><h3>New badge{newBadges.length > 1 ? "s" : ""}</h3><div className="badges">{newBadges.map((id) => { const b = BADGES.find((x) => x.id === id)!; return <div key={id} className="badge got"><b>{b.name}</b><small>{b.how}</small></div>; })}</div></>}
+          {newBadges.length > 0 && <><h3>New badge{newBadges.length > 1 ? "s" : ""}</h3><div className="badges">{newBadges.slice(0, 8).map((id) => { const b = BADGES.find((x) => x.id === id)!; return <div key={id} className="badge got"><b>{b.name}</b><small>{b.how}</small></div>; })}</div>{newBadges.length > 8 && <p className="small">And {newBadges.length - 8} more. They are all in Career, under Badges.</p>}</>}
           <ShareButton label="Send my score to friends" text={scoreText(finishedScore.model.total, finishedScore.model.toPar, finishedScore.model.label, !!awayRound(finishedScore.again))} />
           <div className="next-bar row">{!finishedScore.again.startsWith("daily-") && <button type="button" className="again-btn" onClick={playAgain}>{againLabel()}</button>}<button type="button" className="primary next-btn" onClick={leave}>Main menu ›</button></div>
         </div>;
@@ -1119,21 +1123,11 @@ export default function App() {
                     <textarea aria-label="Daily result to copy" readOnly value={dailyShare.text} rows={2} onFocus={(e) => e.target.select()} />)}
               </> : <button type="button" onClick={() => startEvent(dailyLoop(localDateKey()))} disabled={!!daily}>{daily ? "Playing now" : "Play Daily 3"}</button>}
             </div></Sec>
-            {([["Main tour", (e: Event) => !e.requires, "#ffd23f"], ["Side events", (e: Event) => !!e.requires, "#5ad1c8"]] as const).map(([title, pick, color]) => <Sec key={title} title={title} color={color}>
-              <div className="season">{EVENTS.map((ev, i) => {
-                if (!pick(ev)) return null;
-                const pars = day.map((g) => g.hole.par), open = unlocked(i, doneWithMedals(golfer.done, save.rounds, pars)), medal = medalFor(ev, golfer.done, save.rounds, pars), best = bestIn(ev, save.rounds, pars), art = EV_ART[ev.id], need = ev.requires ? EVENTS.find((e) => e.id === ev.requires)!.name : EVENTS.slice(0, i).reverse().find((e) => !e.requires)?.name;
-                return <div key={ev.id} className={"ev career-ev" + (medal ? " won" : "") + (open ? "" : " locked")} style={{ "--c1": art.c1, "--c2": art.c2 } as CSSProperties}>
-                  <Crest id={ev.id} size={50} dim={!open} />
-                  <div className="ev-main"><b>{ev.name}</b><small>{ev.blurb}</small><small>{ev.holes} holes · {TEES[ev.tee]} tees · {ev.diff} · +{ev.xp} XP</small>
-                    {open ? <small className="ev-need"><span>Medals</span>{medalScores(ev).map((v, k) => <i key={k} className={"m" + (k + 1)}>{fmtToPar(v)}</i>)}{best !== null ? <span>Your best {fmtToPar(best)}, {nth(placeOf(ev, best))}</span> : null}</small> : <small className="ev-lock">Finish top three in {need} to unlock</small>}</div>
-                  <Award id={ev.id} place={medal ?? 0} size={58} />
-                  {open && <button onClick={() => startEvent(ev)} disabled={event?.id === ev.id}>{event?.id === ev.id ? "Playing now" : medal ? "Play again" : "Play"}</button>}
-                </div>;
-              })}</div></Sec>)}
+            {([["Main tour", (e: Event) => !e.requires && e.tour === undefined, "#ffd23f"], ["Side events", (e: Event) => !!e.requires, "#5ad1c8"]] as const).map(([title, pick, color]) => <Sec key={title} title={title} color={color}>
+              <div className="season">{EVENTS.filter(pick).map((ev) => <EventCard key={ev.id} ev={ev} v={career} rounds={save.rounds} pars={dayPars} playing={event?.id} start={startEvent} />)}</div></Sec>)}
+            <Sec title="Tours" color="#7dc4ff" note="Fourteen tours, ten events each. Two events in a tour are open to start, and each trophy opens the next."><TourList v={career} rounds={save.rounds} pars={dayPars} playing={event?.id} start={startEvent} /></Sec>
             <p className="muted small">Every event has the same 23 simulated players. Finish first, second or third to win its gold, silver or bronze.</p>
-            {(() => { const pars = day.map((g) => g.hole.par), got = EVENTS.map((ev) => ({ ev, m: medalFor(ev, golfer.done, save.rounds, pars) })), n = got.filter((x) => x.m).length;
-              return <Sec title={`Trophy case · ${n} of ${EVENTS.length}`} color="#ffd23f"><div className="case">{got.map(({ ev, m }) => <div key={ev.id} className={m ? "has" : ""}><Award id={ev.id} place={m ?? 0} size={66} /><small>{EV_ART[ev.id].award}</small></div>)}</div></Sec>; })()}
+            <Sec title={`Trophy case · ${career.count} of ${EVENTS.length}`} color="#ffd23f"><TrophyCase v={career} /></Sec>
             <Sec title={`Rival: ${RIVAL}`} color="#ff6b5e">
             <div className="season">{RIVAL_CHAPTERS.map((r, i) => { const won = golfer.done.includes(rivalKey(i)), open = won || i === rivalNext(golfer.done); return (
               <div key={r.title} className={"ev" + (won ? " won" : "") + (open ? "" : " locked")}>
@@ -1143,12 +1137,12 @@ export default function App() {
               </div>); })}</div>
             </Sec>
             {(() => { const ps = playStreak(save.rounds, today); return <p className="small">Days played in a row: <b>{ps.current}</b> · Best: <b>{ps.best}</b></p>; })()}
-            <Sec title="Badges" color="#c29bff"><BadgeGrid got={earned(save.rounds, golfer.done, today)} /></Sec>
+            <Sec title="Badges" color="#c29bff"><BadgeWall got={earned(save.rounds, golfer.done, today, golfer.xp)} /></Sec>
             <Sec title="Ball" color="#4aa8ff">
             <div className="balls">{BALLS.map((b) => {
               const ok = c.level >= b.level;
               return <button key={b.color} className={ballColor === b.color ? "on" : ""} disabled={!ok} onClick={() => setBallColor(b.color)} aria-label={ok ? b.name : `${b.name}, unlocks at level ${b.level}`}>
-                <i style={{ background: b.color }} /><small>{ok ? b.name : `Lv ${b.level}`}</small></button>;
+                <i style={ballLook(b.color)} /><small>{ok ? b.name : `Lv ${b.level}`}</small></button>;
             })}</div>
             </Sec>
             <Sec title="Round history" color="#a9b5ae">

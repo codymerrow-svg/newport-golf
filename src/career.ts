@@ -103,7 +103,7 @@ export function completedRounds(rounds: readonly RoundRec[]): CompletedRound[] {
       const inv = invite(r.id), vs = versus(r.id), ev = EVENTS.find(e => r.id.startsWith(roundPrefix(e))) ?? weeklyById(r.id);
       if (inv) { length = inv.holes; layout = day.slice(0, length); label = inv.title; }
       else if (vs) { length = vs.holes; layout = day.slice(0, length); label = vs.title; }
-      else if (ev) { length = ev.holes; layout = day.slice(0, length); label = ev.id === "twilight" ? "Twilight 9" : ev.name; }
+      else if (ev) { length = ev.holes; layout = day.slice(ev.start ?? 0, (ev.start ?? 0) + length); label = ev.id === "twilight" ? "Twilight 9" : ev.name; }
       else if (r.id.startsWith("front9-")) { length = 9; layout = day.slice(0, 9); label = "Front 9"; }
       else if (r.id.startsWith("back9-")) { length = 9; layout = day.slice(9, 18); label = "Back 9"; }
     }
@@ -144,10 +144,13 @@ export function playerCard(xp: number, rounds: RoundRec[]): Card {
 }
 
 // ---------- cosmetic unlocks by level ----------
+/** Plain colors are "#rrggbb"; patterned balls are "#base/pattern/#second". */
 export const BALLS: { level: number; name: string; color: string }[] = [
-  { level: 1, name: "Classic white", color: "#ffffff" }, { level: 3, name: "Optic yellow", color: "#f4ff5e" },
-  { level: 5, name: "Blaze orange", color: "#ff9a3c" }, { level: 8, name: "Hot pink", color: "#ff6fb5" },
-  { level: 12, name: "Sky blue", color: "#6fd3ff" }, { level: 16, name: "Gold", color: "#ffd24a" },
+  { level: 1, name: "Classic white", color: "#ffffff" }, { level: 1, name: "Range red stripe", color: "#ffffff/stripe/#e23b3b" }, { level: 2, name: "Lime", color: "#b8ff3d" }, { level: 3, name: "Optic yellow", color: "#f4ff5e" },
+  { level: 4, name: "Cardinal", color: "#ff4b4b" }, { level: 5, name: "Blaze orange", color: "#ff9a3c" }, { level: 6, name: "Two-tone navy", color: "#ffffff/split/#1f3f9c" }, { level: 8, name: "Hot pink", color: "#ff6fb5" },
+  { level: 9, name: "Mint", color: "#8cf5c6" }, { level: 10, name: "Yellow and pink", color: "#f4ff5e/split/#ff6fb5" }, { level: 12, name: "Sky blue", color: "#6fd3ff" }, { level: 14, name: "Grape", color: "#a06bff" },
+  { level: 16, name: "Gold", color: "#ffd24a" }, { level: 18, name: "Soccer dots", color: "#ffffff/dots/#1b1b1b" }, { level: 21, name: "Maple", color: "#d9812e/ring/#fff1cf" }, { level: 25, name: "Ladybug", color: "#ff3b3b/dots/#1b1b1b" },
+  { level: 30, name: "Glacier", color: "#dff6ff/split/#4aa8ff" }, { level: 36, name: "Midnight", color: "#23264a/ring/#ffd24a" }, { level: 43, name: "Eight ball", color: "#161616/ring/#ffffff" }, { level: 50, name: "Newport Legend", color: "#ffd24a/stripe/#0b6b3a" },
 ];
 export const TITLES: [number, string][] = [[1, "Rookie"], [3, "Weekend Hacker"], [5, "Club Regular"], [8, "Single Digit"], [12, "Club Champion"], [16, "Newport Legend"]];
 export const titleFor = (lv: number) => TITLES.filter((t) => t[0] <= lv).pop()?.[1] ?? "Rookie";

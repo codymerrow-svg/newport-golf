@@ -75,7 +75,7 @@ function cleanPrefs(x: unknown): Prefs {
   if (typeof p.teeIdx === "number") o.teeIdx = num(p.teeIdx, 0, 2, 1);
   for (const k of ["swingMode", "diff", "format"] as const) if (typeof p[k] === "string") o[k] = p[k] as string;
   if (typeof p.name === "string") o.name = p.name.slice(0, 20);
-  if (typeof p.ball === "string" && /^#[0-9a-f]{6}$/i.test(p.ball)) o.ball = p.ball;
+  if (typeof p.ball === "string" && /^#[0-9a-f]{6}(\/(split|stripe|dots|ring)\/#[0-9a-f]{6})?$/i.test(p.ball)) o.ball = p.ball;
   for (const k of ["autoFly", "gimme", "sfx", "haptics", "ladies"] as const) if (typeof p[k] === "boolean") o[k] = p[k] as boolean;
   return o;
 }

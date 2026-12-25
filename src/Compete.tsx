@@ -5,7 +5,6 @@ import { TEES, dayGeos } from "./engine/engine";
 import { DIFFS, fmtToPar } from "./game";
 import { fmtDate } from "./season";
 import { weekKey } from "./weekly";
-import { BADGES } from "./badges";
 import { Ramp, TeePick } from "./Pickers";
 import type { Versus, VersusState } from "./versus";
 
@@ -70,11 +69,6 @@ export function Boards({ name, start, tee: t0, diff: d0 }: { name: string; start
       <table className="recs"><thead><tr><th>Hole</th><th>Par</th><th>Record</th><th>Player</th></tr></thead><tbody>{dayGeos().map((g) => { const k = `${g.hole.n}-${tee}-${diff}`, f = recs === "err" ? own["rec-" + k] : recs[k]; return <tr key={g.hole.n}><td>{g.hole.n}</td><td>{g.hole.par}</td><td>{f ? <b>{f.value}</b> : "–"}</td><td>{f ? (recs === "err" ? "You" : f.name) : ""}</td></tr>; })}</tbody></table>
       <p className="muted small">First player to the lowest score keeps the record.</p></>)}
   </>;
-}
-
-export function BadgeGrid({ got }: { got: string[] }) {
-  return <><p className="muted small">{got.length} of {BADGES.length} earned</p>
-    <div className="badges">{BADGES.map((b) => <div key={b.id} className={got.includes(b.id) ? "badge got" : "badge"}><b>{b.name}</b><small>{b.how}</small></div>)}</div></>;
 }
 
 export function VersusCard({ v, st }: { v: Versus; st: VersusState }) {

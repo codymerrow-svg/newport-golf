@@ -22,7 +22,7 @@ rv.slice(1).forEach((x, i) => assert(x < rv[i]))
 let w = 0, n = 3000; for (let s = 0; s < n; s++) { const st = V.versusState(V.versus('cup-0-a'), s * 7919, lay.map(l => rec(l.par)), lay); assert.equal(st.cup.us + st.cup.them, 10); assert(st.done); if (st.won) w++ } console.log('cup win rate at even par', (w / n).toFixed(2))
 // badges ignore tour-pro rounds
 const pars = day.map(g => g.hole.par), rd = (id, f) => ({ id, date: '2026-12-21', player: 'x', tee: 1, holes: pars.map((p, i) => f(p, i)) })
-assert(!G.earned([rd('tour-1-abc', p => rec(p - 1))], [], '2026-12-21').length)
+assert.deepEqual(G.earned([rd('tour-1-abc', p => rec(p - 1))], [], '2026-12-21'), ['m_tourpro'])
 const g1 = G.earned([rd('abc', p => rec(p - 1))], [], '2026-12-21'); for (const b of ['first18', 'fair5', 'no3putt', 'bird3', 'clean9', 'gir12', 'under', 'allbird']) assert(g1.includes(b), b); assert(!g1.includes('ace') && !g1.includes('eagle'))
 const st = G.playStreak(['2026-12-19', '2026-12-20', '2026-12-21'].map((date, i) => ({ ...rd('d' + i, rec), date })), '2026-12-21'); assert.equal(st.current, 3)
 assert(G.BADGES.every(b => typeof b.how === 'string')); assert(R.checkpointEvent({ seasonId: 'club3-2026-12-21', dailyDate: null }).holes === 9)

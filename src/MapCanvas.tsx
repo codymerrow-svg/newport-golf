@@ -375,8 +375,16 @@ export default function MapCanvas(p: Props) {
     for (const f of fx.rings) drawImpact(ctx, f, X(f.pos), Y(f.pos), now - f.at, reduceImpact);
     if (!ball.holed || F) {
       if (lift > 0) { ctx.fillStyle = "rgba(0,0,0,0.3)"; ctx.beginPath(); ctx.arc(X(bp), Y(bp), 3.5, 0, Math.PI * 2); ctx.fill(); }
-      if (P.night) { ctx.shadowColor = P.ballColor && P.ballColor !== "#ffffff" ? P.ballColor : "#b6ff6a"; ctx.shadowBlur = 14; }
-      ctx.fillStyle = P.night && (!P.ballColor || P.ballColor === "#ffffff") ? "#c8ff7a" : P.ballColor || "#fff"; ctx.strokeStyle = "rgba(0,0,0,0.6)"; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(X(bp), Y(bp) - lift, F && !F.r.putt ? 6.5 : 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.shadowBlur = 0;
+      const [tint = "#ffffff", pattern, second] = (P.ballColor || "#ffffff").split("/"), R = F && !F.r.putt ? 6.5 : 4.5, bx = X(bp), by = Y(bp) - lift;
+      if (P.night) { ctx.shadowColor = tint !== "#ffffff" ? tint : "#b6ff6a"; ctx.shadowBlur = 14; }
+      ctx.fillStyle = P.night && tint === "#ffffff" ? "#c8ff7a" : tint; ctx.beginPath(); ctx.arc(bx, by, R, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
+      if (pattern) { // two-color balls tumble in the air
+        ctx.save(); ctx.beginPath(); ctx.arc(bx, by, R, 0, Math.PI * 2); ctx.clip(); ctx.translate(bx, by); if (F) ctx.rotate(now / 90); ctx.fillStyle = second; ctx.strokeStyle = second;
+        if (pattern === "split") ctx.fillRect(-R, 0, 2 * R, R); else if (pattern === "stripe") ctx.fillRect(-R, -R * .3, 2 * R, R * .6);
+        else if (pattern === "dots") { for (const [x, y] of [[0, 0], [-.7, -.55], [.7, -.55], [-.7, .6], [.7, .6]]) { ctx.beginPath(); ctx.arc(x * R, y * R, R * .27, 0, 7); ctx.fill(); } }
+        else { ctx.beginPath(); ctx.arc(0, 0, R * .5, 0, 7); ctx.lineWidth = R * .3; ctx.stroke(); } ctx.restore();
+      }
+      ctx.strokeStyle = "rgba(0,0,0,0.6)"; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(bx, by, R, 0, Math.PI * 2); ctx.stroke();
     }
     if (animating || fx.rings.length) request();
     else if (beadsLive) { if (!beadTimer.current) beadTimer.current = window.setTimeout(() => { beadTimer.current = 0; request(); }, 33); } // ~30 fps, only while putting

@@ -43,7 +43,7 @@ try {
  // tour round: nothing shared
  const before=commits.length; await tap('Bonus'); await tap('PGA Tour'); await tap('Ty Woodward'); await finish('tour'); await p.waitForTimeout(1200); assert.equal(commits.length,before,'tour rounds share nothing'); console.log('tour shares nothing')
  // career: rival + badges, then boards
- await tap('Career'); await p.locator('.badges').scrollIntoViewIfNeeded(); await shot('career'); console.log('badges earned:',await p.locator('.badge.got').count()); await p.locator('.sheet-close').tap()
+ await tap('Career'); await p.locator('.badge.got').first().scrollIntoViewIfNeeded(); await shot('career'); console.log('badges earned:',await p.locator('.badge.got').count()); await p.locator('.sheet-close').tap()
  await tap('Bonus'); await tap('Compete'); await tap('Boards'); await p.waitForTimeout(600); await shot('boards')
  for(const x of ['Pins & drives','Aces','Hole records']){await p.locator('.info-tabs button',{hasText:x}).tap();await p.waitForTimeout(300)} await shot('records'); await p.locator('.sheet-close').tap()
  const tap2=async x=>{await p.locator('.side .round').first().tap();await p.locator('.sheet .swing-pick button',{hasText:new RegExp(x)}).last().tap();await p.locator('.sheet-close').tap();await p.waitForTimeout(400)}

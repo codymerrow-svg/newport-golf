@@ -12,6 +12,7 @@ const add=(name,path,o={})=>plan.push({name,path,...o})
 for(const [t,d,m] of [['White','Amateur','One tap'],['Blue','Tour','One tap'],['Gold','Beginner','Swing meter'],['Ladies','Pro','One tap'],['Blue','Pro','Swing meter'],['White','Tour','One tap'],['Gold','Pro','One tap'],['Ladies','Amateur','One tap']])
  for(const q of ['18 holes','Front 9','Back 9'])add(`${q} ${t} ${d} ${m}`,['Quick round',q],{t,d,m,n:q[0]==='1'?18:9,post:q[0]==='1'})
 for(let i=0;i<15;i++)add('Career '+i,['Career'],{ev:i})
+for(const [k,j] of [[0,8],[0,9],[1,0],[1,1],[2,0],[2,1],[3,1],[4,0],[4,1]])add(`Tour event ${k}-${j}`,['Career'],{tour:k,j})
 add('Daily',['Bonus','Daily 3','Tee off'],{n:3}); for(let i=0;i<2;i++){add('Glow',['Bonus','Glow Golf','Tee off'],{n:9});add('Frozen',['Bonus','Frozen Open','Tee off'],{n:9});add('Trial',['Bonus','Horizon Golf','2027'],{n:18})}
 for(let i=0;i<4;i++){add('Tour '+i,['Bonus','PGA Tour','#'+i],{n:18});add('Match '+i,['Bonus','Compete','Match Play','#'+i],{n:9});add('Arcade '+i,['Bonus','Arcade','#'+i]);add('Arcade again '+i,['Bonus','Arcade','#'+i],{d:pick(['Tour','Pro']),t:pick(['Blue','Gold'])})}
 for(let i=0;i<5;i++)add('Rival '+i,['Career'],{rival:i,n:9})
@@ -21,7 +22,7 @@ for(const x of ['Weekly Tournament','Three-Club Week','Twin State Cup'])for(let 
 for(const k of ['stroke','scramble','season'])for(let i=0;i<3;i++)add(`Invite ${k} ${i}`,['Bonus','Internet Invitational','Pick your group'],{inv:k,i,...(i===2?{t:'Gold',d:'Tour'}:{})})
 for(const [m,n] of [['Skins',2],['Stableford',2],['Nassau',4]])for(let i=0;i<n;i++)add(m+' '+i,['Bonus','Compete',m,'#'+i],{n:m==='Nassau'||i===1?18:9});
 for(let i=0;i<4;i++)add('Smash '+i,['Bonus','Sugar River Smash','Hit the range'],{smash:1})
-for(const [a,b] of [['Claremont Nine',9],['Windsor Nine',9],['Brinecrest',18]])for(const [j,q] of ['Stroke play','Match play','Skins','Stableford','Nassau'].entries())add(`Away ${a} ${q}`,['Bonus','Play Away',a],{away:q,n:q==='Nassau'?18:b,t:['Blue','White','Gold','White','Blue'][j],d:['Pro','Amateur','Tour','Beginner','Amateur'][j]})
+for(const [a,b] of [['Claremont Nine',9],['Windsor Nine',9],['Brinecrest',18],['Grantham Eighteen',18]])for(const [j,q] of ['Stroke play','Match play','Skins','Stableford','Nassau'].entries())add(`Away ${a} ${q}`,['Bonus','Play Away',a],{away:q,n:q==='Nassau'?18:b,t:['Blue','White','Gold','White','Blue'][j],d:['Pro','Amateur','Tour','Beginner','Amateur'][j]})
 while(plan.length<100)add('Mix '+plan.length,['Quick round',pick(['Front 9','Back 9'])],{n:9,t:pick(['Blue','White','Gold','Ladies']),d:pick(['Beginner','Amateur','Pro','Tour']),m:pick(['One tap','Swing meter']),wild:1})
 const mine=plan.map((p,i)=>({...p,id:i})).filter(p=>ONLY?new RegExp(ONLY).test(p.name):p.id%N===wk)
 const log=(o)=>{fs.appendFileSync(`${OUT}/log-${W}.jsonl`,JSON.stringify(o)+'\n')}
@@ -42,14 +43,15 @@ for(const g of mine){
    const vis=[...document.querySelectorAll('.side button,.dock button,.pacebar,.hud,.chip,.meter,.invite-strip')].map(e=>({n:(e.getAttribute('aria-label')||e.className||e.innerText).slice(0,24),c:e.className,e,r:e.getBoundingClientRect()})).filter(x=>x.r.width&&x.r.height&&getComputedStyle(x.e).visibility!=='hidden'&&+getComputedStyle(x.e).opacity>.05)
    for(const x of vis)if(x.r.left<-1||x.r.top<-1||x.r.right>innerWidth+1||x.r.bottom>innerHeight+1)out.push('off screen: '+x.n)
    for(let i=0;i<vis.length;i++)for(let j=i+1;j<vis.length;j++){const a=vis[i],b=vis[j];if(a.e.contains(b.e)||b.e.contains(a.e))continue;const ox=Math.min(a.r.right,b.r.right)-Math.max(a.r.left,b.r.left),oy=Math.min(a.r.bottom,b.r.bottom)-Math.max(a.r.top,b.r.top);if(ox>4&&oy>4)out.push('overlap: '+a.n+' / '+b.n)}return out});for(const x of r)await bug(x.startsWith('bad')?x:x+' ('+w+') '+where)}
- let shots=0, max=0, label='', endInfo=null, ended=false; const t1=Date.now(), LIMIT=Math.min(END+30e3,t1+(g.n===18||g.ev!=null?210e3:130e3))
+ let shots=0, max=0, label='', endInfo=null, ended=false; const t1=Date.now(), LIMIT=Math.min(END+30e3,t1+(g.n===18||g.ev!=null||g.tour!=null?210e3:130e3))
  try{
   await p.goto(U); await p.locator('.home').waitFor(); await tap('Quick round'); await tap('18 holes'); await p.locator('#setup-name').fill('Tester').catch(()=>{}); await p.locator('.setup .primary').tap(); await wait(150)
-  await p.evaluate(()=>{const s=JSON.parse(localStorage.getItem('newport-save'));for(const q of Object.values(s.profiles))q.golfer.done=['twilight','qualifier','memberguest','clubchamp','fallclassic','open'].map(x=>'ev_'+x).concat([0,1,2,3].map(i=>'rival_'+i));localStorage.setItem('newport-save',JSON.stringify(s));localStorage.removeItem('newport-resume-round-v1')})
+  await p.evaluate(()=>{const s=JSON.parse(localStorage.getItem('newport-save'));for(const q of Object.values(s.profiles))q.golfer.done=['twilight','qualifier','memberguest','clubchamp','fallclassic','open','town1','town2','town3','town4','town5','town6','town7','town8','town9'].map(x=>'ev_'+x).concat([0,1,2,3].map(i=>'rival_'+i));localStorage.setItem('newport-save',JSON.stringify(s));localStorage.removeItem('newport-resume-round-v1')})
   await p.reload(); await p.locator('.home').waitFor(); await looks('home')
   if(g.t||g.d||g.m){await tap('Options');if(g.t)await p.locator('.sheet .tee-seg button',{hasText:g.t}).tap();if(g.d)await p.locator('.ramp button',{hasText:g.d}).tap();if(g.m)await p.locator('.swing-pick button',{hasText:g.m}).tap();await looks('options');await p.locator('.sheet-close').tap()}
   for(const x of g.path){await tap(x);await looks(x)}
   if(g.ev!=null){const c=p.locator('.career-ev').nth(g.ev),b=c.locator('button');if(!await b.count())throw Error('event locked '+await c.innerText());label=await c.locator('b').first().innerText();await b.tap()}
+  if(g.tour!=null){const box=p.locator('.tour-box').nth(g.tour);await box.locator('.tour-top').tap();await wait(200);await looks('tour open');const c=box.locator('.career-ev').nth(g.j);label=await c.locator('b').first().innerText();await c.locator('button').tap()}
   if(g.rival!=null){const c=p.locator('.season .ev:not(.career-ev)').nth(g.rival);label=await c.innerText();await c.locator('button').first().tap()}
   if(g.inv){const tb=p.locator('.invite button');await looks('invite picker');await p.locator('.invite').getByRole('button',{name:g.inv==='stroke'?/stroke|round|single/i:g.inv==='scramble'?/scramble/i:/season/i}).first().tap().catch(()=>{});await p.locator('.invite button',{hasText:/random/i}).first().tap();await wait(80);if(g.i===1)await p.locator('.invite button',{hasText:/18/}).first().tap().catch(()=>{});await looks('invite ready');const go=p.locator('.invite button.primary, .invite .primary').first();await go.tap()}
   if(g.away){await p.locator('.away-map').waitFor();await looks('away page');await p.locator('.away-games button',{hasText:g.away}).tap();await p.locator('.away-go').tap()}
@@ -98,7 +100,7 @@ for(const g of mine){
     await p.locator('.next-btn').tap();await wait(200);await looks('awards');const aw=await p.locator('.sheet').innerText();endInfo+=' | '+aw.replace(/\s+/g,' ').slice(0,260)
     const ag=p.locator('.again-btn');if(await ag.count()&&R()<.6){await ag.tap();await wait(500);const s=await st();if(s.next||s.home&&!g.inv)await bug('Play again went nowhere',JSON.stringify(s));else if(!s.home){if(s.sheet)await p.locator('.sheet-close').tap().catch(()=>{});await p.locator('.hit').tap();await wait(500);const a=(await st()).c;await p.locator('.side [aria-label=Menu]').tap();const m2=await p.locator('.sheet').innerText();endInfo+=' | again: '+(a?.id||'?')+' '+(a?.diff||'')}}
     else{await p.locator('.next-btn').tap();await wait(120);await looks('home after');if(!await p.locator('.home').count())await bug('Main menu button did not go home')}
-    const round=posts.filter(x=>/r18-/.test(x));if(g.away&&posts.some(x=>!/boards\/away-/.test(x)))await bug('away round posted elsewhere',posts.join());if(!g.post&&!/Career|Weekly|Trial|Invite s[te]|Nassau|(Skins|Stableford) 1/.test(g.name)&&round.length)await bug('bonus mode posted to the leaderboard',round.join())
+    const round=posts.filter(x=>/r18-/.test(x));if(g.away&&posts.some(x=>!/boards\/away-/.test(x)))await bug('away round posted elsewhere',posts.join());if(!g.post&&!/Career|Tour event|Weekly|Trial|Invite s[te]|Nassau|(Skins|Stableford) 1/.test(g.name)&&round.length)await bug('bonus mode posted to the leaderboard',round.join())
    }}
  }catch(e){await bug('crash in test: '+String(e).split('\n')[0].slice(0,120),String(e).slice(0,900))}
  log({id:g.id,name:g.name,label:label.replace(/\s+/g,' ').slice(0,60),size:w,ended,shots,max,secs:Math.round((Date.now()-t1)/1000),end:endInfo,posts:[...new Set(posts)].slice(0,8),bugs})
