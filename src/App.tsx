@@ -11,7 +11,7 @@ import { FIELD_SIZE, medalFor, doneWithMedals, medalKey, medalScores, METALS, nt
 import {SchoolMark} from "./SchoolMark";
 import { Boards, MainBoard, VersusCard } from "./Compete";
 import { BadgeWall, EventCard, TourList, TrophyCase, useCareer } from "./CareerTours";
-import { AWAY, awayId, awayRound, hasBoard, layoutName, postAway, saveAway, teeOffAway, type AwayCourse, type AwayGame, type AwayLayout, awayTip } from "./away";
+import { AWAY, awayId, awayRound, hasBoard, layoutName, postAway, saveAway, teeOffAway, type AwayCourse, type AwayGame, type AwayLayout, awayTip, markSent, resendAway } from "./away";
 import { AwayBoard, AwayPage } from "./AwayPage";
 import { GUESTS, currentSeason, guestScore, invite, inviteId, inviteSeed, inviteState, seasonState, shortNames, teamScore, type Invite, type InviteKind } from "./invitational";
 import { InviteCard, InvitePicker, InviteStrip, SeasonCard } from "./InvitePicker";
@@ -419,15 +419,19 @@ export default function App() {
     if (!entry?.eligible || !name || posting === "done" || postingRound.current === entry.id) return;
     postingRound.current = entry.id; setPosting("busy");
     try {
-      if (aw) await postAway(aw, entry.id, { name, value: entry.model.toPar, note: "", date: entry.date }, entry.tee, DIFFS.indexOf(entry.diff));
+      if (aw) await postAway(aw, entry.id, { name, value: entry.model.toPar, note: "", date: entry.date }, entry.tee, DIFFS.indexOf(entry.diff)), markSent(entry.id);
       else await postScore(entry.id, { name, toPar: entry.model.toPar, total: entry.model.total, tee: entry.tee, date: entry.date }, DIFFS.indexOf(entry.diff));
       if (postingRound.current === entry.id) { setMyName(name); setPosting("done"); }
-    } catch {
-      if (postingRound.current === entry.id) setPosting("error");
+    } catch (e) {
+      const there = / 409/.test(String(e)); if (there && aw) markSent(entry.id); // an earlier try did get through
+      if (postingRound.current === entry.id) setPosting(there ? "done" : "error");
     } finally {
       if (postingRound.current === entry.id) postingRound.current = null;
     }
   };
+
+  // Scores the boards missed earlier go up when the game opens and after each round. Not on every name change: the box fires per letter.
+  useEffect(() => { if (myName.trim()) { void resendAway(myName, finishedScore?.id); void sync(myName); } }, [finishedScore?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Auto-post: a finished, eligible round goes straight to the leaderboard when the player has a name.
   useEffect(() => { if (finishedScore?.eligible && myName.trim()) submitFinished(); }, [finishedScore?.id]); // eslint-disable-line react-hooks/exhaustive-deps

@@ -95,3 +95,22 @@ export const awayBoard = (course: string, layout: AwayLayout, tee: number, diff:
 export const hasBoard = (layout: AwayLayout): boolean => !layout.startsWith("p");
 export const fetchAway = (course: string, layout: AwayLayout, tee: number, diff: number): Promise<Feat[]> => fetchBoard(awayBoard(course, layout, tee, diff), 10);
 export const postAway = (r: AwayRound, id: string, f: Feat, tee: number, diff: number): Promise<void> => postEntry(awayBoard(r.course.id, r.layout, tee, diff), id, f);
+
+const SENT = "newport-away-sent-v1";
+const sentIds = (): string[] => { try { const x = JSON.parse(localStorage.getItem(SENT) || "[]"); return Array.isArray(x) ? x : []; } catch { return []; } };
+export const markSent = (id: string): void => { try { localStorage.setItem(SENT, JSON.stringify([...new Set([...sentIds(), id])].slice(-KEEP))); } catch { /* storage is optional */ } };
+let sending = false;
+/** Stroke rounds the online board never took (no signal, or it refused them) go up on their own next time. A round's id is its
+ *  entry id, so a second try can never double it: "already there" (409) counts as sent. One refusal stops the pass until later. */
+export async function resendAway(name: string, skip = ""): Promise<number> {
+  if (!name.trim() || sending) return 0; sending = true; let n = 0;
+  try {
+    const have = new Set(sentIds());
+    for (const r of awayDone()) {
+      const a = awayRound(r.id); if (!a || a.game !== "stroke" || !hasBoard(a.layout) || have.has(r.id) || r.id === skip || !(r.tee >= 0 && r.tee <= 2 && r.diff >= 0 && r.diff <= 3)) continue;
+      try { await postAway(a, r.id, { name: name.trim().slice(0, 20), value: r.toPar, note: "", date: r.date }, r.tee, r.diff); n++; } catch (e) { if (!/ 409/.test(String(e))) break; }
+      markSent(r.id);
+    }
+  } finally { sending = false; }
+  return n;
+}
