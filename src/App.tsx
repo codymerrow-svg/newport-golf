@@ -1,4 +1,6 @@
+import {awayNow} from "./engine/engine";
 import {lazy, Suspense} from "react";
+const ClubCareer=lazy(()=>import("./ClubCareer"));
 const SmashRange=lazy(()=>import("./SmashRange"));
 const IslandGreen=lazy(()=>import("./IslandGreen"));
 import {arcade, arcadeId, progress, challengeBag} from "./arcade";
@@ -722,6 +724,7 @@ export default function App() {
   const [autoIntro,setAutoIntro]=useState(()=>{try{return localStorage.getItem('newport-heritage-auto')!=='off'}catch{return true}})
   const visited=useRef(new Set<number>(resume ? [courseHoleIdx] : []))
   const [setupOpen, setSetupOpen] = useState<boolean>(false); // bag setup waits until the player leaves the main menu
+  const [clubOpen,setClubOpen]=useState(false);
   const [home, setHome] = useState(true); // main menu on launch
   // A shot was in the air when the page closed: it flies again and counts.
   const replayed = useRef(false);
@@ -774,6 +777,7 @@ export default function App() {
   if (islandOpen) return <Suspense fallback={<div className="app" role="status" />}><IslandGreen clubs={bagToClubs(prof.bag)} tee={teeIdx} diff={diff} swingMode={swingMode} sfx={sfx} haptics={haptics} golfer={golfer} name={myName} ballColor={ballColor} close={() => setIslandOpen(false)} /></Suspense>;
   return (
     <div className={(home && !setupOpen ? "app is-home" : "app") + (away && !home ? " away-on" : "") + (hudOpen ? " hud-open" : "") + (meterActive ? " map-lock" : "") + (finishedScore && (sheet === "scorecard" || sheet === "awards") ? " is-done" : "")} style={away && !home ? { "--c1": away.course.c1, "--c2": away.course.c2, "--ink": away.course.ink, "--hi": away.course.hi, "--bf": away.course.font } as CSSProperties : undefined}>
+      {clubOpen && <Suspense fallback={<div className="boot">Loading club…</div>}><ClubCareer owner={login?.id??"guest"} close={()=>setClubOpen(false)}/></Suspense>}
       {rangeOpen && <Suspense fallback={<div role="status">Loading range…</div>}><SmashRange close={()=>setRangeOpen(false)}/></Suspense>}
       {intro && !flight && !night && !away && <Heritage hole={courseHoleIdx} tee={teeIdx} cup={h.cup} onDone={()=>setIntro(false)}/>}
       {fly !== null && !flight && <Heritage hole={fly} tee={teeIdx} cup={dayGeos()[fly].center} geos={dayGeos()} onDone={() => setFly(null)} />}
@@ -1119,6 +1123,7 @@ export default function App() {
         return (
           <div className="sheet tall">
             <SheetHeader title="Career" onClose={() => setSheet(null)} />
+            {getGeos()===dayGeos() && !awayNow() && dayGeos().length===18 && !flight && <button className="primary" onClick={()=>setClubOpen(true)}>Club Career · Build your golfer</button>}
             {!login ? (
               <>
                 <p className="muted small">Make a name and PIN to save your profile (bag, level, rounds) online and play it from any phone. Anyone with your name and PIN can open it, so keep the PIN to yourself.</p>

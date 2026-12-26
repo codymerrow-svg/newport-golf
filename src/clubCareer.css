@@ -1,0 +1,135 @@
+.cc {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: linear-gradient(160deg, #0b2419, #101914 62%);
+  color: #eff7ee;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: calc(14px + env(safe-area-inset-top)) 16px
+    calc(30px + env(safe-area-inset-bottom));
+  font: 16px/1.4 system-ui;
+  text-align: left;
+}
+.ccinner {
+  max-width: 520px;
+  margin: auto;
+}
+.cc header,
+.cc nav,
+.ccrow,
+.ccbar,
+.ccdock > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+}
+.cc header {
+  margin-bottom: 16px;
+}
+.cc h1,
+.cc h2 {
+  font: bold italic 28px/1.12 system-ui;
+  letter-spacing: -1px;
+  text-transform: uppercase;
+  margin: 5px 0;
+}
+.cc h2 {
+  font-size: 24px;
+}
+.cc small {
+  display: block;
+  color: #f8d454;
+  font: bold 11px/1.45 system-ui;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+}
+.cc p {
+  font: 14px/1.48 system-ui;
+  color: #ceded3;
+  margin: 9px 0;
+}
+.cc nav {
+  margin: 14px 0 22px;
+}
+.cc button,
+.cc select {
+  background: #263b31;
+  color: white;
+  border: 1px solid #40554a;
+  min-height: 44px;
+  font: 700 15px system-ui;
+  border-radius: 12px;
+  padding: 8px 12px;
+  touch-action: manipulation;
+}
+.cc nav button,
+.ccdock .green {
+  flex: 1;
+  padding-inline: 4px;
+}
+.cc button[aria-pressed="true"],
+.cc .green {
+  background: #35c87b;
+  color: #031e10;
+}
+.cc button:disabled {
+  color: #adc1b4;
+  background: #1a2821;
+}
+.cc article {
+  border: 1px solid #42564b;
+  border-radius: 17px;
+  background: #1e3026;
+  padding: 15px;
+  margin: 12px 0;
+}
+.cc article > .green {
+  width: 100%;
+  margin-top: 8px;
+}
+.ccrow {
+  min-height: 58px;
+  border-bottom: 1px solid #35473e;
+}
+.cc progress {
+  width: 100%;
+  accent-color: #3acb86;
+}
+.cc.play {
+  padding: 0;
+  overflow: hidden;
+  --safe-t: 95px;
+  --safe-b: 120px;
+}
+.ccbar,
+.ccdock {
+  position: absolute;
+  left: 9px;
+  right: 9px;
+  background: #101e16ed;
+  padding: 12px;
+  border-radius: 16px;
+}
+.ccbar {
+  top: calc(6px + env(safe-area-inset-top));
+}
+.ccdock {
+  bottom: calc(6px + env(safe-area-inset-bottom));
+}
+.ccdock small:last-child {
+  font-size: 9px;
+  letter-spacing: 0;
+  color: #afc6b4;
+}
+.ccdock > div {
+  margin: 6px 0;
+}
+.ccdock select {
+  max-width: 30%;
+  padding: 3px;
+}
+.cc [role="alert"] {
+  color: #ffbcaf;
+}
