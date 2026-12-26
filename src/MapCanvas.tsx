@@ -205,7 +205,7 @@ export default function MapCanvas(p: Props) {
     const at = turn(P.ball.pos, turnOf()), y = (q: Pt) => H / 2 - (q[1] - v.cy) * v.s, by = y(at), cy = y(P.h.cup), span = by - cy;
     if ((by <= bot && cy >= top) || span < 0) return v;
     if (span <= bot - top) { const to = by > bot ? bot : top + span; return { ...v, cy: v.cy - (by - to) / v.s }; }
-    const s = v.s * Math.max(0.6, (bot - top) / span); return { ...v, s, cy: at[1] + (H / 2 - (H - bot)) / s };
+    const s = v.s * Math.max(H < 620 ? 0.48 : 0.6, (bot - top) / span); return { ...v, s, cy: at[1] + (H / 2 - (H - bot)) / s };
   };
   const viewFit = (): View => {
     const { h } = propsRef.current, ball = { pos: turn(propsRef.current.ball.pos, turnOf()) }; const { w, h: H } = sizeRef.current;

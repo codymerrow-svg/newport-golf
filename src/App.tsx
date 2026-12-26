@@ -4,6 +4,8 @@ const IslandGreen=lazy(()=>import("./IslandGreen"));
 import {arcade, arcadeId, progress, challengeBag} from "./arcade";
 import {bonus, routes, schools, schoolBag, standings} from "./bonus28";
 import {PROS, proBag, tourPro} from "./tour";
+import { tourBoard, tourEvent, tourLine, type TourBoard } from "./tourfield";
+import { TourStrip, TourTable } from "./TourBoard";
 import { Award, Crest, EV_ART, ModeMark } from "./Emblems";
 import { MODES, modeById } from "./modes";
 import { PlayerLookup, Ramp, Sec, SwingPick, TeePick } from "./Pickers";
@@ -99,7 +101,7 @@ function SheetHeader({ title, onClose }: { title: string; onClose?: () => void }
 
 type InfoTab = "modes" | "holes" | "greens" | "2028";
 /** What the round earned, shown after the scorecard. */
-interface Recap { title: string; line: string; xp: number; ev: Event | null; place: number; toPar: number; stand: Standing | null; opened: string; }
+interface Recap { title: string; line: string; xp: number; ev: Event | null; place: number; toPar: number; stand: Standing | null; opened: string; tour?: TourBoard | null; }
 
 export default function App() {
   const save0 = useRef<SaveV1>(loadSave()).current;
@@ -411,6 +413,7 @@ export default function App() {
   const goal = challenge ? progress(gameId,holes,roundLayout().map(g=>g.par)) : "";
   const vsState = vs ? versusState(vs, seed, holes, roundLayout()) : null;
   const coursePar = () => dayGeos().reduce((t, g) => t + g.hole.par, 0);
+  const tourNow = useMemo(() => pro >= 0 && !finishedScore ? tourBoard(roundId.current, pro, DIFFS.indexOf(diff), holes, getGeos().map((g) => g.hole.par)) : null, [holes, finishedScore, diff, pro, roundId.current]); // eslint-disable-line react-hooks/exhaustive-deps
   const majNow = useMemo(() => { const st = maj ? loadMajor() : null; return maj && st?.tag === maj.tag ? majorBoard(st, finishedScore ? undefined : { round: maj.round, holes }) : null; }, [holes, finishedScore, roundId.current]); // eslint-disable-line react-hooks/exhaustive-deps
   const invState = inv ? inviteState(inv, seed, holes, roundLayout(), coursePar()) : null;
   const roundLabel = inv?.title || vs?.title || challenge?.name || special.title || (pro >= 0 ? "PGA Tour · " + PROS[pro].name : "") || (maj ? `${MAJOR.name} · Round ${maj.round + 1}` : "") || (away ? `${away.course.name} · ${layoutName(away.course, away.layout)}` : "") || (night ? (frozen ? "Frozen Open" : "Glow Golf") : event?.name ?? (trial ? "Horizon Golf 2027" : holesInRound === 9 ? (backNine ? "Back 9" : "Front 9") : "18 holes"));
@@ -486,6 +489,7 @@ export default function App() {
         postingRound.current = null;
         setScoreName(myName.trim()); setPosting("idle"); setSheet("scorecard");
         const tp = toRoundPar(nh); let place = 0, stand: Standing | null = null, said = "", openedNow = "";
+        const tourEnd = pro >= 0 ? tourBoard(roundId.current, pro, DIFFS.indexOf(diff), nh, getGeos().map((g) => g.hole.par)) : null;
         const tell = (text: string) => { said = text; }; // shown on the Awards page
         if (daily) {
           const milestone = dailyKey(date);
@@ -542,12 +546,12 @@ export default function App() {
           const msg = `${frozen ? "Frozen Open" : "Glow Golf"} done: ${fmtToPar(tp)}${best === undefined ? "" : tp < best ? ". New best!" : `. Your best is ${fmtToPar(best)}`}${best !== undefined && tp < best ? "" : "."}`;
           tell(msg);
         } else {
-          tell(`Round saved: ${roundLabel}.`);
+          tell(tourEnd ? tourLine(tourEnd) : `Round saved: ${roundLabel}.`);
         }
         const fresh = away ? [] : earned(save.rounds, p2.golfer.done, localDateKey(), p2.golfer.xp).filter((id) => !p2.golfer.done.includes(badgeKey(id)));
         if (fresh.length) { let g3 = p2.golfer; for (const id of fresh) g3 = addXp(g3, 50, badgeKey(id)); p2.golfer = g3; setGolfer(g3); }
         setNewBadges(fresh);
-        setRecap({ title: roundLabel, line: said, xp: p2.golfer.xp - golfer.xp, ev: place ? event as Event : null, place, toPar: tp, stand, opened: openedNow });
+        setRecap({ title: roundLabel, line: said, xp: p2.golfer.xp - golfer.xp, ev: place ? event as Event : null, place, toPar: tp, stand, opened: openedNow, tour: tourEnd });
         if (!away) void sync(myName);
       } else {
         // auto-advance to the next hole still to play
@@ -653,7 +657,7 @@ export default function App() {
     startQuick(18, false); setCourseMode("tiger");
     roundId.current = "tour-" + i + "-" + Math.random().toString(36).slice(2);
     setSeed(Math.floor(Math.random() * 1e9)); setBall(freshBall(holeCtx(0, teeIdx)));
-    setChip({ text: "PGA Tour · Tiger Tees: " + PROS[i].name + ", " + PROS[i].nick + ". Black tees, about 6,870 yards.", key: Date.now() });
+    setChip({ text: `${tourEvent(roundId.current)}. 40 players, Black tees.`, key: Date.now() });
   };
   const startTrial = () => {
     startQuick(18, false); setTrial(true); roundId.current = "trial27-" + Math.random().toString(36).slice(2);
@@ -816,6 +820,7 @@ export default function App() {
         )}
       </button>}
       {!setupOpen && !home && majNow && !finishedScore && <MajorStrip b={majNow} open={() => { setHudOpen(false); setSheet("leaders"); }} />}
+      {!setupOpen && !home && tourNow && <TourStrip b={tourNow} open={() => { setHudOpen(false); setSheet("leaders"); }} />}
       {!setupOpen && invState && inv && <InviteStrip v={inv} st={invState} open={() => { setHudOpen(false); setSheet("leaders"); }} />}
       {!setupOpen && hudOpen && <button type="button" className="hud-scorecard" onClick={openScorecard}>Scorecard</button>}
 
@@ -922,6 +927,7 @@ export default function App() {
           <SheetHeader title={finishedScore ? "Round summary" : "Scorecard"} onClose={finishedScore ? undefined : () => setSheet(null)} />
           {challenge && <div className="arc-goal"><b>{goal}</b><p>{challenge.detail}</p></div>}
           {inv?.season && finishedScore && <SeasonCard st={seasonOf(inv)} />}
+          {(tourNow ?? (finishedScore && recap?.tour)) && <TourTable b={(tourNow ?? recap!.tour)!} />}
           {majNow && <><p className="major-line"><b>{boardLine(majNow)}</b></p><MajorTable b={majNow} /></>}
           {invState && <InviteCard title={inv!.title} st={invState} holes={roundLayout().filter((_, i) => holes[i]?.score != null).map((l) => l.n)} />}
           {vs && vsState && <VersusCard v={vs} st={vsState} />}
@@ -1020,6 +1026,7 @@ export default function App() {
           <AwayPage key={awayAt.id} course={awayAt} tee={teeIdx} diff={DIFFS.indexOf(diff)} setTee={(t) => { setTeeIdx(t); setLadies(false); }} start={(g, f, l) => { setHome(false); setHomeMenu("main"); startAway(awayAt, g, f, l); }} />
         </div>
       )}
+      {sheet === "leaders" && tourNow && <div className="sheet tall"><SheetHeader title={tourNow.event} onClose={() => setSheet(null)} /><TourTable b={tourNow} /></div>}
       {sheet === "leaders" && majNow && (
         <div className="sheet tall">
           <SheetHeader title="Leaderboard" onClose={() => setSheet(null)} />

@@ -704,7 +704,7 @@ html.ios-app :is(.setup, .home) { bottom: calc(-1 * var(--cut)); }
 .major-table td:nth-child(2) { white-space: nowrap; } .major-table tr.out td { opacity: .62; } .major-table tr.gap td { text-align: center; opacity: .6; } .major-line { margin: 4px 0 8px; font-size: 16px; }
 .away.major .away-games button { padding: 8px 6px; gap: 2px; } .away.major .away-games small { font-size: 12px; opacity: .85; line-height: 1.25; } .major-diff button { flex: 1 1 22%; }
 .major-rules { margin: 14px 0; padding-left: 20px; display: grid; gap: 6px; font-size: 14.5px; line-height: 1.4; } .major-prize { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 10px 0; } .major-prize p { margin: 0; } .major-prize small { display: block; font-size: 13px; opacity: .85; }
-.major-strip { background: linear-gradient(90deg, #0f2c21ee, #1e5a3eee); }
+.tour-strip { background: linear-gradient(90deg, #12203aee, #2a4a86ee); } .major-strip { background: linear-gradient(90deg, #0f2c21ee, #1e5a3eee); }
 .major-table table { width: 100%; } .major-table td:nth-child(2), .major-table th:nth-child(2) { width: 60%; text-align: left; }
 @media (orientation: portrait) and (max-height: 700px) { .app.hud-open :is(.chip, .pacebar) { display: none; } } /* the opened top bar needs the room; tap it to close */
 @media (orientation: portrait) and (max-height: 620px) { .app.hud-open .side:has(> :nth-child(4)) { display: grid; grid-template-columns: auto auto; gap: 6px; direction: rtl; } } /* four side buttons under the opened top bar on the smallest phones: two by two */

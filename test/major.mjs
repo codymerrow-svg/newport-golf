@@ -6,7 +6,7 @@ import {createRequire} from 'node:module'
 await build({stdin:{contents:"export * from './src/major';export {awayRound,awayDone} from './src/away';export {versus} from './src/versus';export {springConditions} from './src/weather';export * from './src/engine/engine'",resolveDir:'.'},bundle:true,platform:'node',format:'cjs',outfile:'/tmp/major-test.cjs',logLevel:'error'})
 const box=new Map();globalThis.localStorage={getItem:k=>box.get(k)??null,setItem:(k,v)=>box.set(k,String(v)),removeItem:k=>box.delete(k)}
 const F=createRequire(import.meta.url)('/tmp/major-test.cjs');F.initEngine(JSON.parse(fs.readFileSync('public/course.json','utf8')));F.addAway(JSON.parse(fs.readFileSync('public/away/rosinwood.json','utf8')))
-const pars=F.awayGeos('rosinwood').map(g=>g.hole.par);assert.equal(pars.reduce((a,b)=>a+b),72);assert.equal(new Set(F.FIELD).size,43)
+const pars=F.awayGeos('rosinwood').map(g=>g.hole.par);assert.equal(pars.reduce((a,b)=>a+b),72);assert.equal(new Set(F.fieldNames('11abc')).size,43);assert.equal(F.YOU,43);assert.deepEqual(F.fieldNames('11abc'),F.fieldNames('11abc'));assert.notDeepEqual(F.fieldNames('11abc').slice(4),F.fieldNames('11abd').slice(4))
 const card=d=>pars.map((p,i)=>i<Math.abs(d)?p+Math.sign(d):p),live=(r,n)=>({round:r,holes:pars.map((p,i)=>({score:i<n?p:null,putts:2,fir:null,gir:null}))})
 for(const [t,d] of [[1,1],[0,3],[2,0]]){const tag=F.newTag(t,d,123456789);assert.deepEqual(F.setupOf(tag),{tee:t,diff:d,seed:123456789});const id=F.majorId(tag,2)+'abc';assert.deepEqual(F.majorRound(id),{tag,round:2});assert.equal(F.awayRound(id).game,'major');assert.equal(F.versus(id),null)}
 assert.equal(F.majorRound('away-rosinwood-stroke0-all-xyz'),null);assert.equal(F.majorRound('away-rosinwood-major9-all-11a-x'),null)

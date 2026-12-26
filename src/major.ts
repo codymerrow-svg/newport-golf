@@ -3,11 +3,13 @@
 // Finished rounds live on this phone; nothing here reaches Newport's rounds, handicap, career or leaderboard.
 import { awayGeos, mulberry, type HoleRec } from "./engine/engine";
 import { PROS } from "./tour";
+import { drawNames, surname } from "./tournames";
 
 export const MAJOR = { course: "rosinwood", name: "Rosinwood Invitational", prize: "Golden Pinecone", rounds: 4, keep: 22 };
-const NAMES = ["Wes Calloway", "Beau Tillery", "Anders Lindqvist", "Cormac Doyle", "Mateo Rivas", "Hank Purcell", "Kenji Arakawa", "Pieter van Rooyen", "Dale Whitcomb", "Julian Frost", "Sung-min Baek", "Theo Marchetti", "Colt Brannigan", "Oskar Nyberg", "Reggie Fontaine", "Nate Holloway", "Diego Santamaria", "Ewan Kincaid", "Marcus Bellamy", "Will Tarrant", "Hugo Delacroix", "Jarrett Pike", "Emeka Okoro", "Sam Yarborough", "Lachlan Reeve", "Tomasz Zielinski", "Cal Overstreet", "Rafa Ibarra", "Graham Pell", "Trey Maddox", "Niko Virtanen", "Austin Crowder", "Felix Brandt", "Shane Gallagher", "Arjun Mehra", "Boone Lockhart", "Simon Ashdown", "Jae-won Lim", "Curtis Vance"];
-export const FIELD: string[] = [...PROS.map((p) => p.name), ...NAMES];
-export const YOU = FIELD.length;
+const names = new Map<string, string[]>();
+/** The 43 you are up against: the four tour pros, plus 39 drawn fresh from the big list for each tournament. */
+export function fieldNames(tag: string): string[] { let f = names.get(tag); if (!f) { f = [...PROS.map((p) => p.name), ...drawNames(setupOf(tag).seed, 39)]; names.set(tag, f); } return f; }
+export const YOU = PROS.length + 39;
 /** What an average player in the field shoots, against par, by [Beginner, Amateur, Pro, Tour] and [tournament, members', gold] tees. */
 export const LEVEL: number[][] = [[2, -.5, -1], [3, .5, 0], [4.5, 2.5, 1.5], [6, 4, 3]];
 
@@ -46,8 +48,8 @@ export function majorBoard(s: MajorState, live?: { round: number; holes: HoleRec
   const par = (k: number) => pars[k] ?? 4, sum = (f: (k: number) => number, ks: number[]) => ks.reduce((t, k) => t + f(k) - par(k), 0), all = Array.from({ length: 18 }, (_, k) => k);
   const raw = Array.from({ length: YOU + 1 }, (_, i): MajorRow => {
     const you = i === YOU, at = (r: number) => (k: number) => (you ? (r < done ? s.cards[r][k] : on!.holes[k].score ?? par(k)) : fieldScore(s.tag, i, r, k, par(k)));
-    const rounds = Array.from({ length: done }, (_, r) => sum(at(r), all)), today = seen.length ? sum(at(done), seen) : null, name = you ? "You" : FIELD[i];
-    return { i, name, short: you ? "You" : name.split(" ").slice(1).join(" "), you, rounds, today, total: rounds.reduce((a, b) => a + b, 0) + (today ?? 0), out: false, place: 0, tied: false, last: done === 4 ? [rounds[3], sum(at(3), all.slice(9)), sum(at(3), all.slice(12)), sum(at(3), [17])] : [] };
+    const rounds = Array.from({ length: done }, (_, r) => sum(at(r), all)), today = seen.length ? sum(at(done), seen) : null, name = you ? "You" : fieldNames(s.tag)[i];
+    return { i, name, short: you ? "You" : surname(name), you, rounds, today, total: rounds.reduce((a, b) => a + b, 0) + (today ?? 0), out: false, place: 0, tied: false, last: done === 4 ? [rounds[3], sum(at(3), all.slice(9)), sum(at(3), all.slice(12)), sum(at(3), [17])] : [] };
   });
   let line: number | null = null;
   if (done >= 2) { const half = raw.map((r) => r.rounds[0] + r.rounds[1]).sort((a, b) => a - b); line = half[MAJOR.keep - 1]; for (const r of raw) if (r.rounds[0] + r.rounds[1] > line) { r.out = true; r.rounds = r.rounds.slice(0, 2); r.today = null; r.total = r.rounds[0] + r.rounds[1]; } }
