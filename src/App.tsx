@@ -785,7 +785,7 @@ export default function App() {
     if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
     return () => window.removeEventListener("beforeinstallprompt", onPrompt);
   }, []);
-  useEffect(() => { if (!home && prof.bag.length === 0) setSetupOpen(true); }, [home, prof.bag.length]);
+  useEffect(() => { if (!home && prof.bag.length === 0 && !roadRound(roundId.current)) setSetupOpen(true); }, [home, prof.bag.length]);
   const [homeTip, setHomeTip] = useState("Play Newport Golf Club, hole by hole.");
   const [drv, setDrv] = useState<number>(prof.bag.find((b) => b.id === "D")?.carry ?? 230);
   const [draft, setDraft] = useState<BagEntry[]>(() => (prof.bag.length ? prof.bag : bagFromDriver(230)));
