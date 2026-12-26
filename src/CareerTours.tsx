@@ -16,7 +16,7 @@ export function useCareer(done: string[], rounds: RoundRec[], pars: number[]): C
 interface EvProps { v: CareerView; rounds: RoundRec[]; pars: number[]; playing: string | undefined; start: (e: Event) => void; }
 export function EventCard({ ev, v, rounds, pars, playing, start }: EvProps & { ev: Event }) {
   const i = EVENTS.indexOf(ev), open = unlocked(i, v.done), medal = v.medals.get(ev.id), best = bestIn(ev, rounds, pars), art = EV_ART[ev.id];
-  const lock = ev.tour !== undefined ? `Win ${ev.step! - 1} ${ev.step === 2 ? "trophy" : "trophies"} in this tour to unlock` : `Finish top three in ${ev.requires ? EVENTS.find((e) => e.id === ev.requires)!.name : EVENTS.slice(0, i).reverse().find((e) => !e.requires)?.name} to unlock`;
+  const lock = ev.tour !== undefined && trophies(v.done) < TOURS[ev.tour].need ? `Opens with this tour at ${TOURS[ev.tour].need} trophies` : ev.tour !== undefined ? `Win ${ev.step! - 1} ${ev.step === 2 ? "trophy" : "trophies"} in this tour to unlock` : `Finish top three in ${ev.requires ? EVENTS.find((e) => e.id === ev.requires)!.name : EVENTS.slice(0, i).reverse().find((e) => !e.requires)?.name} to unlock`;
   return <div className={"ev career-ev" + (medal ? " won" : "") + (open ? "" : " locked")} style={{ "--c1": art.c1, "--c2": art.c2 } as CSSProperties}>
     <Crest id={ev.id} size={50} dim={!open} />
     <div className="ev-main"><b>{ev.name}</b><small>{ev.blurb}</small><small>{ev.start ? "Back nine" : ev.holes === 9 ? "Front nine" : "18 holes"} · {TEES[ev.tee]} tees · {ev.diff} · +{ev.xp} XP</small>
