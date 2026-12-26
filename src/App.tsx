@@ -202,7 +202,7 @@ export default function App() {
     try {
       if (mode === "create") {
         const lg = await createCareer(cName, cPin, exportSave(save));
-        storage().setItem(CAREER_KEY, JSON.stringify(lg)); moveCheckpoint(storage(), login?.id ?? "", lg.id); setLogin(lg); setMyName(lg.name); setCMsg("Career created. Your progress now saves to the cloud.");
+        storage().setItem(CAREER_KEY, JSON.stringify(lg)); moveCheckpoint(storage(), login?.id ?? "", lg.id); setLogin(lg); setMyName(lg.name); setCMsg("Profile created. Your progress now saves to the cloud.");
       } else {
         const r = await loadCareer(cName, cPin);
         const merged = importSave(emptySave(), r.save, PLAYER).save; merged.prefs = { ...merged.prefs, name: r.login.name }; if (!merged.road && save.road) merged.road = save.road;
@@ -528,7 +528,7 @@ export default function App() {
           setGolfer(g2); p2.golfer = g2;
           endEvent(); setHoleIdx(0); setHoles(emptyHoles()); visited.current.add(0);
           roundId.current = Math.random().toString(36).slice(2);
-          said = `Daily 3 complete: ${fmtToPar(tp)}.`; setChip({ text: `Daily 3 complete: ${fmtToPar(tp)}${xp ? ` · +${xp} XP` : ""}. Find your result in Career.`, key: Date.now() });
+          said = `Daily 3 complete: ${fmtToPar(tp)}.`; setChip({ text: `Daily 3 complete: ${fmtToPar(tp)}${xp ? ` · +${xp} XP` : ""}. Find your result in Local Legend.`, key: Date.now() });
         } else if (event && weekGame) {
           const fin = "fin_" + event.id, first = !out.golfer.done.includes(fin);
           const best = claim((weekGame.kind === "weekly" ? "wk-" : "c3-") + weekGame.week, { name: myName.trim(), date, value: tp, note: "" });
@@ -569,7 +569,7 @@ export default function App() {
           if (place <= 3 && !g2.done.includes(medalKey(ev, place as Place))) { g2 = addXp(g2, 0, medalKey(ev, place as Place)); setGolfer(g2); p2.golfer = g2; }
           const allWon = EVENTS.every((e) => g2.done.includes(wonKey(e))); const opened = EVENTS.filter((_, i) => unlocked(i, g2.done) && !unlocked(i, out.golfer.done)).map(e => e.name).join(", ");
           openedNow = opened;
-          const msg = won ? `${ev.name}: ${nth(place)} of ${FIELD_SIZE} at ${fmtToPar(tp)}. ${METALS[place - 1]} ${EV_ART[ev.id]?.award ?? "medal"}!${firstWin ? ` +${ev.xp} XP.` : ""}${opened ? ` ${opened} unlocked.` : firstWin && allWon ? " Every career event won!" : ""}` : `${ev.name}: ${nth(place)} of ${FIELD_SIZE} at ${fmtToPar(tp)}. Top three needed ${fmtToPar(ev.target)}.`;
+          const msg = won ? `${ev.name}: ${nth(place)} of ${FIELD_SIZE} at ${fmtToPar(tp)}. ${METALS[place - 1]} ${EV_ART[ev.id]?.award ?? "medal"}!${firstWin ? ` +${ev.xp} XP.` : ""}${opened ? ` ${opened} unlocked.` : firstWin && allWon ? " Every Local Legend event won!" : ""}` : `${ev.name}: ${nth(place)} of ${FIELD_SIZE} at ${fmtToPar(tp)}. Top three needed ${fmtToPar(ev.target)}.`;
           endEvent(); setHoleIdx(0); setHoles(emptyHoles()); visited.current.add(0);
           roundId.current = Math.random().toString(36).slice(2);
           tell(msg);
@@ -1017,9 +1017,9 @@ export default function App() {
           {r?.stand && <><h3>Final standings</h3><ol className="field">{r.stand.rows.map((x, i) => ({ x, at: 1 + r.stand!.rows.filter((y) => y.score < x.score).length, i })).filter(({ x, i }) => i < 5 || x.you).map(({ x, at, i }) => <li key={i} className={x.you ? "you" : ""}><i>{at}</i><span>{x.name}</span><b>{fmtToPar(x.score)}</b></li>)}</ol><p className="muted small">Other players are simulated.</p></>}
           {majorRound(finishedScore.again) && loadMajor() && <MajorResult b={majorBoard(loadMajor()!)} />}
           {!r?.ev && !majorRound(finishedScore.again) && <section className="podium plain"><ModeMark id={/PGA/.test(finishedScore.model.label) ? "tour" : /Frozen/.test(finishedScore.model.label) ? "frozen" : /Night|Glow/.test(finishedScore.model.label) ? "glow" : /^Horizon/.test(finishedScore.model.label) ? "horizon" : awayRound(finishedScore.again) ? awayRound(finishedScore.again)!.course.id : "weekly"} size={64} /><strong>{fmtToPar(finishedScore.model.toPar)}</strong><small>{r?.line || finishedScore.model.label}</small></section>}
-          {majorRound(finishedScore.again) ? <p className="muted small">Your Newport rounds, handicap and career are unchanged.</p> : awayRound(finishedScore.again) ? <p className="muted small">Saved in Play Away. Your Newport rounds, handicap and career are unchanged.</p> : <section className="xp-box"><div className="card-top"><b>{titleFor(c.level)} · Level {c.level}</b><span>{r && r.xp > 0 ? `+${r.xp} XP` : ""}</span></div>
+          {majorRound(finishedScore.again) ? <p className="muted small">Your Newport rounds, handicap and Local Legend progress are unchanged.</p> : awayRound(finishedScore.again) ? <p className="muted small">Saved in Play Away. Your Newport rounds, handicap and Local Legend progress are unchanged.</p> : <section className="xp-box"><div className="card-top"><b>{titleFor(c.level)} · Level {c.level}</b><span>{r && r.xp > 0 ? `+${r.xp} XP` : ""}</span></div>
             <div className="xpbar"><i style={{ width: `${(c.xpInto / c.xpNeed) * 100}%` }} /></div><small className="muted">{c.xpInto}/{c.xpNeed} XP to level {c.level + 1}</small></section>}
-          {newBadges.length > 0 && <><h3>New badge{newBadges.length > 1 ? "s" : ""}</h3><div className="badges">{newBadges.slice(0, 8).map((id) => { const b = BADGES.find((x) => x.id === id)!; return <div key={id} className="badge got"><b>{b.name}</b><small>{b.how}</small></div>; })}</div>{newBadges.length > 8 && <p className="small">And {newBadges.length - 8} more. They are all in Career, under Badges.</p>}</>}
+          {newBadges.length > 0 && <><h3>New badge{newBadges.length > 1 ? "s" : ""}</h3><div className="badges">{newBadges.slice(0, 8).map((id) => { const b = BADGES.find((x) => x.id === id)!; return <div key={id} className="badge got"><b>{b.name}</b><small>{b.how}</small></div>; })}</div>{newBadges.length > 8 && <p className="small">And {newBadges.length - 8} more. They are all in Local Legend, under Badges.</p>}</>}
           <ShareButton label="Send my score to friends" text={scoreText(finishedScore.model.total, finishedScore.model.toPar, finishedScore.model.label, !!awayRound(finishedScore.again))} />
           <div className="next-bar row">{!finishedScore.again.startsWith("daily-") && <button type="button" className="again-btn" onClick={playAgain}>{againLabel()}</button>}<button type="button" className="primary next-btn" onClick={leave}>Main menu ›</button></div>
         </div>;
@@ -1114,7 +1114,7 @@ export default function App() {
         </div>
       )}
       {sheet === "menu" && (() => {
-        const lockTees = !!event || !!maj || !!roadEv || night || holeLive, why = roadEv ? "Career events set their own tees and difficulty." : maj ? "The Invitational keeps the same tees and difficulty for all four rounds." : event ? `${event.name} has its own tees, difficulty and weather.` : night ? `Fixed tees on ${frozen ? "the Frozen Open" : "Glow Golf"}.` : holeLive ? "Finish this hole to change holes or tees." : undefined;
+        const lockTees = !!event || !!maj || !!roadEv || night || holeLive, why = roadEv ? "Road to the Tour sets its own tees and difficulty." : maj ? "The Invitational keeps the same tees and difficulty for all four rounds." : event ? `${event.name} has its own tees, difficulty and weather.` : night ? `Fixed tees on ${frozen ? "the Frozen Open" : "Glow Golf"}.` : holeLive ? "Finish this hole to change holes or tees." : undefined;
         const openInfo = (tab: InfoTab, n = home ? 1 : h.g.hole.n) => { setInfoAt({ tab, n: Math.min(18, n) }); setSheet("info"); };
         return <div className="sheet tall">
           <SheetHeader title={home ? "Options" : "Menu"} onClose={() => setSheet(null)} />
@@ -1176,13 +1176,13 @@ export default function App() {
         const fmt = (v: number | null, suf = "") => (v === null ? "–" : v + suf);
         return (
           <div className="sheet tall">
-            <SheetHeader title="Career" onClose={() => setSheet(null)} />
+            <SheetHeader title="Local Legend" onClose={() => setSheet(null)} />
             {!login ? (
               <>
                 <p className="muted small">Make a name and PIN to save your profile (bag, level, rounds) online and play it from any phone. Anyone with your name and PIN can open it, so keep the PIN to yourself.</p>
                 <label className="small">Name <input value={cName} maxLength={20} onChange={(e) => setCName(e.target.value)} autoComplete="username" /></label>
                 <label className="small">PIN (4–8 digits) <input value={cPin} inputMode="numeric" type="password" maxLength={8} onChange={(e) => setCPin(e.target.value.replace(/\D/g, ""))} autoComplete="current-password" /></label>
-                <div className="row"><button className="primary" disabled={cBusy} onClick={() => doCareer("create")}>Create career</button><button disabled={cBusy} onClick={() => doCareer("signin")}>Sign in</button></div>
+                <div className="row"><button className="primary" disabled={cBusy} onClick={() => doCareer("create")}>Create profile</button><button disabled={cBusy} onClick={() => doCareer("signin")}>Sign in</button></div>
               </>
             ) : (
               <p className="muted small">Signed in as <b>{login.name}</b>. Progress saves automatically. <button className="linkish" onClick={signOut}>Sign out</button></p>
@@ -1328,7 +1328,7 @@ export default function App() {
           ] : [
             { label: "Quick round", tip: "Front 9, Back 9 or all 18 at Newport.", act: () => setHomeMenu("quick") },
             { label: "Road to the Tour", tip: "Start in high school, pick a college and play your way to the PGA Tour.", act: () => setRoadOpen(true) },
-            { label: "Career", tip: "Take your golfer from Rookie to Newport Legend: season events, profile and unlocks.", act: () => { setCMsg(""); setSheet("career"); } },
+            { label: "Local Legend", tip: "Take your golfer from Rookie to Newport Legend: season events, profile and unlocks.", act: () => { setCMsg(""); setSheet("career"); } },
             { label: "Bonus", tip: "Twelve other ways to play, from Glow Golf to the PGA Tour.", act: () => setHomeMenu("bonus") },
           { label: "Leaderboard", tip: "A separate board for every tee and difficulty. Look up anyone.", act: () => setSheet("ranks") },
             { label: "My bag", tip: "Set your driver carry and fine-tune every club.", act: () => { setDraft(prof.bag.length ? prof.bag : bagFromDriver(drv)); setSheet("bag"); } },
@@ -1367,7 +1367,7 @@ export default function App() {
             {homeMenu === "main" && <ShareButton className="home-share" />}
             {homeMenu === "main" && <p className="home-tip" aria-live="polite">{homeTip}</p>}
             <button type="button" className={"home-card" + (login ? "" : " signed-out")} onClick={() => { setCMsg(""); setSheet("career"); }}
-              aria-label={login ? `Signed in as ${login.name}. Open career` : "Sign in or create a career profile"}>
+              aria-label={login ? `Signed in as ${login.name}. Open Local Legend` : "Sign in or create a profile"}>
               <div><b>{login?.name || myName || "Guest golfer"}</b><small>{titleFor(c.level)} · Level {c.level}</small></div>
               <div><small>Handicap</small><b>{c.handicap ?? "–"}</b></div>
               <div><small>Best</small><b>{c.best === null ? "–" : fmtToPar(c.best)}</b></div>

@@ -14,7 +14,7 @@ try{
  await page.goto('http://127.0.0.1:4193/')
  await page.locator('.home-btn',{hasText:'Bonus'}).tap({timeout:9000}); await page.locator('.home-btn',{hasText:'Glow Golf'}).tap({timeout:9000}); await page.locator('.home-btn',{hasText:'Tee off'}).tap(); await page.waitForTimeout(500)
  await page.getByRole('button',{name:'Menu'}).tap(); await page.waitForTimeout(300)
- await page.getByRole('button',{name:/Main menu/}).tap(); await page.locator('.home-btn',{hasText:'Career'}).tap(); await page.waitForTimeout(500)
+ await page.getByRole('button',{name:/Main menu/}).tap(); await page.locator('.home-btn',{hasText:'Local Legend'}).tap(); await page.waitForTimeout(500)
  await page.screenshot({path:'career-night.png'})
  assert(await page.getByText('Round history').count()>0)
  assert.deepEqual(errors,[]); console.log('night->career ok, no page errors')

@@ -71,7 +71,7 @@ export function MajorPage({ diff, playing, begin, next, end, resume }: { diff: n
       <div className="major-prize"><Pinecone size={96} won={wins > 0} /><p><b>{MAJOR.prize}</b><small>{wins ? `Won ${wins === 1 ? "once" : wins + " times"}` : "Goes to the winner"}</small></p></div>
     </>}
     {past.length > 0 && <><h4>{best(past)}</h4><ul className="away-mine">{past.slice(-5).reverse().map((p) => <li key={p.tag}><b>{p.cut ? "Missed cut" : p.place === 1 ? "Won" : (p.tied ? "T" : "") + ord(p.place)}</b> {fmtToPar(p.toPar)} · {TEES[setupOf(p.tag).tee]} · {DIFFS[setupOf(p.tag).diff]} · {fmtDate(p.date)}</li>)}</ul></>}
-    <p className="muted small">The other players are made up and their scores are simulated. Results stay on this phone and don't touch your Newport rounds, handicap or career.</p>
+    <p className="muted small">The other players are made up and their scores are simulated. Results stay on this phone and don't touch your Newport rounds, handicap or Local Legend progress.</p>
     <p className="muted small">{AWAY_NOTE} {C.credit}</p>
   </div>;
 }

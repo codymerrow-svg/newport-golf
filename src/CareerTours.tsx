@@ -36,7 +36,7 @@ export function TourList(p: EvProps) {
 }
 export function TrophyCase({ v }: { v: CareerView }) {
   const [all, setAll] = useState(false), won = EVENTS.filter((e) => v.medals.has(e.id)), show = (es: Event[]) => <div className="case">{es.map((e) => <div key={e.id} className={v.medals.has(e.id) ? "has" : ""}><Award id={e.id} place={v.medals.get(e.id) ?? 0} size={66} /><small>{EV_ART[e.id].award}</small></div>)}</div>;
-  return <>{won.length ? show(won) : <p className="small">Empty for now. Finish top three in any career event to win its trophy.</p>}
+  return <>{won.length ? show(won) : <p className="small">Empty for now. Finish top three in any Local Legend event to win its trophy.</p>}
     <button type="button" className="see-all" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Hide the ones you haven't won" : `See all ${EVENTS.length} trophies`}</button>
     {all && [["The original fifteen", EVENTS.filter((e) => e.tour === undefined)] as const, ...TOURS.map((t, i) => [t.name, EVENTS.filter((e) => e.tour === i)] as const)].map(([n, es]) => <div key={n}><h4>{n} · {es.filter((e) => v.medals.has(e.id)).length} of {es.length}</h4>{show(es)}</div>)}</>;
 }

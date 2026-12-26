@@ -10,7 +10,7 @@ import { PROS } from "./tour";
 
 // 199 badges. They come from saved rounds, then stick in the profile once earned. Rounds as a tour pro only count for the tour-pro badges.
 export interface Badge { id: string; name: string; how: string; group: string; }
-export const GROUPS = ["Scoring", "Birdies and eagles", "Tee to green", "Putting", "Rounds played", "Streaks and days", "Newport holes", "Career", "Bonus games"] as const;
+export const GROUPS = ["Scoring", "Birdies and eagles", "Tee to green", "Putting", "Rounds played", "Streaks and days", "Newport holes", "Local Legend", "Bonus games"] as const;
 /** Everything a badge can look at. */
 interface Facts {
   comp: number; full: number; nines: number; birdies: number; pars: number; eagles: number; aces: number; bestB: number; runB: number; runP: number; runF: number; runG: number; run1: number; girs: number; ones: number;
@@ -38,11 +38,11 @@ add("Rounds played", "r25", "Regular", "Finish 25 rounds", (f) => f.comp >= 25);
 add("Streaks and days", "day3", "Three in a Row", "Play 3 days running", (f) => f.days >= 3);
 add("Streaks and days", "day7", "Every Day", "Play 7 days running", (f) => f.days >= 7);
 add("Bonus games", "matchwin", "Giant Killer", "Beat a tour pro at match play", (f) => f.done.has("won_match"));
-add("Career", "rivalwin", "Lunch Is Served", "Win all five rival matches", (f) => [0, 1, 2, 3, 4].every((i) => f.done.has("rival_" + i)));
+add("Local Legend", "rivalwin", "Lunch Is Served", "Win all five rival matches", (f) => [0, 1, 2, 3, 4].every((i) => f.done.has("rival_" + i)));
 add("Bonus games", "cupwin", "Live Free or Die", "Win the Twin State Cup", (f) => f.done.has("won_cup"));
 add("Bonus games", "gameswin", "Settle Up", "Win at Skins, Nassau and Stableford", (f) => ["won_skins", "won_nassau", "won_points"].every((k) => f.done.has(k)));
 add("Bonus games", "weekly", "Tournament Tested", "Finish a Weekly Tournament", (f) => f.flags.has("weekly"));
-add("Career", "season", "Season Champion", "Win the Newport Open", (f) => f.done.has("ev_open"));
+add("Local Legend", "season", "Season Champion", "Win the Newport Open", (f) => f.done.has("ev_open"));
 
 // Scoring (18 holes, 9 holes, clean cards)
 ladder("Scoring", "s18_", (n) => `Shoot ${tp(n)} or better over 18`, (f) => f.low18, "20 Broke the Seal|10 Ten Over Club|5 Handful|0 Dead Even|-3 Three Deep|-5 Low Fives|-7 Lucky Sevens|-10 Double Digits|-15 Career Day|-18 Unreal", true);
@@ -85,10 +85,10 @@ ladder("Streaks and days", "dl_", (n) => `Finish ${n} Daily 3s`, (f) => f.dailie
 // Newport holes: one for a birdie on each
 ["Off the Mark", "Corner Cutter", "Third Time's a Charm", "Over the Top", "High Five", "Number Six", "Seventh Heaven", "Go For It", "The Turn", "Ten Strong", "River Card", "Dozen", "Lucky Thirteen", "Fourteen Karat", "Drive for Show", "Sweet Sixteen", "Almost Home", "Clubhouse Roar"].forEach((n, i) => add("Newport holes", "hole" + (i + 1), n, `Birdie hole ${i + 1}`, (f) => f.birdied.has(i)));
 // Career
-ladder("Career", "tr_", (n) => n === 1 ? "Win your first career trophy" : `Win ${n} career trophies`, (f) => f.troph, "1 Something for the Shelf|5 Bigger Shelf|10 Trophy Wall|25 Trophy Room|50 Trophy House|100 Hundred Trophies|155 Everything There Is");
-ladder("Career", "gold_", (n) => n === 1 ? "Win a gold" : `Win ${n} golds`, (f) => f.golds, "1 Gold Tooth|10 Gold Mine|25 Fort Knox|50 Midas|100 All That Glitters");
-ladder("Career", "lv_", (n) => `Reach level ${n}`, (f) => f.level, "5 Club Regular|10 Level Ten|20 Level Twenty|30 Thirty and Rising|50 Fifty Levels");
-TOURS.forEach((t, i) => add("Career", "tour_" + t.id, t.name + " Sweep", `Win a medal in all ten ${t.name} events`, (f) => EVENTS.every((e) => e.tour !== i || f.done.has(wonKey(e)))));
+ladder("Local Legend", "tr_", (n) => n === 1 ? "Win your first Local Legend trophy" : `Win ${n} Local Legend trophies`, (f) => f.troph, "1 Something for the Shelf|5 Bigger Shelf|10 Trophy Wall|25 Trophy Room|50 Trophy House|100 Hundred Trophies|155 Everything There Is");
+ladder("Local Legend", "gold_", (n) => n === 1 ? "Win a gold" : `Win ${n} golds`, (f) => f.golds, "1 Gold Tooth|10 Gold Mine|25 Fort Knox|50 Midas|100 All That Glitters");
+ladder("Local Legend", "lv_", (n) => `Reach level ${n}`, (f) => f.level, "5 Club Regular|10 Level Ten|20 Level Twenty|30 Thirty and Rising|50 Fifty Levels");
+TOURS.forEach((t, i) => add("Local Legend", "tour_" + t.id, t.name + " Sweep", `Win a medal in all ten ${t.name} events`, (f) => EVENTS.every((e) => e.tour !== i || f.done.has(wonKey(e)))));
 // Bonus games
 ([["glow", "Night Owl", "Finish Glow Golf"], ["frozen", "Ice in Your Veins", "Finish the Frozen Open"], ["h27", "Back Nine First", "Finish Horizon Golf 2027"], ["invite", "Influencer", "Finish an Internet Invitational"], ["scramble", "Good Partner", "Finish a scramble"], ["tourpro", "Inside the Ropes", "Finish a round as a PGA Tour pro"], ["club3", "Light Bag", "Finish a Three-Club Week"]] as const).forEach(([k, n, h]) => add("Bonus games", "m_" + k, n, h, (f) => f.flags.has(k)));
 add("Bonus games", "m_h28", "Future Shock", "Finish all three Horizon 2028 setups", (f) => routes.every((_, i) => f.flags.has("nwp28" + i)));
