@@ -127,6 +127,56 @@ Kinda Bent Steel | S | E | Steel shafts, hold the salt
 Nippy Shafts | S | C | Quick, light and a little cold
 Al Dilly Dally | S | L | Loads fast, golfer takes all day
 US Tee Mamma Mia | S | L | Even the caddie says mamma mia
+Gripfen | G | C | Stay loose through the rain
+Tackbirch | G | E | A softer hold for hard swings
+Wickspur | G | C | Dry hands on humid days
+Thumbwell Co | G | E | Find your grip by feel
+Knurlpine | G | C | Cord texture for cold mornings
+Wrapstead | G | C | Build up the trail hand
+Palmlathe | G | E | Less squeeze on the back nine
+Hickory Loop | G | E | Old-school leather feel
+Taperhush | G | C | A quieter lower hand
+Rainbraid | G | L | A sure hold through a drizzle
+Flyntwalk | F | E | Rock steady on sidehill lies
+Turfloom | F | E | A lighter step over eighteen
+Dewstride Works | F | L | Dry socks at the turn
+Heelbarrow | F | C | Hold your finish on a slope
+Lugfern | F | E | Traction that flexes
+Weltgrove | F | E | Classic leather for walking rounds
+Spikemere | F | C | Dig in without digging up
+Lacequarry | F | E | A snug fit from heel to toe
+Soleharrier | F | L | Fast feet for a long walk
+Cleatborne | F | E | Plant the lead foot with confidence
+Loopwarden | K | E | Every pocket within reach
+Packthrush | K | E | Carry light from tee to green
+Strapglen | K | E | Even weight on both shoulders
+Caddock Lane | K | E | A place for every club
+Yardporter | K | E | Easy lift from the cart
+Standbracken | K | E | Stands tall on uneven ground
+Twillcairn | K | E | Waxed canvas for wet mornings
+Brassdivot | K | E | Traditional trim and modern storage
+Haulfinch | K | E | Leave the cart at the barn
+Pocketfell | K | E | Keep the little things close
+Pinmoth | B | C | Float it in and let it sit
+Dimplewick | B | E | Soft feel off the face
+Rollkestrel | B | C | Read the stripe all the way in
+Skiphollow | B | L | A low flight through the wind
+Pearlcarry | B | E | Extra flight for smoother swings
+Zipkettle | B | C | Bite on the second bounce
+Corewhistle | B | C | Speed at the center
+Orbweft | B | E | Quiet off the putter
+Hopmarsh | B | C | Land softly on firm greens
+Flighthatch | B | L | High launch with a gentle fade
+Tipforge Nine | S | E | A steady tip for a fast release
+Kickspindle | S | C | Load smoothly through transition
+Recoilfen | S | L | Feel the shaft unload
+Torqueveil | S | E | Hold the face through impact
+Flexbarrow | S | C | A smoother bend from the top
+Carbonknot | S | L | Light in hand and firm at impact
+Spinefalcon | S | C | A piercing flight on windy days
+Bendrook | S | L | A little lift for long irons
+Launchbriar | S | C | Built for an aggressive turn
+Arcspoke | S | E | Match the bend to your tempo
 LowScore Golf | C | E | Dress for the round you dream about
 `;
 export const keyOf = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
