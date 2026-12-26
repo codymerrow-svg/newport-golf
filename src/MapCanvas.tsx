@@ -8,6 +8,7 @@ import {
   airPoint, treeAt, inFlight, computeView, decodeTrees, dispersionInfo, rolloutInfo, treeRisk, rollPutt, dist, PUTT_CAP, greenZ, greenGrad, dayGeos, toWorld, toFrame,
 } from "./engine/engine";
 import { HoleCtx, Setup, lieForShot, puttTarget, Diff } from "./game";
+import { DROP, isPuttRoll, rollAt, rollLine } from "./roll";
 
 import { drawRead } from "./greenRead";
 
@@ -163,6 +164,17 @@ export default function MapCanvas(p: Props) {
     if (panRef.current.key !== key) panRef.current = { x: 0, y: 0, z: 1, key };
     return { ...v, cx: v.cx + panRef.current.x, cy: v.cy + panRef.current.y, s: v.s * panRef.current.z };
   };
+  // Putts always go up the screen: on the green the map is turned about the cup so the ball is straight below it.
+  const turnRef = useRef<{ hole: HoleCtx | null; a: number }>({ hole: null, a: 0 });
+  const turnOf = (): number => {
+    const { h, ball, clubs, s } = propsRef.current, T = turnRef.current;
+    if (ball.holed && T.hole === h) return T.a; // stay put while the last putt is on screen
+    const d = dist(ball.pos, h.cup), on = clubs[s.clubIdx]?.id === "P" && !ball.holed && d < 32;
+    if (!on) { T.a = 0; T.hole = h; } else if (d > 0.05) { T.a = Math.atan2(h.cup[0] - ball.pos[0], h.cup[1] - ball.pos[1]); T.hole = h; }
+    return T.a;
+  };
+  /** World to the turned frame, and back with dir -1. */
+  const turn = (q: Pt, a: number, dir = 1): Pt => { if (!a) return q; const c = propsRef.current.h.cup, x = q[0] - c[0], y = q[1] - c[1], C = Math.cos(a), S = Math.sin(a) * dir; return [c[0] + x * C - y * S, c[1] + x * S + y * C]; };
   const mid = (): [number, number] => { let x = 0, y = 0; for (const p of ptrs.current.values()) { x += p[0]; y += p[1]; } const n = ptrs.current.size || 1; return [x / n, y / n]; };
   const spread = (): number => { const p = [...ptrs.current.values()]; return p.length >= 2 ? Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]) : 0; };
   const pDown = (e: React.PointerEvent) => {
@@ -189,14 +201,14 @@ export default function MapCanvas(p: Props) {
     const v = viewFit(), P = propsRef.current, { w, h: H, safeB, safeT } = sizeRef.current;
     if (w > H) return { ...v, cx: v.cx + w * 0.18 / v.s }; // sideways, the dock and meter fill the right half
     // Keep the flag under the top bar and the shot message below it (kept free even after the message fades, so the map never jumps), and the ball above the buttons (and the swing meter): slide first, shrink only if both can't fit.
-    const bar = document.querySelector<HTMLElement>(".hud"), strip = document.querySelector<HTMLElement>(".invite-strip")?.offsetHeight ?? 0, top = (strip ? strip + 6 : 0) + safeT + 8 + (bar?.offsetHeight ? Math.min(150, bar.offsetHeight) : 60) + 38 + (dist(P.ball.pos, P.h.tee) > 1 ? 80 : 54), bot = H - safeB - (P.meter ? 200 : 106);
-    const y = (q: Pt) => H / 2 - (q[1] - v.cy) * v.s, by = y(P.ball.pos), cy = y(P.h.cup), span = by - cy;
+    const bar = document.querySelector<HTMLElement>(".hud"), strip = document.querySelector<HTMLElement>(".invite-strip")?.offsetHeight ?? 0, top = (strip ? strip + 6 : 0) + safeT + 8 + (bar?.offsetHeight ? Math.min(150, bar.offsetHeight) : 60) + 38 + (dist(P.ball.pos, P.h.tee) > 1 ? 80 : sizeRef.current.w < 350 ? 68 : 54), bot = H - safeB - (P.meter ? 200 : 106);
+    const at = turn(P.ball.pos, turnOf()), y = (q: Pt) => H / 2 - (q[1] - v.cy) * v.s, by = y(at), cy = y(P.h.cup), span = by - cy;
     if ((by <= bot && cy >= top) || span < 0) return v;
     if (span <= bot - top) { const to = by > bot ? bot : top + span; return { ...v, cy: v.cy - (by - to) / v.s }; }
-    const s = v.s * Math.max(0.6, (bot - top) / span); return { ...v, s, cy: P.ball.pos[1] + (H / 2 - (H - bot)) / s };
+    const s = v.s * Math.max(0.6, (bot - top) / span); return { ...v, s, cy: at[1] + (H / 2 - (H - bot)) / s };
   };
   const viewFit = (): View => {
-    const { h, ball } = propsRef.current; const { w, h: H } = sizeRef.current;
+    const { h } = propsRef.current, ball = { pos: turn(propsRef.current.ball.pos, turnOf()) }; const { w, h: H } = sizeRef.current;
     const mode = dist(ball.pos, h.cup) < 32 ? "green" : "hole";
     const v = computeView(h.g, mode, ball.pos, h.tee, h.cup, w, H);
     if (mode === "hole" && propsRef.current.frozen) { const s2 = v.s * 1.55; const m: Pt = [ball.pos[0] + (h.cup[0] - ball.pos[0]) * 0.5, ball.pos[1] + (h.cup[1] - ball.pos[1]) * 0.5]; return { ...v, s: s2, cx: m[0], cy: m[1] - 40 / s2 }; }
@@ -215,8 +227,9 @@ export default function MapCanvas(p: Props) {
     rafRef.current = 0;
     const cv = cvRef.current; if (!cv) return; const ctx = cv.getContext("2d"); if (!ctx) return;
     const P = propsRef.current; const { w: W, h: H, dpr } = sizeRef.current; const v = viewOf();
-    const X = (q: Pt) => W / 2 + (q[0] - v.cx) * v.s; const Y = (q: Pt) => H / 2 - (q[1] - v.cy) * v.s;
-    cv.dataset.flagY = Y(P.h.cup).toFixed(0); cv.dataset.ballY = Y(P.ball.pos).toFixed(0); cv.dataset.aimY = Y(P.s.aim).toFixed(0); cv.dataset.mode = dist(P.ball.pos, P.h.cup) < 32 ? "green" : "hole"; // read by test/chip-ui.mjs
+    const ta = turnOf(), TC = Math.cos(ta), TS = Math.sin(ta), [ox, oy] = P.h.cup;
+    const X = (q: Pt) => W / 2 + (ox + (q[0] - ox) * TC - (q[1] - oy) * TS - v.cx) * v.s; const Y = (q: Pt) => H / 2 - (oy + (q[0] - ox) * TS + (q[1] - oy) * TC - v.cy) * v.s;
+    cv.dataset.flagY = Y(P.h.cup).toFixed(0); cv.dataset.ballY = Y(P.ball.pos).toFixed(0); cv.dataset.aimY = Y(P.s.aim).toFixed(0); cv.dataset.flagX = X(P.h.cup).toFixed(0); cv.dataset.ballX = X(P.ball.pos).toFixed(0); cv.dataset.aimX = X(P.s.aim).toFixed(0); cv.dataset.mode = dist(P.ball.pos, P.h.cup) < 32 ? "green" : "hole"; // read by test/chip-ui.mjs and test/putt-ui.mjs
     const dial = document.querySelector<HTMLElement>(".wind-dial"); // let the ball, target and flag show through the wind dial
     if (dial) { const R = dial.offsetWidth / 2 + 8, x0 = dial.offsetLeft + R - 8, y0 = dial.offsetTop + R - 8; dial.toggleAttribute("data-under", !P.ball.holed && [P.ball.pos, P.s.aim, P.h.cup].some((q) => Math.hypot(X(q) - x0, Y(q) - y0) < R)); }
     // 3D read: putting, not on Tour, within 45 yds, ball at rest
@@ -224,7 +237,7 @@ export default function MapCanvas(p: Props) {
     const readMode = readOn ? P.puttReadMode : "off";
     const pr = readMode === "beads" ? gridProj(P.h.g, P.h.cup, X, Y, v.s) : null;
     // static course layer, cached per hole + view
-    const key = `${P.frozen ? "f" : P.night ? "n" : P.h.g.hole.tour28 ? "28" : "d"}|${readMode}|${dpr}|${P.h.holeIdx}|${W}x${H}|${v.cx.toFixed(1)},${v.cy.toFixed(1)},${v.s.toFixed(3)}`;
+    const key = `${P.frozen ? "f" : P.night ? "n" : P.h.g.hole.tour28 ? "28" : "d"}|${readMode}|${dpr}|${P.h.holeIdx}|${W}x${H}|${v.cx.toFixed(1)},${v.cy.toFixed(1)},${v.s.toFixed(3)},${ta.toFixed(3)}`;
     if (baseRef.current.key !== key) {
       const b = baseRef.current.cv || document.createElement("canvas"); b.width = W * dpr; b.height = H * dpr;
       const bx = b.getContext("2d"); if (bx) { bx.setTransform(dpr, 0, 0, dpr, 0, 0); if (P.frozen) drawFrozen(bx, P.h.g, X, Y, v.s, W, H); else drawCourse(bx, P.h.g, P.h.holeIdx, X, Y, v.s, W, H, () => { baseRef.current.key = ""; request(); });
@@ -260,7 +273,8 @@ export default function MapCanvas(p: Props) {
         ctx.lineTo(X(q), Y(q));
       }
     };
-    for (const [from, land, end, bulge = 0, impact] of ball.trails) {
+    const green = putt && dist(ball.pos, P.h.cup) < 32; // the close-up of a putt: no old shot lines across the read
+    if (!green) for (const [from, land, end, bulge = 0, impact] of ball.trails) {
       ctx.beginPath();
       if (bulge || impact) traceAir(from, impact?.target ?? land, bulge, impact?.fraction);
       else { ctx.moveTo(X(from), Y(from)); ctx.lineTo(X(land), Y(land)); }
@@ -268,12 +282,15 @@ export default function MapCanvas(p: Props) {
       ctx.lineTo(X(end), Y(end)); ctx.stroke();
     }
     // pin
-    const cx = X(P.h.cup), cy = Y(P.h.cup);
-    ctx.fillStyle = "#111"; ctx.beginPath(); ctx.arc(cx, cy, 3, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx, cy - 26); ctx.stroke();
-    ctx.fillStyle = P.h.g.hole.tour28 ? "#ff8114" : "#ff5a4e"; ctx.beginPath(); ctx.moveTo(cx, cy - 26); ctx.lineTo(cx + 14, cy - 21); ctx.lineTo(cx, cy - 16); ctx.closePath(); ctx.fill();
+    const cx = X(P.h.cup), cy = Y(P.h.cup), CUP = green ? 8 : 3, F = P.flight, line = F && isPuttRoll(F.r) ? rollLine(F.r.path!, F.r.holed) : null;
+    ctx.fillStyle = "#111"; ctx.beginPath(); ctx.arc(cx, cy, CUP, 0, Math.PI * 2); ctx.fill();
+    if (green) { ctx.strokeStyle = "rgba(255,255,255,.95)"; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(cx, cy, CUP, 0, Math.PI * 2); ctx.stroke(); }
+    const rolled = line ? rollAt(line, (performance.now() - F!.t0) / 1000 / F!.d2) : null;
+    if (!(rolled && dist(rolled, P.h.cup) < 2.5)) { // someone pulls the flag as the ball gets there
+      ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx, cy - 26 - CUP); ctx.stroke();
+      ctx.fillStyle = P.h.g.hole.tour28 ? "#ff8114" : "#ff5a4e"; ctx.beginPath(); ctx.moveTo(cx, cy - 26 - CUP); ctx.lineTo(cx + 14, cy - 21 - CUP); ctx.lineTo(cx, cy - 16 - CUP); ctx.closePath(); ctx.fill();
+    }
 
-    const F = P.flight;
     if (!F && !ball.holed && !P.still) {
       const aim = aimRef.current || P.s.aim; const sAim = { ...P.s, aim, puttFt: paceRef.current ?? P.s.puttFt };
       const target = putt ? puttTarget(ball, sAim, P.h.cup) : aim;
@@ -281,7 +298,7 @@ export default function MapCanvas(p: Props) {
         if (P.showRead && readMode !== "off") {
           const pr = rollPutt(P.h.g, ball.pos, target, P.h.cup, 1, 0, PUTT_CAP[P.diff], P.wind.greenFrictionMult ?? 1);
           ctx.strokeStyle = P.frozen ? (pr.holed ? "#d0108a" : "rgba(208,16,138,0.75)") : pr.holed ? "rgba(255,255,255,0.95)" : "rgba(255,255,255,0.6)"; ctx.lineWidth = P.frozen ? 3 : 2; ctx.setLineDash([4, 5]);
-          ctx.beginPath(); pr.path.forEach((q, i) => (i ? ctx.lineTo(X(q), Y(q)) : ctx.moveTo(X(q), Y(q)))); ctx.stroke(); ctx.setLineDash([]);
+          ctx.beginPath(); rollLine(pr.path, pr.holed).forEach((q, i) => (i ? ctx.lineTo(X(q), Y(q)) : ctx.moveTo(X(q), Y(q)))); ctx.stroke(); ctx.setLineDash([]);
         }
       } else {
         const di = dispersionInfo(P.h.g, ball.pos, aim, lieForShot(ball), club, P.s.power, P.wind, P.shape, P.diff, P.boost);
@@ -335,13 +352,14 @@ export default function MapCanvas(p: Props) {
       P.onImpact?.(stage, lie);
     };
     // ball (in flight or at rest)
-    let bp: Pt = ball.pos; let lift = 0; let animating = false;
+    let bp: Pt = ball.pos; let lift = 0; let animating = false; let drop = 0; let roll: { dir: number; turns: number } | null = null;
     if (F) {
       const t = (now - F.t0) / 1000; const r = F.r;
       if (r.putt && r.path) {
-        const k = reduceImpact ? 1 : Math.max(0, Math.min(1, t / F.d2)); const e = 1 - Math.pow(1 - k, 2); const idx = Math.min(r.path.length - 1, Math.floor(e * (r.path.length - 1))); bp = r.path[idx];
-        if (k === 1 && r.holed) impact("cup", "green", P.h.cup);
-        animating = k < 1;
+        const k = reduceImpact ? 1 : Math.max(0, Math.min(1, t / F.d2)); bp = line ? rollAt(line, k) : r.path[r.path.length - 1];
+        if (line && !reduceImpact) { const q = rollAt(line, k - 0.02), n = Math.max(1, Math.floor(k * (line.length - 1))); let far = 0; for (let i = 1; i <= n; i++) far += dist(line[i - 1], line[i]); roll = { dir: Math.atan2(Y(bp) - Y(q), X(bp) - X(q)), turns: far * v.s / 9 }; }
+        if (k === 1 && r.holed) { impact("cup", "green", P.h.cup); drop = reduceImpact ? 1 : Math.min(1, (t - F.d2) / DROP); }
+        animating = k < 1 || (r.holed && drop < 1);
       } else {
         const still=reduceImpact
         const u=still?1:Math.max(0,Math.min(1,t/F.d1))
@@ -376,9 +394,11 @@ export default function MapCanvas(p: Props) {
     }
     fx.rings = fx.rings.filter(f => now - f.at < IMPACT_MS);
     for (const f of fx.rings) drawImpact(ctx, f, X(f.pos), Y(f.pos), now - f.at, reduceImpact);
-    if (!ball.holed || F) {
+    if ((!ball.holed || F) && drop < 1) {
+      const fall = drop > 0; ctx.save(); if (fall) { ctx.beginPath(); ctx.arc(cx, cy, CUP, 0, Math.PI * 2); ctx.clip(); }
+      if (green && !fall) { ctx.fillStyle = "rgba(8,34,12,.42)"; ctx.beginPath(); ctx.ellipse(X(bp) + 2.6, Y(bp) + 3, 4.8, 3.9, 0.6, 0, Math.PI * 2); ctx.fill(); }
       if (lift > 0) { ctx.fillStyle = "rgba(0,0,0,0.3)"; ctx.beginPath(); ctx.arc(X(bp), Y(bp), 3.5, 0, Math.PI * 2); ctx.fill(); }
-      const [tint = "#ffffff", pattern, second] = (P.ballColor || "#ffffff").split("/"), R = F && !F.r.putt ? 6.5 : 4.5, bx = X(bp), by = Y(bp) - lift;
+      const [tint = "#ffffff", pattern, second] = (P.ballColor || "#ffffff").split("/"), R = (F && !F.r.putt ? 6.5 : 4.5) * (fall ? 1 - 0.3 * drop : 1), bx = X(bp), by = Y(bp) - lift + (fall ? 3 * drop : 0);
       if (P.night) { ctx.shadowColor = tint !== "#ffffff" ? tint : "#b6ff6a"; ctx.shadowBlur = 14; }
       ctx.fillStyle = P.night && tint === "#ffffff" ? "#c8ff7a" : tint; ctx.beginPath(); ctx.arc(bx, by, R, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
       if (pattern) { // two-color balls tumble in the air
@@ -387,7 +407,11 @@ export default function MapCanvas(p: Props) {
         else if (pattern === "dots") { for (const [x, y] of [[0, 0], [-.7, -.55], [.7, -.55], [-.7, .6], [.7, .6]]) { ctx.beginPath(); ctx.arc(x * R, y * R, R * .27, 0, 7); ctx.fill(); } }
         else { ctx.beginPath(); ctx.arc(0, 0, R * .5, 0, 7); ctx.lineWidth = R * .3; ctx.stroke(); } ctx.restore();
       }
-      ctx.strokeStyle = "rgba(0,0,0,0.6)"; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(bx, by, R, 0, Math.PI * 2); ctx.stroke();
+      else if (roll) { // a stripe that rolls over the top, so you can see it turning
+        const o = Math.sin(roll.turns) * R, c = Math.cos(roll.turns); if (c > 0.12) { const w = Math.sqrt(Math.max(0, R * R - o * o)); ctx.save(); ctx.translate(bx, by); ctx.rotate(roll.dir); ctx.strokeStyle = tint === "#ffffff" ? "#d8322a" : "rgba(0,0,0,.55)"; ctx.lineWidth = Math.max(0.8, 1.9 * c); ctx.beginPath(); ctx.moveTo(o, -w); ctx.lineTo(o, w); ctx.stroke(); ctx.restore(); }
+      }
+      if (fall) { ctx.fillStyle = `rgba(0,0,0,${0.75 * drop})`; ctx.beginPath(); ctx.arc(bx, by, R + 1, 0, Math.PI * 2); ctx.fill(); }
+      ctx.strokeStyle = "rgba(0,0,0,0.6)"; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(bx, by, R, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
     }
     if (animating || fx.rings.length) request();
     else if (beadsLive) { if (!beadTimer.current) beadTimer.current = window.setTimeout(() => { beadTimer.current = 0; request(); }, 33); } // ~30 fps, only while putting
@@ -413,7 +437,7 @@ export default function MapCanvas(p: Props) {
   }, [p.h, p.ball, p.s, p.wind, p.diff, p.shape, p.boost, p.flight, p.clubs, p.showRead, p.puttReadMode, p.zoom, p.meter]);
   useEffect(() => () => { if (beadTimer.current) clearTimeout(beadTimer.current); if (rafRef.current) cancelAnimationFrame(rafRef.current); }, []);
 
-  const toWorld = (sx: number, sy: number): Pt => { const v = viewOf(); const { w, h } = sizeRef.current; return [v.cx + (sx - w / 2) / v.s, v.cy - (sy - h / 2) / v.s]; };
+  const toWorld = (sx: number, sy: number): Pt => { const v = viewOf(); const { w, h } = sizeRef.current; return turn([v.cx + (sx - w / 2) / v.s, v.cy - (sy - h / 2) / v.s], turnOf(), -1); };
   const local = (e: React.PointerEvent): [number, number] => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   const blocked = () => !!propsRef.current.flight || propsRef.current.ball.holed;
 
@@ -427,7 +451,7 @@ export default function MapCanvas(p: Props) {
     const [x, y] = local(e), P = propsRef.current;
     let putt: PuttDrag | null = null;
     if (P.clubs[P.s.clubIdx]?.id === "P") {
-      const t = puttTarget(P.ball, P.s, P.h.cup), v = viewOf(), { w, h } = sizeRef.current;
+      const t = turn(puttTarget(P.ball, P.s, P.h.cup), turnOf()), v = viewOf(), { w, h } = sizeRef.current;
       const tx = w / 2 + (t[0] - v.cx) * v.s, ty = h / 2 - (t[1] - v.cy) * v.s;
       putt = { x: tx, y: ty, grabbed: Math.hypot(x - tx, y - ty) <= PUTT_GRAB_RADIUS };
     }

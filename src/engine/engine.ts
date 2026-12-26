@@ -150,7 +150,7 @@ export function mulberry(seed: number): () => number { let a = seed >>> 0; retur
 // Every tree on and around the course, measured: where it stands, how wide its crown is and how tall it is. The map
 // draws these and the ball hits these, so what you see is what you get. A made-up test course has none (`landed` false)
 // and falls back to its own tree squares.
-export interface Land { x0: number; y0: number; w?: number; h?: number; img?: string; bloom?: number; trees: string[]; cart: Pt[][]; roads: [number, Pt[]][]; bld: Pt[][]; park: Pt[][]; streams: Pt[][]; ob: Pt[]; stakes: Pt[]; }
+export interface Land { x0: number; y0: number; w?: number; h?: number; img?: string; bloom?: number; tv?: number; trees: string[]; cart: Pt[][]; roads: [number, Pt[]][]; bld: Pt[][]; park: Pt[][]; streams: Pt[][]; ob: Pt[]; stakes: Pt[]; }
 export interface Trees { n: number; x: Float32Array; y: Float32Array; r: Float32Array; h: Float32Array; pine: Uint8Array; }
 /** One course's ground: heights, measured trees and map vectors. Every hole knows which one it stands on. */
 export interface World { id: string; E: ElevRaw; elev: Float32Array; land: Land | null; T: Trees; top: { w: number; h: number; d: Uint8Array } } // top: canopy height, half-yards, on a 1-yd grid
@@ -164,9 +164,9 @@ export const land = (w: World = HOME): Land | null => w.land;
 function plantTrees(w: World, L: Land): void {
   const B = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_", at: Record<string, number> = {}; for (let i = 0; i < 64; i++) at[B[i]] = i;
   const n = L.trees.reduce((t, s) => t + s.length / 5, 0), T = w.T = { n, x: new Float32Array(n), y: new Float32Array(n), r: new Float32Array(n), h: new Float32Array(n), pine: new Uint8Array(n) };
-  const nk = L.trees.length / 2; // strips 1,024 yards wide, pines first
+  const nv = L.tv ?? 1, nb = L.trees.length / 2, nk = nb / nv; // tiles 1,024 yards wide and 2,048 deep, pines first
   let k = 0; L.trees.forEach((s, q) => { for (let i = 0; i < s.length; i += 5) { let v = 0; for (let c = 0; c < 5; c++) v = v * 64 + at[s[i + c]];
-    T.x[k] = L.x0 + (q % nk) * 1024 + (v >>> 20); T.y[k] = L.y0 + ((v >>> 9) & 2047); T.r[k] = 1.5 + ((v >>> 5) & 15) * 0.6; T.h[k] = 2 + (v & 31); T.pine[k++] = q < nk ? 1 : 0; } });
+    T.x[k] = L.x0 + (q % nb % nk) * 1024 + (v >>> 20); T.y[k] = L.y0 + Math.floor(q % nb / nk) * 2048 + ((v >>> 9) & 2047); T.r[k] = 1.5 + ((v >>> 5) & 15) * 0.6; T.h[k] = 2 + (v & 31); T.pine[k++] = q < nb ? 1 : 0; } });
 }
 function rasterTrees(w: World): void {
   const T = w.T, L = w.land!, TOP = w.top; TOP.w = L.w ?? 1760; TOP.h = L.h ?? 1680; TOP.d = new Uint8Array(TOP.w * TOP.h);
@@ -550,6 +550,14 @@ export function toPlay(g: Geo, p: Pt): number {
   for (let i = L.length - 2; i >= 0; i--) { const u = norm(L[i], L[i + 1]), s = dist(L[i], L[i + 1]); const t = Math.max(0, Math.min(s, (p[0] - L[i][0]) * u[0] + (p[1] - L[i][1]) * u[1])); const off = dist(p, add(L[i], u, t)); if (off + (s - t) + rest < best) best = off + (s - t) + rest; rest += s; }
   return best;
 }
+/** The next bend of the hole that is still in front of p. A forward tee can sit past the first one. */
+export function aheadOf(g: Geo, p: Pt): Pt | null {
+  const L = g.line; let bs = 1e9, seg = 0, on = 0;
+  for (let i = 0; i < L.length - 1; i++) { const u = norm(L[i], L[i + 1]), t = Math.max(0, Math.min(dist(L[i], L[i + 1]), (p[0] - L[i][0]) * u[0] + (p[1] - L[i][1]) * u[1])), o = dist(p, add(L[i], u, t)); if (o < bs - 0.01) { bs = o; seg = i; on = t; } }
+  if (seg === 0 && dist(L[0], L[1]) - on > 25) return L[1];
+  for (let i = seg + 1; i < L.length; i++) if (dist(p, L[i]) > 25) return L[i];
+  return null;
+}
 /** True when the straight line a to p would skip a corner of the hole by more than 30 yd: driving over the woods, not down the fairway. */
 export function cutsCorner(g: Geo, a: Pt, p: Pt): boolean {
   const L = g.line, u = norm(a, p), d = dist(a, p); let seg = 0, bs = 1e9;
@@ -570,7 +578,7 @@ const aimMemo = new Map<string, Pt | null>();
 function teeAim(g: Geo, pos: Pt, clubs: Club[], maxE: number, cup: Pt, style: AimStyle = "normal"): Pt | null {
   const bold = style === "bold", safe = style === "safe";
   const key = [g.w.id, DAY_GEOS === GEOS, g.hole.n, g.hole.src ?? "", !!g.hole.tour28, pos[0].toFixed(1), pos[1].toFixed(1), Math.round(maxE), style].join("|"); const seen = aimMemo.get(key); if (seen !== undefined) return seen;
-  const base = norm(pos, g.line[1] || cup); let best: Pt | null = null, bs = 1e9; const list: [number, Pt, number][] = [];
+  const base = norm(pos, aheadOf(g, pos) || cup); let best: Pt | null = null, bs = 1e9; const list: [number, Pt, number][] = [];
   for (let d = maxE * 0.98; d >= Math.min(100, maxE * 0.5); d -= 6) for (let deg = bold ? -45 : -36; deg <= (bold ? 45 : 36); deg += 3) {
     const a = (deg * Math.PI) / 180, u: Pt = [base[0] * Math.cos(a) - base[1] * Math.sin(a), base[0] * Math.sin(a) + base[1] * Math.cos(a)]; const p = add(pos, u, d);
     const on = lieAt(g, p); if (on !== "fairway" && on !== "rough" && !(bold && on === "green")) continue; const w = safe ? Math.max(9, d * 0.075) : Math.max(6, d * 0.05); let edge = 0, bad = false;

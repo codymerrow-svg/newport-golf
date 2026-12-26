@@ -54,7 +54,7 @@ export function drawLandscape(ctx: CanvasRenderingContext2D, g: Geo, X: Fn, Y: F
   for (const s of g.streams) { trace(ctx, s.p, X, Y); ctx.strokeStyle = "rgba(92,84,52,.75)"; ctx.lineWidth = Math.max(3.5, 5.4 * vs); ctx.stroke(); ctx.strokeStyle = "#3f7fb4"; ctx.lineWidth = Math.max(1.8, 2 * STREAM_HALF * vs); ctx.stroke(); }
   for (const r of g.rivers) { trace(ctx, r, X, Y); ctx.strokeStyle = "rgba(84,78,50,.7)"; ctx.lineWidth = Math.max(4, 13 * vs); ctx.stroke(); ctx.strokeStyle = "#3b77ab"; ctx.lineWidth = Math.max(2, 10 * vs); ctx.stroke(); }
   poly("w", "#3b77ab", "rgba(84,78,50,.7)", Math.max(2, 3.2 * vs));
-  poly("g", "#9ad676", "rgba(120,178,86,.95)", Math.max(2, 4.5 * vs)); stripes("g", 0.07, 2.5);
+  poly("g", null, "rgba(120,178,86,.95)", Math.max(2, 4.5 * vs)); poly("g", "#9ad676", "#9ad676", 1); stripes("g", 0.07, 2.5);
   poly("b", "#ecdfb6", "rgba(74,92,44,.8)", Math.max(1.2, 1.6 * vs));
   for (const p of L.bld) { trace(ctx, p, WX, WY); ctx.closePath(); ctx.fillStyle = "#6f665c"; ctx.fill(); ctx.strokeStyle = "rgba(255,255,255,.35)"; ctx.lineWidth = 1; ctx.stroke(); }
   // trees: shadows first, then crowns from the shortest up so tall ones sit on top

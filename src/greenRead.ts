@@ -24,7 +24,7 @@ export function readGreen(g:Geo):Read {
       const p:Pt=[x,y]
       if(!inPoly(p,g.green))continue
       const [a,b]=greenGrad(g,p), grade=Math.hypot(a,b)
-      if(grade>.003) arrows.push([p,Math.atan2(b,-a),grade])
+      if(grade>.003) arrows.push([p,Math.atan2(-b,-a),grade])
     }
   }
   const result={lines,arrows}; cache.set(g,result); return result
@@ -39,7 +39,8 @@ export function drawRead(c:CanvasRenderingContext2D,g:Geo,X:(p:Pt)=>number,Y:(p:
   c.strokeStyle='rgba(12,56,39,.65)';c.lineWidth=1.35
   for(const [p,angle,grade] of arrows){
     const l=2+Math.min(5,grade*115)
-    c.save();c.translate(X(p),Y(p));c.rotate(angle)
+    const q:Pt=[p[0]+Math.cos(angle),p[1]+Math.sin(angle)]
+    c.save();c.translate(X(p),Y(p));c.rotate(Math.atan2(Y(q)-Y(p),X(q)-X(p)))
     c.beginPath();c.moveTo(-l,0);c.lineTo(l,0);c.moveTo(l-3,-2.4);c.lineTo(l,0);c.lineTo(l-3,2.4);c.stroke();c.restore()
   }
   c.restore()
