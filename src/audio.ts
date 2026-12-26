@@ -87,6 +87,37 @@ export function playCup(toPar: number) {
   });
 }
 
+// The crowd: a held murmur with a slow thump under it, and one-off reactions. Level 0 fades it out.
+let hush: { stop: () => void } | undefined, crowd: AudioBuffer | undefined;
+function murmur(ctx: AudioContext): AudioBuffer {
+  if (!crowd || crowd.sampleRate !== ctx.sampleRate) { crowd = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate); const d = crowd.getChannelData(0); let a = 0; for (let i = 0; i < d.length; i++) { a = a * 0.6 + (Math.random() * 2 - 1) * 0.4; d[i] = a; } }
+  return crowd;
+}
+function voices(ctx: AudioContext, freq: number, q: number): { src: AudioBufferSourceNode; f: BiquadFilterNode; g: GainNode } {
+  const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); src.buffer = murmur(ctx); src.loop = true;
+  f.type = "bandpass"; f.frequency.value = freq; f.Q.value = q; src.connect(f).connect(g).connect(ctx.destination); return { src, f, g };
+}
+export function playCrowd(level: number, beatMs = 1000) {
+  hush?.stop(); hush = undefined; if (!level) return;
+  play((ctx) => {
+    const v = voices(ctx, 480, 0.6), t = ctx.currentTime, loud = [0, 0.035, 0.06, 0.095][level] ?? 0.035;
+    v.g.gain.setValueAtTime(0.0001, t); v.g.gain.linearRampToValueAtTime(loud, t + 0.9); v.src.start(t, Math.random() * 2);
+    const thump = () => { if (ctx.state === "running") tone(ctx, ctx.currentTime, 0.2, 105, 52, 0.05 + level * 0.03, "triangle"); }, timer = window.setInterval(thump, beatMs);
+    hush = { stop: () => { window.clearInterval(timer); try { const n = ctx.currentTime; v.g.gain.cancelScheduledValues(n); v.g.gain.setValueAtTime(loud, n); v.g.gain.linearRampToValueAtTime(0.0001, n + 0.35); v.src.stop(n + 0.4); } catch { /* already gone */ } } };
+  }, true);
+}
+export function playReaction(kind: "roar" | "cheer" | "groan", big: number) {
+  play((ctx) => {
+    const t = ctx.currentTime, long = kind === "roar" ? 1.6 + big * 0.7 : kind === "cheer" ? 1.3 : 1.1, top = (kind === "roar" ? 0.13 : kind === "cheer" ? 0.08 : 0.09) * (0.7 + big * 0.2);
+    for (const [freq, share] of kind === "groan" ? [[330, 1]] : [[820, 1], [1900, 0.45]]) {
+      const v = voices(ctx, freq, kind === "groan" ? 1.4 : 0.7);
+      v.g.gain.setValueAtTime(0.0001, t); v.g.gain.linearRampToValueAtTime(top * share, t + (kind === "groan" ? 0.22 : 0.14)); v.g.gain.setValueAtTime(top * share, t + long * 0.3); v.g.gain.exponentialRampToValueAtTime(0.0005, t + long);
+      if (kind === "groan") v.f.frequency.linearRampToValueAtTime(210, t + long); else v.f.frequency.linearRampToValueAtTime(freq * 1.25, t + 0.35);
+      v.src.start(t, Math.random() * 2); v.src.stop(t + long);
+    }
+  });
+}
+
 export function vibrate(pattern: number | number[]) {
   try { navigator.vibrate?.(pattern); } catch { /* unsupported or disabled */ }
 }

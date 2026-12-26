@@ -717,3 +717,24 @@ html.ios-app :is(.setup, .home) { bottom: calc(-1 * var(--cut)); }
 .is-home > .wind-dial, .is-done > .wind-dial { display: none; }
 @media (orientation: landscape) and (max-height: 500px) { .wind-dial, .wind-dial.over-meter { bottom: calc(var(--safe-b) + 24px); width: 72px; height: 72px; } .wind-dial > span { bottom: 7px; } .wind-dial b { font-size: 14px; } .wind-dial small { font-size: 9px; } }
 @media (prefers-reduced-motion: reduce) { .wind-dial, .wind-dial svg g { transition: none; } }
+
+/* Stadium pulse: the map thumps, rings close in from the edges, and the crowd gets a line in the top card. Controls never move. */
+.crowd { position: absolute; inset: 0; overflow: hidden; pointer-events: none; --cc: #7fb2ff; } .away-on .crowd { --cc: #ffd766; }
+.crowd::before { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 26px 3px var(--cc), inset 0 0 110px 34px rgba(4,12,20,.92); opacity: 0; transition: opacity .6s; }
+.crowd[data-level="1"]::before { opacity: .35; } .crowd[data-level="2"]::before { opacity: .6; } .crowd[data-level="3"]::before { opacity: .85; }
+.crowd-1 { --beat: 1300ms; --amp: 1.006; } .crowd-2 { --beat: 1000ms; --amp: 1.013; } .crowd-3 { --beat: 760ms; --amp: 1.022; }
+.crowd > i { position: absolute; inset: 0; border: 5px solid var(--cc); box-shadow: 0 0 14px var(--cc), inset 0 0 14px var(--cc); border-radius: 30px; opacity: 0; animation: crowd-ring calc(var(--beat) * 3) linear infinite; }
+.crowd > i:nth-child(2) { animation-delay: var(--beat); } .crowd > i:nth-child(3) { animation-delay: calc(var(--beat) * 2); }
+:is(.crowd-1, .crowd-2, .crowd-3) .map canvas { animation: crowd-thump var(--beat) ease-out infinite; } .map:active canvas { animation: none !important; }
+.crowd > b { position: absolute; inset: 0; opacity: 0; } .crowd > b.roar { box-shadow: inset 0 0 130px 40px var(--cc), inset 0 0 40px 10px #fff; animation: crowd-burst 1.8s ease-out; } .crowd > b.big-3 { animation-duration: 2.8s; }
+.crowd > b.cheer { box-shadow: inset 0 0 80px 10px var(--cc); animation: crowd-burst 1.2s ease-out; } .crowd > b.groan { background: #0b1220; animation: crowd-dim 1s ease-out; }
+.roar-0 .map canvas { animation: crowd-shake-0 .7s ease-out; } .roar-1 .map canvas { animation: crowd-shake-1 .7s ease-out; }
+.crowd-line { display: inline-flex; vertical-align: top; align-items: center; gap: 7px; } .crowd-line i { display: inline-flex; align-items: center; gap: 2px; height: 14px; } .crowd-line u { width: 3px; height: 100%; border-radius: 2px; background: currentColor; transform: scaleY(.4); animation: crowd-bars var(--beat, 1s) ease-in-out infinite; } .crowd-line u:nth-child(2) { animation-delay: -.35s; } .crowd-line u:nth-child(3) { animation-delay: -.6s; }
+@keyframes crowd-thump { 0% { transform: scale(1); } 14% { transform: scale(var(--amp)); } 30% { transform: scale(1.001); } 42% { transform: scale(calc(1 + (var(--amp) - 1) * .5)); } 70%, 100% { transform: scale(1); } }
+@keyframes crowd-ring { 0% { transform: scale(1.06); opacity: 0; } 14% { opacity: .75; } 60%, 100% { transform: scale(.86); opacity: 0; } }
+@keyframes crowd-burst { 0% { opacity: 0; } 12% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes crowd-dim { 0%, 100% { opacity: 0; } 30% { opacity: .28; } }
+@keyframes crowd-bars { 50% { transform: scaleY(1); } }
+@keyframes crowd-shake-0 { 0%, 100% { transform: scale(1); } 15% { transform: scale(1.03) translate(-3px, 2px); } 30% { transform: scale(1.03) translate(3px, -3px); } 45% { transform: scale(1.025) translate(-3px, -1px); } 60% { transform: scale(1.02) translate(2px, 2px); } }
+@keyframes crowd-shake-1 { 0%, 100% { transform: scale(1); } 15% { transform: scale(1.03) translate(-3px, 2px); } 30% { transform: scale(1.03) translate(3px, -3px); } 45% { transform: scale(1.025) translate(-3px, -1px); } 60% { transform: scale(1.02) translate(2px, 2px); } }
+@media (prefers-reduced-motion: reduce) { .map canvas, .crowd > i, .crowd-line u { animation: none !important; } }

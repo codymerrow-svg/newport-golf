@@ -23,7 +23,9 @@ import { weekKey, weeklyEvent, clubEvent, weeklyBag, weeklyById, weeklyKind } fr
 import { BADGES, badgeKey, earned, playStreak } from "./badges";
 import { CADDIES, caddieLine, moment, type CaddieId } from "./caddie";
 import { claim, sync, LD_HOLES } from "./feats";
-import { unlockSound, playStrike, playLand, playCup, vibrate } from "./audio";
+import { unlockSound, playStrike, playLand, playCup, playReaction, vibrate } from "./audio";
+import { Crowd, CrowdLine } from "./CrowdPulse";
+import { majorStakes, moment as crowdMoment, reaction, tourStakes, type Moment, type Reaction } from "./crowd";
 import type { Lie } from "./engine/engine";
 import { checkpointEvent, moveCheckpoint, readCheckpoint, writeCheckpoint, type RoundCheckpoint, type SavedShot } from "./resume";
 import {Heritage} from './Heritage'
@@ -144,6 +146,10 @@ export default function App() {
   const pickCaddie = (id: CaddieId) => { setCaddie(id); try { localStorage.setItem("newport-caddie", id); } catch { /* optional */ } };
   const [calls, setCalls] = useState<boolean>(() => { try { return localStorage.getItem("newport-announcer") !== "off"; } catch { return true; } });
   useEffect(() => { if (calls) warmBooth(); }, [calls]);
+  const [crowdOn, setCrowdOn] = useState<boolean>(() => { try { return localStorage.getItem("newport-crowd") !== "off"; } catch { return true; } });
+  const pickCrowd = (on: boolean) => { setCrowdOn(on); try { localStorage.setItem("newport-crowd", on ? "on" : "off"); } catch { /* optional */ } };
+  const roared = useRef(0);
+  const [burst, setBurst] = useState<{ kind: Reaction; big: number; key: number } | null>(null);
   const pickCalls = (on: boolean) => { setCalls(on); try { localStorage.setItem("newport-announcer", on ? "on" : "off"); } catch { /* optional */ } };
   const [book, setBook] = useState(readBook), swung = useRef<{ planned: number; hit: number } | null>(null); // the caddie's notes on this player's misses
   const [useHabit, setUseHabit] = useState<boolean>(() => { try { return localStorage.getItem("newport-caddie-habit") !== "off"; } catch { return true; } });
@@ -403,6 +409,7 @@ export default function App() {
     if (stage === "cup") {
       if (sfx) playCup((shot.holeRec?.score ?? h.par) - h.par);
       if (haptics) vibrate([10, 30, 18]);
+      cheer(shot);
     } else {
       if (sfx) playLand(lie);
       if (haptics && (lie === "water" || lie === "trees" || lie === "ob" || lie === "sand")) vibrate(25);
@@ -416,6 +423,12 @@ export default function App() {
   const coursePar = () => dayGeos().reduce((t, g) => t + g.hole.par, 0);
   const tourNow = useMemo(() => pro >= 0 && !finishedScore ? tourBoard(roundId.current, pro, DIFFS.indexOf(diff), holes, getGeos().map((g) => g.hole.par)) : null, [holes, finishedScore, diff, pro, roundId.current]); // eslint-disable-line react-hooks/exhaustive-deps
   const majNow = useMemo(() => { const st = maj ? loadMajor() : null; return maj && st?.tag === maj.tag ? majorBoard(st, finishedScore ? undefined : { round: maj.round, holes }) : null; }, [holes, finishedScore, roundId.current]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The stadium pulse: only in PGA Tour rounds and the Rosinwood Invitational.
+  const stakes = useMemo(() => {
+    if (ball.holed || finishedScore) return null; const par = holes.map((x, i) => i === holeIdx ? { ...x, score: h.par } : x);
+    if (tourNow) return tourStakes(tourNow, tourBoard(roundId.current, pro, DIFFS.indexOf(diff), par, getGeos().map((g) => g.hole.par)));
+    const st = majNow && maj ? loadMajor() : null; return majNow && st ? majorStakes(majNow, majorBoard(st, { round: maj!.round, holes: par })) : null;
+  }, [tourNow, majNow, holeIdx, ball.holed, finishedScore]); // eslint-disable-line react-hooks/exhaustive-deps
   const invState = inv ? inviteState(inv, seed, holes, roundLayout(), coursePar()) : null;
   const roundLabel = inv?.title || vs?.title || challenge?.name || special.title || (pro >= 0 ? "PGA Tour · " + PROS[pro].name : "") || (maj ? `${MAJOR.name} · Round ${maj.round + 1}` : "") || (away ? `${away.course.name} · ${layoutName(away.course, away.layout)}` : "") || (night ? (frozen ? "Frozen Open" : "Glow Golf") : event?.name ?? (trial ? "Horizon Golf 2027" : holesInRound === 9 ? (backNine ? "Back 9" : "Front 9") : "18 holes"));
   const turfNote = cond.hudShort.replace(cond.windRangeLabel, "").replace(/^\s*·\s*/, "").replace(/^\d+ mph$/, ""); // Firm, Soft, Fast; the wind has its own dial
@@ -451,6 +464,7 @@ export default function App() {
       setFlight(flightOf(m.r)); return;
     }
     const out = pending.current; pending.current = null; setFlight(null); firing.current = false; if (!out) return;
+    if (!out.r.holed) cheer(out); // holed shots got their roar as the ball dropped
     if (away) out.golfer = golfer; // no Newport experience, milestones or career from another course
     setBall(out.ball); setGolfer(out.golfer);
     const said = caddieLine(caddie, moment({ holed: out.holed, score: out.ball.strokes, par: h.par, lie: out.r.penalty && out.r.lie !== "water" && out.r.lie !== "ob" ? (/out of bounds|\bOB\b/i.test(out.r.note) ? "ob" : "water") : out.r.lie, toCupYd: dist(out.r.final, h.cup), putt: !!out.r.putt, penalty: out.r.penalty }));
@@ -488,7 +502,9 @@ export default function App() {
         const awayPost = !!away && away.game === "stroke" && hasBoard(away.layout);
         setFinishedScore({ id: roundId.current, date, tee: teeIdx, diff, mixed: (full18 || awayPost) && mixed, eligible: (full18 || awayPost) && !mixed, again: roundId.current, ev: event && !daily ? event as Event : null, model: scorecard(nh, roundLayout(), roundLabel) });
         postingRound.current = null;
-        setScoreName(myName.trim()); setPosting("idle"); setSheet("scorecard");
+        setScoreName(myName.trim()); setPosting("idle");
+        if (roared.current > Date.now() - 2500) { const id = roundId.current; setTimeout(() => { if (roundId.current === id) setSheet((c) => c ?? "scorecard"); }, 1900); } // let the crowd have its moment
+        else setSheet("scorecard");
         const tp = toRoundPar(nh); let place = 0, stand: Standing | null = null, said = "", openedNow = "";
         const tourEnd = pro >= 0 ? tourBoard(roundId.current, pro, DIFFS.indexOf(diff), nh, getGeos().map((g) => g.hole.par)) : null;
         const tell = (text: string) => { said = text; }; // shown on the Awards page
@@ -777,15 +793,23 @@ export default function App() {
     visited.current.add(courseHoleIdx)
     if(autoIntro && !window.matchMedia('(prefers-reduced-motion: reduce)').matches)setIntro(true)
   },[courseHoleIdx,setupOpen,autoIntro,flight,ball.strokes,night,home,sheet])
+  const look = { putt, tee: ball.strokes === 0, feet: dist(ball.pos, h.cup) * 3, strokes: ball.strokes, par: h.par };
+  const quiet: Moment = { level: 0, why: "" }, crowd = stakes && crowdOn && !setupOpen && !home && !intro ? crowdMoment(stakes, look) : quiet, crowdUp = sheet || hudOpen ? quiet : crowd;
+  const cheer = (out: ReturnType<typeof takeShot>) => {
+    if (!stakes || !crowdOn) return; const toPar = out.ball.strokes - h.par, end = stakes.left === 1 && stakes.last;
+    const x = reaction(crowd.level, { holed: out.holed, toPar, score: out.ball.strokes, putt: !!out.r.putt, lie: out.r.lie, feet: dist(out.r.final, h.cup) * 3, penalty: out.r.penalty, won: end && stakes.even + toPar <= 0 });
+    if (!x.kind) return; setBurst({ ...x, key: Date.now() }); if (x.kind === "roar" && x.big > 1) roared.current = Date.now(); if (sfx) playReaction(x.kind, x.big); if (haptics && x.kind === "roar") vibrate(x.big > 2 ? [40, 50, 40, 50, 90] : [30, 50, 40]);
+  };
   if (islandOpen) return <Suspense fallback={<div className="app" role="status" />}><IslandGreen clubs={bagToClubs(prof.bag)} tee={teeIdx} diff={diff} swingMode={swingMode} sfx={sfx} haptics={haptics} golfer={golfer} name={myName} ballColor={ballColor} close={() => setIslandOpen(false)} /></Suspense>;
   return (
-    <div className={(home && !setupOpen ? "app is-home" : "app") + (away && !home ? " away-on" : "") + (hudOpen ? " hud-open" : "") + (meterActive ? " map-lock" : "") + (finishedScore && (sheet === "scorecard" || sheet === "awards") ? " is-done" : "")} style={away && !home ? { "--c1": away.course.c1, "--c2": away.course.c2, "--ink": away.course.ink, "--hi": away.course.hi, "--bf": away.course.font } as CSSProperties : undefined}>
+    <div className={(home && !setupOpen ? "app is-home" : "app") + (away && !home ? " away-on" : "") + (hudOpen ? " hud-open" : "") + (meterActive ? " map-lock" : "") + (crowdUp.level ? ` crowd-${crowdUp.level}` : "") + (burst && burst.kind === "roar" && !home ? ` roar-${burst.key % 2}` : "") + (finishedScore && (sheet === "scorecard" || sheet === "awards") ? " is-done" : "")} style={away && !home ? { "--c1": away.course.c1, "--c2": away.course.c2, "--ink": away.course.ink, "--hi": away.course.hi, "--bf": away.course.font } as CSSProperties : undefined}>
       {rangeOpen && <Suspense fallback={<div role="status">Loading range…</div>}><SmashRange close={()=>setRangeOpen(false)}/></Suspense>}
       {intro && !flight && !night && !away && <Heritage hole={courseHoleIdx} tee={teeIdx} cup={h.cup} onDone={()=>setIntro(false)}/>}
       {fly !== null && !flight && <Heritage hole={fly} tee={teeIdx} cup={dayGeos()[fly].center} geos={dayGeos()} onDone={() => setFly(null)} />}
       <MapCanvas h={h} ball={ball} clubs={clubs} s={s} wind={wind} diff={diff} shape={shape} boost={boost}
         flight={flight} onImpact={onImpact} onFlightDone={onFlightDone} onAim={onAim} onPuttPreview={setDragPace} showRead={showRead} puttReadMode={puttReadMode} ballColor={ballColor} night={night} frozen={frozen} zoom={putt ? puttZoom : 1} meter={swingMode === "Meter"} />
 
+      {crowdOn && !home && (pro >= 0 || maj) && <Crowd m={crowdUp} burst={burst} sound={sfx} />}
       {/* Stack the result below the actual HUD height, even when expanded. */}
       <div className="top-stack" ref={topStack}>
       {!setupOpen && <button className={tiger?"hud tiger-hud":"hud"} onClick={() => setHudOpen(!hudOpen)} aria-expanded={hudOpen}>
@@ -798,9 +822,9 @@ export default function App() {
         {!event && <div className="hud-foot"><span>{night ? (frozen ? FROZEN_NAMES[h.g.hole.n - 1] : NIGHT_ROUTE[h.g.hole.n - 1]?.name) ?? "" : `${h.g.hole.yd[teeIdx]} yd · ${pro >= 0 ? "Black" : teeLabel(teeIdx, ladies)} tees`}</span><span>{ball.strokes ? `Shot ${ball.strokes + 1}` : "On the tee"}</span></div>}
         {challenge && <div className="arc-goal">{challenge.name} · {goal}</div>}
         {vs && vsState && <div className="arc-goal">{vs.kind === "match" || vs.kind === "rival" ? `${vs.foe.name} · ` : vs.kind === "skins" ? "Skins · " : vs.kind === "points" ? "Stableford · " : ""}{vsState.line}</div>}
-        {pro >= 0 && <div className="arc-goal" style={{ background: PROS[pro].color, color: PROS[pro].accent }}>{PROS[pro].name} · {PROS[pro].nick}</div>}
+        {pro >= 0 && <div className="arc-goal" style={{ background: PROS[pro].color, color: PROS[pro].accent }}>{crowd.level ? <CrowdLine m={crowd} /> : <>{PROS[pro].name} · {PROS[pro].nick}</>}</div>}
         {tiger && <div className="route-tag">{special.title}</div>}
-        {away && <div className="away-tag"><ModeMark id={away.course.id} size={20} /><b>{maj ? `${MAJOR.name} · R${maj.round + 1}` : away.course.name}</b></div>}
+        {away && <div className="away-tag"><ModeMark id={away.course.id} size={20} /><b>{crowd.level ? <CrowdLine m={crowd} /> : maj ? `${MAJOR.name} · R${maj.round + 1}` : away.course.name}</b></div>}
         {team>=0 && <div className="school-tag" style={{background:schools[team][2],color:schools[team][1]}}>
           <SchoolMark i={team}/>{schools[team][0]} · {fmtToPar(teamTable.find(row=>row.i===team)!.total)} · Team
         </div>}
@@ -1096,8 +1120,9 @@ export default function App() {
           <Sec title="Swing" color="#b98bff"><SwingPick value={swingMode} set={setSwingMode} /></Sec>
           <Sec title="Weather" color="#6fd3ff" note="Simulated picks a Newport wind and turf each round. Live uses the real forecast."><div className="seg" role="group" aria-label="Weather mode">{([["simulated", "Simulated"], ["live", "Live"], ["calm", "Calm"]] as const).map(([m, lbl]) => <button key={m} className={m === weatherMode ? "on" : ""} disabled={!!event} onClick={() => setWeatherMode(m)}>{lbl}</button>)}</div></Sec>
           <Sec title="Announcer" color="#ff7a5c" note="Text play-by-play after each shot. With it off, your caddie does the talking."><label className="toggle"><input type="checkbox" checked={calls} onChange={(e) => pickCalls(e.target.checked)} /> Announcer</label></Sec>
-          <Sec title="Sound and vibration" color="#ff7eb6">
+          <Sec title="Sound and vibration" color="#ff7eb6" note="The stadium crowd is in PGA Tour rounds and the Rosinwood Invitational. The map pulses and the noise builds. It never changes your shot.">
             <label className="toggle"><input type="checkbox" checked={sfx} onChange={(e) => setSfx(e.target.checked)} /> Sound</label>
+            <label className="toggle"><input type="checkbox" checked={crowdOn} onChange={(e) => pickCrowd(e.target.checked)} /> Stadium crowd on big shots</label>
             <label className="toggle"><input type="checkbox" checked={haptics} disabled={typeof navigator.vibrate !== "function"} onChange={(e) => setHaptics(e.target.checked)} /> Vibration{typeof navigator.vibrate !== "function" ? " (not available in this browser)" : ""}</label></Sec>
           <Sec title="Backup" color="#a9b5ae">
             <div className="row">
