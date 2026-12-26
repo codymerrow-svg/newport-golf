@@ -48,7 +48,7 @@ export function readCheckpoint(st: KV, owner: string, completed: readonly { id: 
         || !x.holes.every(h => h && (h.score === null || int(h.score, 1, 20)))
         || (x.backNine && (x.mode !== "day" || x.holes.length !== 9))) return null;
     const n = ev ? ev.holes : x.mode !== "day" ? 9 : x.holes.length;
-    if ((n === 3 && !x.dailyDate) || x.holes.length < n || !int(x.holeIdx, 0, n - 1)
+    if ((n === 3 && !x.dailyDate && awayRound(x.id)?.game !== "road") || x.holes.length < n || !int(x.holeIdx, 0, n - 1)
         || x.holes[x.holeIdx].score !== null) return null;
     const b = x.ball, s = x.setup, c = x.cond, w = c?.wind;
     if (!b || !pt(b.pos) || !lies.includes(b.lie) || b.holed !== false || !int(b.strokes, 0, 20) || !int(b.putts, 0, 20)

@@ -55,7 +55,7 @@ export function reAim(h: HoleCtx, b: BallState, clubs: Club[], wind: Wind, s: Se
 /** Where a putt is actually struck toward: the aim direction, at the chosen pace in feet. */
 export function puttTarget(b: BallState, s: Setup, cup: Pt): Pt { return puttAimPoint(b.pos, s.aim, s.puttFt, cup); }
 
-export interface ShotInput { h: HoleCtx; ball: BallState; clubs: Club[]; s: Setup; shape: string; boost: boolean; wind: Wind; diff: Diff; gimme: boolean; golfer: Golfer; awardHoleXp?: boolean; meter?: { power: number; mods: SwingMods; note: string }; }
+export interface ShotInput { h: HoleCtx; ball: BallState; clubs: Club[]; s: Setup; shape: string; boost: boolean; wind: Wind; diff: Diff; gimme: boolean; golfer: Golfer; awardHoleXp?: boolean; meter?: { power: number; mods: SwingMods; note: string }; /** Road to the Tour: how steady this golfer putts. 1 is a stock player. */ puttSkill?: number; }
 export interface ShotOutcome { r: ShotResult; ball: BallState; holed: boolean; gimmed: boolean; note: string; chip: string; holeRec: HoleRec | null; golfer: Golfer; xp: number; }
 
 export function takeShot(x: ShotInput): ShotOutcome {
@@ -65,8 +65,8 @@ export function takeShot(x: ShotInput): ShotOutcome {
   const boostOn = x.boost && !putt;
   const mods: SwingMods = {
     pm: am.pm * (boostOn ? 1.1 : 1), ang: 0,
-    dm: am.dm * (putt ? (PUTT_DM[diff] ?? 1) : (DIFF_DM[diff] ?? 1)) * (boostOn ? 1.6 : 1),
-    cap: putt ? PUTT_CAP[diff] : undefined,
+    dm: am.dm * (putt ? (PUTT_DM[diff] ?? 1) * (x.puttSkill ?? 1) : (DIFF_DM[diff] ?? 1)) * (boostOn ? 1.6 : 1),
+    cap: putt ? [PUTT_CAP[diff][0] / Math.max(.5, x.puttSkill ?? 1), PUTT_CAP[diff][1]] : undefined,
   };
   const mt = x.meter;
   if (mt) { mods.pm *= mt.mods.pm; mods.ang = mt.mods.ang; mods.dm *= mt.mods.dm; }

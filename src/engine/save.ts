@@ -2,6 +2,7 @@
 // Replaces v9's four unversioned localStorage key families with one document,
 // keys profiles by id (renaming a player no longer orphans their bag),
 // migrates v9 data found on the same origin, and validates imports.
+import { cleanRoad, further, type Road } from "../road/rules";
 import { Club, Golfer, RoundRec, DEFAULT_CLUBS, GOLFER0, HoleRec } from "./engine";
 
 export const SAVE_KEY = "newport-save";
@@ -11,7 +12,7 @@ export interface Prefs { teeIdx?: number; swingMode?: string; diff?: string; aut
 /** Only the club fields a player can customize ("My Bag"). Everything else comes from DEFAULT_CLUBS. */
 export interface BagEntry { id: string; carry: number; lr: number; sb: number; sp: number; }
 export interface Profile { id: string; name: string; bag: BagEntry[]; golfer: Golfer; }
-export interface SaveV1 { schema: 1; savedAt: string; profiles: Record<string, Profile>; rounds: RoundRec[]; prefs: Prefs; }
+export interface SaveV1 { schema: 1; savedAt: string; profiles: Record<string, Profile>; rounds: RoundRec[]; prefs: Prefs; road?: Road; }
 
 type KV = Pick<Storage, "getItem" | "setItem" | "removeItem" | "key" | "length">;
 
@@ -86,7 +87,7 @@ function cleanSave(x: Record<string, unknown>): SaveV1 {
     if (!p || typeof p.name !== "string") continue;
     s.profiles[id] = { id, name: p.name.slice(0, 40), bag: cleanBag(p.bag), golfer: cleanGolfer(p.golfer) };
   }
-  s.rounds = cleanRounds(x.rounds); s.prefs = cleanPrefs(x.prefs);
+  s.rounds = cleanRounds(x.rounds); s.prefs = cleanPrefs(x.prefs); const road = cleanRoad(x.road); if (road) s.road = road;
   return s;
 }
 
@@ -154,7 +155,7 @@ export function importSave(current: SaveV1, text: string, v9BagFor = "Player 1")
     const inc = cleanSave(o);
     for (const p of Object.values(inc.profiles)) { const t = profileByName(next, p.name); t.bag = p.bag; t.golfer = p.golfer; n++; }
     const before = next.rounds.length; inc.rounds.forEach((r) => addRound(next, r));
-    next.prefs = { ...next.prefs, ...inc.prefs };
+    next.prefs = { ...next.prefs, ...inc.prefs }; const road = further(next.road, inc.road); if (road) next.road = road;
     return { save: next, message: `Imported ${n} player(s) and ${next.rounds.length - before} new round(s).` };
   }
   if (Array.isArray(o.bag) || Array.isArray(o.rounds)) {

@@ -13,7 +13,7 @@ import { FIELD_SIZE, medalFor, doneWithMedals, medalKey, medalScores, METALS, nt
 import {SchoolMark} from "./SchoolMark";
 import { Boards, MainBoard, VersusCard } from "./Compete";
 import { BadgeWall, EventCard, TourList, TrophyCase, useCareer } from "./CareerTours";
-import { AWAY, awayId, awayRound, hasBoard, layoutName, postAway, saveAway, teeOffAway, type AwayCourse, type AwayGame, type AwayLayout, awayTip, markSent, resendAway } from "./away";
+import { loadAway, AWAY, awayId, awayRound, hasBoard, layoutName, postAway, saveAway, teeOffAway, type AwayCourse, type AwayGame, type AwayLayout, awayTip, markSent, resendAway } from "./away";
 import { AwayBoard, AwayPage } from "./AwayPage";
 import { GUESTS, currentSeason, guestScore, invite, inviteId, inviteSeed, inviteState, seasonState, shortNames, teamScore, type Invite, type InviteKind } from "./invitational";
 import { InviteCard, InvitePicker, InviteStrip, SeasonCard } from "./InvitePicker";
@@ -52,6 +52,8 @@ import { emptySave, storage } from "./engine/save";
 import { EVENTS, Event, unlocked, wonKey, roundPrefix, pinFor, bestIn, DailyEvent, dailyLoop, localDateKey, dailyKey, dailyRoundId, dailyResult, dailyStreak, dailyAward, dailyResultText , fmtDate } from "./season";
 import { bagFromDriver, tidyBag, DRIVER_MIN, DRIVER_MAX } from "./bag";
 import { BagEntry } from "./engine/save";
+import { asTour, finish as finishRoad, golfer as roadGolfer, nextEvent as nextRoad, roadBoard, roadId, roadRound, type Board as RoadBoard, type Road, type RoadEvent } from "./road/rules";
+import { colorsOf as roadColors, shade } from "./road/colors";
 import { finishMajorRound, keepMajor, loadMajor, majorBoard, majorId, majorPin, majorRound, newTag, setupOf, MAJOR } from "./major";
 import { boardLine, MajorPage, MajorResult, MajorStrip, MajorTable } from "./MajorPage";
 import { WindDial } from "./WindDial";
@@ -69,6 +71,7 @@ const ballLook = (color: string): CSSProperties => { const [a, p, b] = color.spl
 const CREDITS = "Map data © OpenStreetMap contributors (ODbL) · Elevation: USGS 3DEP lidar · Weather: National Weather Service";
 type Sheet = null | "club" | "shot" | "menu" | "caddie" | "bag" | "career" | "scorecard" | "turn" | "info" | "install" | "boards" | "invite" | "leaders" | "awards" | "ranks" | "away" | "major";
 const Info = lazy(() => import("./Info"));
+const RoadPage = lazy(() => import("./road/Locker"));
 /** 2027 Trial "grab and go" at the turn: bulk-prepped, ready the moment you ask, nothing cooked to order. */
 const TURN_FOOD: [string, string][] = [
   ["Hot dog in a foil wrap (held in the warmer)", "$3"], ["Breakfast burrito (warmer)", "$5"], ["Egg & cheese on an English muffin (warmer)", "$4"],
@@ -134,14 +137,18 @@ export default function App() {
   const pro = tourPro(roundId.current);
   const away = awayRound(roundId.current); // another course: nothing here may reach Newport's records
   const maj = majorRound(roundId.current), majLoan = !!maj && setupOf(maj.tag).tee === 0; // the spring major
+  const roadEv = roadRound(roundId.current); // Road to the Tour: its own golfer, clubs, tees and swing
+  const [road, setRoad] = useState<Road | undefined>(save0.road), [roadOpen, setRoadOpen] = useState(false), [roadLast, setRoadLast] = useState<RoadBoard | null>(null), [roadBusy, setRoadBusy] = useState("");
+  const roadMe = useMemo(() => roadEv && road ? roadGolfer(road) : null, [roadEv?.id, road]);
+  const roadHue = roadEv && road ? roadColors(road) : null;
   const vs = versus(roundId.current);
   const inv = invite(roundId.current);
   const scr = inv?.kind === "scramble";
   const [seasonKey, setSeasonKey] = useState<string | null>(() => { try { return localStorage.getItem("newport-invite-season"); } catch { return null; } });
   const keepSeason = (k: string) => { setSeasonKey(k); try { localStorage.setItem("newport-invite-season", k); } catch { /* the saved rounds still hold it */ } };
   const weekGame = weeklyKind(roundId.current);
-  const clubsFor = (bag: BagEntry[]): Club[] => pro >= 0 ? proBag(pro) : majLoan ? proBag(1) : weeklyBag(challengeBag(schoolBag(bagToClubs(bag),team),gameId), roundId.current);
-  const clubs: Club[] = useMemo(() => clubsFor(prof.bag), [prof.bag,team,gameId,pro,majLoan,weekGame?.kind,weekGame?.week]);
+  const clubsFor = (bag: BagEntry[]): Club[] => roadMe ? roadMe.clubs : pro >= 0 ? proBag(pro) : majLoan ? proBag(1) : weeklyBag(challengeBag(schoolBag(bagToClubs(bag),team),gameId), roundId.current);
+  const clubs: Club[] = useMemo(() => clubsFor(prof.bag), [prof.bag,team,gameId,pro,majLoan,roadMe,weekGame?.kind,weekGame?.week]);
   const [caddie, setCaddie] = useState<CaddieId>(() => { try { const v = localStorage.getItem("newport-caddie"); return CADDIES.find((c) => c.id === v)?.id ?? "walt"; } catch { return "walt"; } });
   const pickCaddie = (id: CaddieId) => { setCaddie(id); try { localStorage.setItem("newport-caddie", id); } catch { /* optional */ } };
   const [calls, setCalls] = useState<boolean>(() => { try { return localStorage.getItem("newport-announcer") !== "off"; } catch { return true; } });
@@ -158,11 +165,12 @@ export default function App() {
   const [boardTab, setBoardTab] = useState<"week" | "skill" | "aces" | "records">("week");
   const [golfer, setGolfer] = useState<Golfer>(prof.golfer);
 
-  const [teeIdx, setTeeIdx] = useState<number>(resume?.tee ?? save.prefs.teeIdx ?? 1);
-  const [ladies, setLadies] = useState<boolean>(resume?.ladies ?? save.prefs.ladies ?? false);
+  const [teePref, setTeeIdx] = useState<number>((roadRound(resume?.id) ? undefined : resume?.tee) ?? save.prefs.teeIdx ?? 1), teeIdx = roadEv ? roadEv.tee : teePref; // a career event brings its own setup and leaves yours alone
+  const [ladiesPref, setLadies] = useState<boolean>((roadRound(resume?.id) ? undefined : resume?.ladies) ?? save.prefs.ladies ?? false), ladies = !roadEv && ladiesPref;
   const [acWho, setAcWho] = useState<string | null>(null); const [acOpen, setAcOpen] = useState(false); const [acNote, setAcNote] = useState("");
-  const [diff, setDiff] = useState<Diff>(resume?.diff ?? ((DIFFS as string[]).includes(save.prefs.diff || "") ? (save.prefs.diff as Diff) : "Amateur"));
-  const [swingMode, setSwingMode] = useState<"Tap" | "Meter">(save.prefs.swingMode === "Meter" ? "Meter" : "Tap");
+  const [diffPref, setDiff] = useState<Diff>((roadRound(resume?.id) ? undefined : resume?.diff) ?? ((DIFFS as string[]).includes(save.prefs.diff || "") ? (save.prefs.diff as Diff) : "Amateur"));
+  const diff: Diff = roadEv ? "Amateur" : diffPref;
+  const [swingPref, setSwingMode] = useState<"Tap" | "Meter">(save.prefs.swingMode === "Meter" ? "Meter" : "Tap"), swingMode = roadEv ? "Meter" : swingPref;
   const [taps, setTaps] = useState(0);
   const [meterActive, setMeterActive] = useState(false);
   const tapAt = useRef(0), touchAt = useRef(-1e9); // when the finger landed on HIT: a click only fires once it lifts, far too late for a swing
@@ -197,7 +205,7 @@ export default function App() {
         storage().setItem(CAREER_KEY, JSON.stringify(lg)); moveCheckpoint(storage(), login?.id ?? "", lg.id); setLogin(lg); setMyName(lg.name); setCMsg("Career created. Your progress now saves to the cloud.");
       } else {
         const r = await loadCareer(cName, cPin);
-        const merged = importSave(emptySave(), r.save, PLAYER).save; merged.prefs = { ...merged.prefs, name: r.login.name };
+        const merged = importSave(emptySave(), r.save, PLAYER).save; merged.prefs = { ...merged.prefs, name: r.login.name }; if (!merged.road && save.road) merged.road = save.road;
         writeSave(merged); storage().setItem(CAREER_KEY, JSON.stringify(r.login));
         window.location.reload(); return;
       }
@@ -206,7 +214,7 @@ export default function App() {
   };
   const signOut = () => { storage().removeItem(CAREER_KEY); moveCheckpoint(storage(), login?.id ?? "", ""); setLogin(null); setCMsg("Signed out. Progress on this phone stays here."); };
   const [myName, setMyName] = useState<string>(save.prefs.name ?? "");
-  const [gimme, setGimme] = useState<boolean>(resume?.gimme ?? save.prefs.gimme ?? true);
+  const [gimmePref, setGimme] = useState<boolean>((roadRound(resume?.id) ? undefined : resume?.gimme) ?? save.prefs.gimme ?? true), gimme = !!roadEv || gimmePref;
   const [holeIdx, setHoleIdx] = useState(resume?.holeIdx ?? 0);
   const [holes, setHoles] = useState<HoleRec[]>(() => resume?.holes ?? emptyHoles());
   const [seed, setSeed] = useState(() => resume?.seed ?? Math.floor(Math.random() * 1e9));
@@ -305,9 +313,9 @@ export default function App() {
   // keep prefs saved
   useEffect(() => {
     // Tournament settings apply only to the active event, not future rounds or cloud prefs.
-    const n = { ...save, prefs: { ...save.prefs, ...(event ? {} : { teeIdx, diff, gimme, ladies }), swingMode, sfx, haptics, name: myName.trim() || undefined, ball: ballColor } };
+    const n = { ...save, prefs: { ...save.prefs, ...(event ? {} : { teeIdx: teePref, diff: diffPref, gimme: gimmePref, ladies: ladiesPref }), swingMode: swingPref, sfx, haptics, name: myName.trim() || undefined, ball: ballColor } };
     setSave(n); persist(n);
-  }, [event, teeIdx, diff, gimme, ladies, swingMode, sfx, haptics, myName, ballColor]);
+  }, [event, teePref, diffPref, gimmePref, ladiesPref, swingPref, sfx, haptics, myName, ballColor]);
   // chip fades on its own; it never blocks play
   useEffect(() => { if (!chip) return; const t = setTimeout(() => setChip(null), chip.why || chip.call ? 6500 : 4500); return () => clearTimeout(t); }, [chip]);
 
@@ -375,7 +383,7 @@ export default function App() {
     noteSetup(roundId.current, teeIdx, DIFFS.indexOf(diff));
     firing.current = true; setSheet(null);
     if (finishedScore) setFinishedScore(null);
-    const out = takeShot({ h, ball, clubs, s: over ?? s, shape, boost, wind, diff, gimme, golfer, meter, awardHoleXp: !daily && !away });
+    const out = takeShot({ h, ball, clubs, s: over ?? s, shape, boost, wind, diff, gimme, golfer, meter, awardHoleXp: !daily && !away, puttSkill: roadMe?.putt });
     const mate = scr ? mateShot(inv!.ids[0], h, ball, wind) : null, useMate = !!mate && worth(mate.r, h.cup) < worth(out.r, h.cup);
     // Saved with the result, before the ball moves: closing the page can't take a shot back.
     checkpoint(holeIdx, holes, ball, s, h, cond, { r: out.r, s: over ?? s, note: meter?.note, mate: useMate ? mate! : undefined });
@@ -383,7 +391,7 @@ export default function App() {
     launch(out, useMate ? mate : null, good);
     if (mate && !useMate) out.note += ` ${shortNames(inv!.ids)[0]}'s wasn't better.`;
   };
-  const shotInput = (setup: Setup, bag = clubs) => ({ h, ball, clubs: bag, s: setup, shape, boost: false, wind, diff, gimme, golfer, awardHoleXp: !daily && !away });
+  const shotInput = (setup: Setup, bag = clubs) => ({ h, ball, clubs: bag, s: setup, shape, boost: false, wind, diff, gimme, golfer, awardHoleXp: !daily && !away, puttSkill: roadMe?.putt });
   const flightOf = (r: ReturnType<typeof takeShot>["r"]) => { const d1 = r.putt ? 0 : 0.9 + r.carry / 170; const rollYd = r.roll ? r.roll.reduce((a, q, i, arr) => a + (i ? dist(arr[i - 1], q) : 0), 0) : dist(r.land, r.end); return { r, t0: performance.now(), d1, d2: r.putt ? rollTime(rollLine(r.path ?? [], r.holed)) : 0.65 + rollYd / 35 }; };
   const launch = (out: ReturnType<typeof takeShot>, mate: { r: typeof out.r; s: Setup } | null, good: boolean) => {
     firing.current = true;
@@ -421,17 +429,18 @@ export default function App() {
   const goal = challenge ? progress(gameId,holes,roundLayout().map(g=>g.par)) : "";
   const vsState = vs ? versusState(vs, seed, holes, roundLayout()) : null;
   const coursePar = () => dayGeos().reduce((t, g) => t + g.hole.par, 0);
-  const tourNow = useMemo(() => pro >= 0 && !finishedScore ? tourBoard(roundId.current, pro, DIFFS.indexOf(diff), holes, getGeos().map((g) => g.hole.par)) : null, [holes, finishedScore, diff, pro, roundId.current]); // eslint-disable-line react-hooks/exhaustive-deps
+  const tourNow = useMemo(() => roadEv && road && !finishedScore ? asTour(roadBoard(road, roadEv, holes, getGeos().map((g) => g.hole.par))) : pro >= 0 && !finishedScore ? tourBoard(roundId.current, pro, DIFFS.indexOf(diff), holes, getGeos().map((g) => g.hole.par)) : null, [holes, finishedScore, diff, pro, road, roundId.current]); // eslint-disable-line react-hooks/exhaustive-deps
   const majNow = useMemo(() => { const st = maj ? loadMajor() : null; return maj && st?.tag === maj.tag ? majorBoard(st, finishedScore ? undefined : { round: maj.round, holes }) : null; }, [holes, finishedScore, roundId.current]); // eslint-disable-line react-hooks/exhaustive-deps
   const invState = inv ? inviteState(inv, seed, holes, roundLayout(), coursePar()) : null;
   // The stadium pulse: only in PGA Tour rounds, the Rosinwood Invitational and the Internet Invitational.
   const stakes = useMemo(() => {
     if (ball.holed || finishedScore) return null; const par = holes.map((x, i) => i === holeIdx ? { ...x, score: h.par } : x);
+    if (roadEv) return tourNow && road && roadEv.id === "hs5" ? tourStakes(tourNow, asTour(roadBoard(road, roadEv, par, getGeos().map((g) => g.hole.par))), holesInRound) : null;
     if (tourNow) return tourStakes(tourNow, tourBoard(roundId.current, pro, DIFFS.indexOf(diff), par, getGeos().map((g) => g.hole.par)));
     if (invState && inv) return inviteStakes(invState, inviteState(inv, seed, par, roundLayout(), coursePar()), inv.holes);
     const st = majNow && maj ? loadMajor() : null; return majNow && st ? majorStakes(majNow, majorBoard(st, { round: maj!.round, holes: par })) : null;
   }, [tourNow, majNow, holes, roundId.current, holeIdx, ball.holed, finishedScore]); // eslint-disable-line react-hooks/exhaustive-deps
-  const roundLabel = inv?.title || vs?.title || challenge?.name || special.title || (pro >= 0 ? "PGA Tour · " + PROS[pro].name : "") || (maj ? `${MAJOR.name} · Round ${maj.round + 1}` : "") || (away ? `${away.course.name} · ${layoutName(away.course, away.layout)}` : "") || (night ? (frozen ? "Frozen Open" : "Glow Golf") : event?.name ?? (trial ? "Horizon Golf 2027" : holesInRound === 9 ? (backNine ? "Back 9" : "Front 9") : "18 holes"));
+  const roundLabel = (roadEv ? `Road to the Tour · ${roadEv.name}` : "") || inv?.title || vs?.title || challenge?.name || special.title || (pro >= 0 ? "PGA Tour · " + PROS[pro].name : "") || (maj ? `${MAJOR.name} · Round ${maj.round + 1}` : "") || (away ? `${away.course.name} · ${layoutName(away.course, away.layout)}` : "") || (night ? (frozen ? "Frozen Open" : "Glow Golf") : event?.name ?? (trial ? "Horizon Golf 2027" : holesInRound === 9 ? (backNine ? "Back 9" : "Front 9") : "18 holes"));
   const turfNote = cond.hudShort.replace(cond.windRangeLabel, "").replace(/^\s*·\s*/, "").replace(/^\d+ mph$/, ""); // Firm, Soft, Fast; the wind has its own dial
   const openScorecard = () => { setHudOpen(false); setSheet("scorecard"); };
   const submitFinished = async () => {
@@ -474,10 +483,12 @@ export default function App() {
     const usedClub = clubs.find((c) => out.chip.startsWith(c.short + " ")) ?? club, aimed: Pt = s.aim;
     if (out.r.fx && swung.current) out.r.fx.power = out.r.fx.carry * (1 - swung.current.planned / Math.max(1, swung.current.hit));
     const mine = !/'s ball\. /.test(out.note); // a scramble partner's ball says nothing about this player
-    if (mine && !out.r.putt) setBook((b) => noteMiss(b, swingMode, usedClub, out.r, aimed, h.cup));
+    if (mine && !out.r.putt && !roadEv) setBook((b) => noteMiss(b, swingMode, usedClub, out.r, aimed, h.cup));
     const after = out.holeRec ? recordHole(holes, holeIdx, out.holeRec) : holes, why = mine ? whyShot(out.r, h.cup, aimed) : "";
-    const call = calls ? callShot({ tee: ball.strokes === 0 && h.par > 3, putt: !!out.r.putt, holed: out.holed, gimme: out.gimmed, picked: out.holed && !out.r.holed && !out.gimmed, score: out.ball.strokes, par: h.par, lie: out.r.lie, penalty: out.r.penalty, ob: /out of bounds|\bOB\b/i.test(out.r.note),
-      toCupFt: dist(out.r.final, h.cup) * 3, total: out.r.total, clipped: !!out.r.fx?.clipped, last: after.slice(0, holesInRound).every((x) => x.score !== null), roundToPar: toRoundPar(after), at: away?.course.name }) : "";
+    const callOf = () => callShot({ tee: ball.strokes === 0 && h.par > 3, putt: !!out.r.putt, holed: out.holed, gimme: out.gimmed, picked: out.holed && !out.r.holed && !out.gimmed, score: out.ball.strokes, par: h.par, lie: out.r.lie, penalty: out.r.penalty, ob: /out of bounds|\bOB\b/i.test(out.r.note),
+      toCupFt: dist(out.r.final, h.cup) * 3, total: out.r.total, clipped: !!out.r.fx?.clipped, last: after.slice(0, holesInRound).every((x) => x.score !== null), roundToPar: toRoundPar(after), at: away?.course.name });
+    let call = calls ? callOf() : ""; const packed = out.chip.length + out.note.length + foeSaid.length + why.length > 95; // a long result leaves room for one short line, so the message stays off the flag
+    if (packed) for (let k = 0; k < 8 && call.length > 40; k++) { const c2 = callOf(); if (c2.length < call.length) call = c2; }
     setChip({ text: out.chip + " · " + out.note + foeSaid + (said && !calls ? ` ${CADDIES.find((c) => c.id === caddie)!.name}: “${said}”` : ""), why, call, key: Date.now(), shotHole: h });
     // Shared boards: only the regular course with the player's own bag.
     if (pro < 0 && !tiger && team < 0 && !night && !challenge && !scr && !away) {
@@ -507,7 +518,8 @@ export default function App() {
         if (roared.current > Date.now() - 2500) { const id = roundId.current; setTimeout(() => { if (roundId.current === id) setSheet((c) => c ?? "scorecard"); }, 1900); } // let the crowd have its moment
         else setSheet("scorecard");
         const tp = toRoundPar(nh); let place = 0, stand: Standing | null = null, said = "", openedNow = "";
-        const tourEnd = pro >= 0 ? tourBoard(roundId.current, pro, DIFFS.indexOf(diff), nh, getGeos().map((g) => g.hole.par)) : null;
+        const roadPars = getGeos().map((g) => g.hole.par), roadEnd = roadEv && road ? roadBoard(road, roadEv, nh, roadPars) : null;
+        const tourEnd = roadEnd ? asTour(roadEnd) : pro >= 0 ? tourBoard(roundId.current, pro, DIFFS.indexOf(diff), nh, getGeos().map((g) => g.hole.par)) : null;
         const tell = (text: string) => { said = text; }; // shown on the Awards page
         if (daily) {
           const milestone = dailyKey(date);
@@ -525,6 +537,9 @@ export default function App() {
           endEvent(); setHoleIdx(0); setHoles(emptyHoles()); visited.current.add(0);
           roundId.current = Math.random().toString(36).slice(2);
           tell(msg);
+        } else if (roadEv) {
+          if (road && roadEnd) { const r2 = finishRoad(road, roadEv, nh, roadPars, date); save.road = r2; setRoad(r2); setRoadLast(roadEnd); }
+          tell(tourLine(tourEnd!));
         } else if (maj) {
           const res = finishMajorRound(maj.tag, maj.round, nh.map((x) => x.score ?? 0), date);
           tell(`${roundLabel}: ${fmtToPar(tp)}. ${res ? boardLine(res.b) : ""}`);
@@ -645,9 +660,17 @@ export default function App() {
     roundId.current = id + Math.random().toString(36).slice(2, 9); setSeed(set.seed); setBall(freshBall(holeCtx(0, set.tee, majorPin(round, 0, getGeos()[0].hole.pins.length))));
     setChip({ text: `Round ${round + 1} of 4. ${round === 1 ? "The cut comes after this one." : round === 3 ? "Final round." : `${TEES[set.tee]} tees, ${DIFFS[set.diff]}.`}`, key: Date.now() });
   };
+  const keepRoad = (r: Road | undefined) => { if (!r && roadEv && !finishedScore) { clearResume(); setHoles(emptyHoles()); roundId.current = Math.random().toString(36).slice(2); setHoleIdx(0); setCourseMode(false); } if (!r) setRoadLast(null); save.road = r; setRoad(r); persist(save); };
+  const startRoad = async (ev: RoadEvent) => {
+    if (!road || roadBusy || nextRoad(road)?.id !== ev.id) return; const id = roadId(ev), r = awayRound(id); if (!r) return;
+    if (ev.course !== "newport") { setRoadBusy("Getting the course ready"); try { await loadAway(ev.course); } catch { setRoadBusy(""); setChip({ text: "That course didn't load. Check your signal and try again.", key: Date.now() }); return; } setRoadBusy(""); }
+    startQuick(18, false); if (!teeOffAway(r)) return; setRoadOpen(false); setRoadLast(null); setHome(false);
+    setIntro(false); setHoles(emptyHoles().slice(0, r.order.length)); roundId.current = id + Math.random().toString(36).slice(2); setSeed(Math.floor(Math.random() * 1e9)); setBall(freshBall(holeCtx(0, ev.tee)));
+    setChip({ text: `${ev.name}. ${ev.field} players, ${TEES[ev.tee]} tees. Every shot uses the swing meter.`, key: Date.now() });
+  };
   const nextMajor = () => { const st = loadMajor(), b = st && majorBoard(st); if (st && b && b.next !== null) { setHome(false); setHomeMenu("main"); startMajor(st.tag, b.next); } else { setHome(true); setSheet("major"); } };
   const seasonOf = (v: Invite) => seasonState(v, save.rounds, dayGeos().map((g) => ({ n: g.hole.n, par: g.hole.par })), coursePar());
-  const startInvite = (ids: number[], n: 9 | 18, kind: InviteKind = "stroke", tag = "", round = 1, tee = teeIdx) => {
+  const startInvite = (ids: number[], n: 9 | 18, kind: InviteKind = "stroke", tag = "", round = 1, tee = teePref) => {
     startQuick(n, false); const code = inviteId(ids, n, tee, kind, tag, round), v = invite(code)!;
     if (kind === "season") { keepSeason(code); if (tee !== teeIdx) { setTeeIdx(tee); setLadies(false); } } // a season keeps the tees it started on
     roundId.current = code + Math.random().toString(36).slice(2);
@@ -803,14 +826,14 @@ export default function App() {
   };
   if (islandOpen) return <Suspense fallback={<div className="app" role="status" />}><IslandGreen clubs={bagToClubs(prof.bag)} tee={teeIdx} diff={diff} swingMode={swingMode} sfx={sfx} haptics={haptics} golfer={golfer} name={myName} ballColor={ballColor} close={() => setIslandOpen(false)} /></Suspense>;
   return (
-    <div className={(home && !setupOpen ? "app is-home" : "app") + (away && !home ? " away-on" : "") + (hudOpen ? " hud-open" : "") + (meterActive ? " map-lock" : "") + (crowdUp.level ? ` crowd-${crowdUp.level}` : "") + (burst && burst.kind === "roar" && !home ? ` roar-${burst.key % 2}` : "") + (finishedScore && (sheet === "scorecard" || sheet === "awards") ? " is-done" : "")} style={away && !home ? { "--c1": away.course.c1, "--c2": away.course.c2, "--ink": away.course.ink, "--hi": away.course.hi, "--bf": away.course.font } as CSSProperties : undefined}>
+    <div className={(home && !setupOpen ? "app is-home" : "app") + (away && !home ? " away-on" : "") + (hudOpen ? " hud-open" : "") + (meterActive ? " map-lock" : "") + (crowdUp.level ? ` crowd-${crowdUp.level}` : "") + (burst && burst.kind === "roar" && !home ? ` roar-${burst.key % 2}` : "") + (finishedScore && (sheet === "scorecard" || sheet === "awards") ? " is-done" : "")} style={away && !home ? { "--c1": roadHue?.c1 ?? away.course.c1, "--c2": roadHue ? shade(roadHue.c1, 1.45) : away.course.c2, "--ink": roadHue ? "#ffffff" : away.course.ink, "--hi": away.course.hi, "--bf": away.course.font } as CSSProperties : undefined}>
       {rangeOpen && <Suspense fallback={<div role="status">Loading range…</div>}><SmashRange close={()=>setRangeOpen(false)}/></Suspense>}
       {intro && !flight && !night && !away && <Heritage hole={courseHoleIdx} tee={teeIdx} cup={h.cup} onDone={()=>setIntro(false)}/>}
       {fly !== null && !flight && <Heritage hole={fly} tee={teeIdx} cup={dayGeos()[fly].center} geos={dayGeos()} onDone={() => setFly(null)} />}
       <MapCanvas h={h} ball={ball} clubs={clubs} s={s} wind={wind} diff={diff} shape={shape} boost={boost}
         flight={flight} onImpact={onImpact} onFlightDone={onFlightDone} onAim={onAim} onPuttPreview={setDragPace} showRead={showRead} puttReadMode={puttReadMode} ballColor={ballColor} night={night} frozen={frozen} zoom={putt ? puttZoom : 1} meter={swingMode === "Meter"} />
 
-      {crowdOn && !home && (pro >= 0 || maj || inv) && <Crowd m={crowdUp} burst={burst} sound={sfx} />}
+      {crowdOn && !home && (pro >= 0 || maj || inv || roadEv?.id === "hs5") && <Crowd m={crowdUp} burst={burst} sound={sfx} />}
       {/* Stack the result below the actual HUD height, even when expanded. */}
       <div className="top-stack" ref={topStack}>
       {!setupOpen && <button className={tiger?"hud tiger-hud":"hud"} onClick={() => setHudOpen(!hudOpen)} aria-expanded={hudOpen}>
@@ -825,7 +848,7 @@ export default function App() {
         {vs && vsState && <div className="arc-goal">{vs.kind === "match" || vs.kind === "rival" ? `${vs.foe.name} · ` : vs.kind === "skins" ? "Skins · " : vs.kind === "points" ? "Stableford · " : ""}{vsState.line}</div>}
         {pro >= 0 && <div className="arc-goal" style={{ background: PROS[pro].color, color: PROS[pro].accent }}>{crowd.level ? <CrowdLine m={crowd} /> : <>{PROS[pro].name} · {PROS[pro].nick}</>}</div>}
         {tiger && <div className="route-tag">{special.title}</div>}
-        {away && <div className="away-tag"><ModeMark id={away.course.id} size={20} /><b>{crowd.level ? <CrowdLine m={crowd} /> : maj ? `${MAJOR.name} · R${maj.round + 1}` : away.course.name}</b></div>}
+        {away && <div className="away-tag"><ModeMark id={away.course.id} size={20} /><b>{crowd.level ? <CrowdLine m={crowd} /> : roadEv ? roadEv.name : maj ? `${MAJOR.name} · R${maj.round + 1}` : away.course.name}</b></div>}
         {team>=0 && <div className="school-tag" style={{background:schools[team][2],color:schools[team][1]}}>
           <SchoolMark i={team}/>{schools[team][0]} · {fmtToPar(teamTable.find(row=>row.i===team)!.total)} · Team
         </div>}
@@ -977,7 +1000,7 @@ export default function App() {
               </>}
             </div>
           )}
-          {finishedScore && <div className="next-bar"><button type="button" className="primary next-btn" onClick={() => setSheet("awards")}>Next ›</button></div>}
+          {finishedScore && <div className="next-bar"><button type="button" className="primary next-btn" onClick={() => { if (roadRound(finishedScore.again)) { setSheet(null); setHomeMenu("main"); setHome(true); setRoadOpen(true); } else setSheet("awards"); }}>Next ›</button></div>}
         </div>
       )}
       {sheet === "awards" && finishedScore && (() => {
@@ -1091,7 +1114,7 @@ export default function App() {
         </div>
       )}
       {sheet === "menu" && (() => {
-        const lockTees = !!event || !!maj || night || holeLive, why = maj ? "The Invitational keeps the same tees and difficulty for all four rounds." : event ? `${event.name} has its own tees, difficulty and weather.` : night ? `Fixed tees on ${frozen ? "the Frozen Open" : "Glow Golf"}.` : holeLive ? "Finish this hole to change holes or tees." : undefined;
+        const lockTees = !!event || !!maj || !!roadEv || night || holeLive, why = roadEv ? "Career events set their own tees and difficulty." : maj ? "The Invitational keeps the same tees and difficulty for all four rounds." : event ? `${event.name} has its own tees, difficulty and weather.` : night ? `Fixed tees on ${frozen ? "the Frozen Open" : "Glow Golf"}.` : holeLive ? "Finish this hole to change holes or tees." : undefined;
         const openInfo = (tab: InfoTab, n = home ? 1 : h.g.hole.n) => { setInfoAt({ tab, n: Math.min(18, n) }); setSheet("info"); };
         return <div className="sheet tall">
           <SheetHeader title={home ? "Options" : "Menu"} onClose={() => setSheet(null)} />
@@ -1116,9 +1139,9 @@ export default function App() {
           <Sec title="Info" color="#ff9d2e"><div className="tiles info-tiles">{([["modes", "What each mode is", "compete", "#a3391f"], ["holes", "Tee maps", "pinhunt", "#1c7fb8"], ["greens", "3D greens", "river", "#26884d"], ["2028", "Horizon 2028 changes", "horizon", "#7a4bb0"]] as const).map(([k, l, m, c]) => <button key={k} type="button" className="info-btn" style={{ "--tile": c } as CSSProperties} onClick={() => openInfo(k)}><ModeMark id={m} size={26} /><span>{l}</span></button>)}</div></Sec>
           <Sec title="Share" color="#ffd372" note="Sends a link to the game by text, email or any app on your phone."><ShareButton /></Sec>
           <Sec title="Tees" color="#e9b91e"><TeePick value={teeIdx} ladies={ladies} disabled={lockTees} set={(i, l) => { setTeeIdx(i); setLadies(l); }} />{why && <p className="muted small">{why}</p>}</Sec>
-          <Sec title="Difficulty" color="#ff9d2e"><Ramp value={DIFFS.indexOf(diff)} disabled={!!event || !!maj} set={(i) => setDiff(DIFFS[i])} />
-            <label className="toggle"><input type="checkbox" checked={gimme} disabled={!!event || diff === "Tour"} onChange={(e) => setGimme(e.target.checked)} /> Gimmes inside 3 ft{diff === "Tour" ? " (not on Tour)" : ""}</label></Sec>
-          <Sec title="Swing" color="#b98bff"><SwingPick value={swingMode} set={setSwingMode} /></Sec>
+          <Sec title="Difficulty" color="#ff9d2e"><Ramp value={DIFFS.indexOf(diff)} disabled={!!event || !!maj || !!roadEv} set={(i) => setDiff(DIFFS[i])} />
+            <label className="toggle"><input type="checkbox" checked={gimme} disabled={!!event || !!roadEv || diff === "Tour"} onChange={(e) => setGimme(e.target.checked)} /> Gimmes inside 3 ft{diff === "Tour" ? " (not on Tour)" : ""}</label></Sec>
+          <Sec title="Swing" color="#b98bff">{roadEv ? <p className="small">Road to the Tour always uses the swing meter.</p> : <SwingPick value={swingMode} set={setSwingMode} />}</Sec>
           <Sec title="Weather" color="#6fd3ff" note="Simulated picks a Newport wind and turf each round. Live uses the real forecast."><div className="seg" role="group" aria-label="Weather mode">{([["simulated", "Simulated"], ["live", "Live"], ["calm", "Calm"]] as const).map(([m, lbl]) => <button key={m} className={m === weatherMode ? "on" : ""} disabled={!!event} onClick={() => setWeatherMode(m)}>{lbl}</button>)}</div></Sec>
           <Sec title="Announcer" color="#ff7a5c" note="Text play-by-play after each shot. With it off, your caddie does the talking."><label className="toggle"><input type="checkbox" checked={calls} onChange={(e) => pickCalls(e.target.checked)} /> Announcer</label></Sec>
           <Sec title="Sound and vibration" color="#ff7eb6" note="The stadium crowd is in PGA Tour rounds, the Rosinwood Invitational and the Internet Invitational. The map pulses and the noise builds. It never changes your shot.">
@@ -1304,6 +1327,7 @@ export default function App() {
             { label: "‹ Back", tip: "Main menu.", act: () => setHomeMenu("main") },
           ] : [
             { label: "Quick round", tip: "Front 9, Back 9 or all 18 at Newport.", act: () => setHomeMenu("quick") },
+            { label: "Road to the Tour", tip: "Start in high school, pick a college and play your way to the PGA Tour.", act: () => setRoadOpen(true) },
             { label: "Career", tip: "Take your golfer from Rookie to Newport Legend: season events, profile and unlocks.", act: () => { setCMsg(""); setSheet("career"); } },
             { label: "Bonus", tip: "Twelve other ways to play, from Glow Golf to the PGA Tour.", act: () => setHomeMenu("bonus") },
           { label: "Leaderboard", tip: "A separate board for every tee and difficulty. Look up anyone.", act: () => setSheet("ranks") },
@@ -1325,7 +1349,7 @@ export default function App() {
             <nav className="home-nav">
               {items.map((it, i) => {
                 const m = it.mode ? modeById(it.mode) : null, pr = (homeMenu === "tour" || homeMenu === "match" || homeMenu === "nassau") ? PROS.findIndex((x) => x.name === it.label) : -1, sc = homeMenu === "schools" ? schools.findIndex((x) => x[0] === it.label) : -1, aw = homeMenu === "away" ? AWAY.find((x) => x.name === it.label) ?? (it.mark === "island" ? { c1: "#0a5a4a", c2: "#1690c4", ink: "#f2fff0" } : undefined) : undefined, back = it.label === "‹ Back", more = !!(it.mark || m || pr >= 0 || sc >= 0);
-                return <button key={it.label} className={"home-btn" + (m ? ` mode-btn b-${m.id}` : "") + (pr >= 0 ? " pro" : "") + (aw ? " away-item" : "") + (more ? " special-item" : "") + (i === 0 && !m ? " first" : "") + (back ? " back-btn" : "")}
+                return <button key={it.label} className={"home-btn" + (m ? ` mode-btn b-${m.id}` : "") + (pr >= 0 ? " pro" : "") + (aw ? " away-item" : "") + (more ? " special-item" : "") + (i === 0 && !m ? " first" : "") + (back ? " back-btn" : "") + (homeMenu === "main" && /^(My bag|Options)$/.test(it.label) ? " half" : "")}
                   style={{ marginLeft: `${Math.abs(i - 2.5) * 10}px`, ...(pr >= 0 ? { "--pro": PROS[pr].color, "--pro2": PROS[pr].accent } : aw ? { "--c1": aw.c1, "--c2": aw.c2, "--ink": aw.ink } : m ? { "--c1": m.c1, "--c2": m.c2, "--ink": m.ink, "--bf": m.font } : {}) } as CSSProperties}
                   onClick={it.act} onFocus={() => setHomeTip(it.tip)} onMouseEnter={() => setHomeTip(it.tip)} onTouchStart={() => setHomeTip(it.tip)}>
                   {(m || it.mark) && <ModeMark id={m ? m.id : it.mark!} size={m ? 42 : 34} />}
@@ -1352,6 +1376,7 @@ export default function App() {
           </div>
         );
       })()}
+      {roadOpen && !setupOpen && <Suspense fallback={<div className="road" role="status" />}><RoadPage road={road} keep={keepRoad} start={(e) => { void startRoad(e); }} busy={roadBusy} playing={!!roadEv && !finishedScore && home} resume={() => { setRoadOpen(false); setHome(false); setSheet(null); }} last={roadLast} name={myName} close={() => setRoadOpen(false)} /></Suspense>}
       {setupOpen && (
         <div className="setup setup-a">
           <small className="sa-kicker">Player setup</small>

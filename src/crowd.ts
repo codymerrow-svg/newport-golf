@@ -11,7 +11,7 @@ export interface Look { putt: boolean; tee: boolean; feet: number; strokes: numb
 
 const gap = (rows: { you: boolean; out?: boolean; t: number }[]): number => rows.find((r) => r.you)!.t - Math.min(...rows.filter((r) => !r.you && !r.out).map((r) => r.t));
 /** now: the board as it stands. next: the same board with a par for you on this hole. */
-export const tourStakes = (now: TourBoard, next: TourBoard): Stakes => { const g = (b: TourBoard) => gap(b.rows.map((r) => ({ you: r.you, t: r.toPar }))); return { back: now.thru ? g(now) : 99, even: g(next), left: 18 - now.thru, last: true }; };
+export const tourStakes = (now: TourBoard, next: TourBoard, holes = 18): Stakes => { const g = (b: TourBoard) => gap(b.rows.map((r) => ({ you: r.you, t: r.toPar }))); return { back: now.thru ? g(now) : 99, even: g(next), left: holes - now.thru, last: true }; };
 export const majorStakes = (now: MajorBoard, next: MajorBoard): Stakes => { const g = (b: MajorBoard) => gap(b.rows.map((r) => ({ you: r.you, out: r.out, t: r.total }))); return { back: now.thru || now.you.rounds.length ? g(now) : 99, even: g(next), left: 18 - now.thru, last: now.round === 3 }; };
 
 export const inviteStakes = (now: InviteState, next: InviteState, holes: number): Stakes => { const g = (b: InviteState) => gap(b.rows.map((r) => ({ you: r.you, t: r.total }))); return { back: now.played ? g(now) : 99, even: g(next), left: holes - now.played, last: true }; };

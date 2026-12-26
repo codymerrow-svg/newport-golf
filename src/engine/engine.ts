@@ -40,11 +40,12 @@ export function addAway(c: AwayRaw): Geo[] {
   const seen = AWAY.get(c.id); if (seen) return seen;
   const w = makeWorld(c.id, c, c.land), geos = c.H.map((h) => buildGeo(h, c, w)); AWAY.set(c.id, geos); return geos;
 }
-export const awayGeos = (id: string): Geo[] => AWAY.get(id) ?? [];
+export const awayGeos = (id: string): Geo[] => id === "newport" ? DAY_GEOS : AWAY.get(id) ?? []; // Newport itself, for Road to the Tour
 /** Put an away course on the tee. `order` is the holes to play, by index; a hole can come round twice. */
 export function setAwayCourse(id: string, order: number[]): boolean {
   const g = awayGeos(id); if (!g.length || !order.every((i) => g[i])) return false;
-  GEOS = order.map((i, k) => k >= g.length ? { ...g[i], hole: { ...g[i].hole, n: g[i].hole.n + g.length } } : g[i]); awayId = id; return true;
+  if (id === "newport" && order.length === 18) { GEOS = [...g]; awayId = ""; return true; }
+  GEOS = order.map((i, k) => k >= g.length ? { ...g[i], hole: { ...g[i].hole, n: g[i].hole.n + g.length } } : g[i]); awayId = id === "newport" ? "" : id; return true;
 }
 export const awayNow = (): string => awayId;
 export const isNight = (): boolean => GEOS === NIGHT_GEOS && GEOS.length > 0;
