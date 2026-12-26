@@ -50,6 +50,7 @@ import { bagFromDriver, tidyBag, DRIVER_MIN, DRIVER_MAX } from "./bag";
 import { BagEntry } from "./engine/save";
 import { finishMajorRound, keepMajor, loadMajor, majorBoard, majorId, majorPin, majorRound, newTag, setupOf, MAJOR } from "./major";
 import { boardLine, MajorPage, MajorResult, MajorStrip, MajorTable } from "./MajorPage";
+import { WindDial } from "./WindDial";
 import { conditionsFor, springConditions, frozenConditions, windArrowDeg, caddieWeatherCacheKey, WeatherMode } from "./weather";
 import { dropBall, DROP_LIES,
   Diff, DIFFS, Setup, holeCtx, autoSetup, reAim, takeShot, finishShot, freshBall, lieForShot, fmtToPar, puttTarget,
@@ -412,6 +413,7 @@ export default function App() {
   const majNow = useMemo(() => { const st = maj ? loadMajor() : null; return maj && st?.tag === maj.tag ? majorBoard(st, finishedScore ? undefined : { round: maj.round, holes }) : null; }, [holes, finishedScore, roundId.current]); // eslint-disable-line react-hooks/exhaustive-deps
   const invState = inv ? inviteState(inv, seed, holes, roundLayout(), coursePar()) : null;
   const roundLabel = inv?.title || vs?.title || challenge?.name || special.title || (pro >= 0 ? "PGA Tour · " + PROS[pro].name : "") || (maj ? `${MAJOR.name} · Round ${maj.round + 1}` : "") || (away ? `${away.course.name} · ${layoutName(away.course, away.layout)}` : "") || (night ? (frozen ? "Frozen Open" : "Glow Golf") : event?.name ?? (trial ? "Horizon Golf 2027" : holesInRound === 9 ? (backNine ? "Back 9" : "Front 9") : "18 holes"));
+  const turfNote = cond.hudShort.replace(cond.windRangeLabel, "").replace(/^\s*·\s*/, "").replace(/^\d+ mph$/, ""); // Firm, Soft, Fast; the wind has its own dial
   const openScorecard = () => { setHudOpen(false); setSheet("scorecard"); };
   const submitFinished = async () => {
     const entry = finishedScore, aw = awayRound(entry?.id);
@@ -784,8 +786,7 @@ export default function App() {
         <div className="hud-row">
           <span className="hud-hole"><b><i>{night ? (frozen ? "Frozen " : "Night ") : "Hole "}</i>{h.g.hole.n}</b><small>Par {h.par}</small></span>
           <span className={elevation ? "hud-dist has-putt-read" : "hud-dist"}><b>{fmtDist(toPin, onGreen)}</b><small>{putt ? (slopeLabel ? `${slopeLabel}${guideFt !== null ? ` · ~${guideFt} ft (est.)` : ""}` : "to the cup") : `Aim ${Math.round(pl.raw)} · plays ${Math.round(pl.pl)}`}</small></span>
-          <span className="hud-right"><b className="hud-score">{fmtToPar(scoreTP)}</b>
-            <small className="hud-wind"><i style={{ transform: `rotate(${windArrowDeg(wind, putt ? dirToPin : norm(ball.pos, target))}deg)` }}>↑</i> {cond.hudShort}</small></span>
+          <span className="hud-right"><b className="hud-score">{fmtToPar(scoreTP)}</b>{turfNote && <small>{turfNote}</small>}</span>
         </div>
         <div className="hud-bar" aria-hidden="true"><i style={{ width: `${Math.max(2, Math.min(100, 100 * (1 - dist(ball.pos, h.cup) / Math.max(1, dist(h.tee, h.cup)))))}%` }} /></div>
         {!event && <div className="hud-foot"><span>{night ? (frozen ? FROZEN_NAMES[h.g.hole.n - 1] : NIGHT_ROUTE[h.g.hole.n - 1]?.name) ?? "" : `${h.g.hole.yd[teeIdx]} yd · ${pro >= 0 ? "Black" : teeLabel(teeIdx, ladies)} tees`}</span><span>{ball.strokes ? `Shot ${ball.strokes + 1}` : "On the tee"}</span></div>}
@@ -819,6 +820,8 @@ export default function App() {
 
       {chip && !setupOpen && (!chip.shotHole || chip.shotHole === h) && <div className="chip" key={chip.key} role="status">{chip.text}{chip.why && <em>{brief(chip.why)}</em>}{chip.call && <q>{chip.call}</q>}</div>}
       </div>
+
+      {!setupOpen && !putt && !ball.holed && <WindDial deg={windArrowDeg(wind, norm(ball.pos, target))} range={cond.windRangeLabel} meter={swingMode === "Meter"} />}
 
       {/* side buttons */}
       {!setupOpen && <div className={"side" + (meterActive ? " side-locked" : "")} aria-hidden={meterActive || undefined}>

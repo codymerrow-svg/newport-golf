@@ -217,6 +217,8 @@ export default function MapCanvas(p: Props) {
     const P = propsRef.current; const { w: W, h: H, dpr } = sizeRef.current; const v = viewOf();
     const X = (q: Pt) => W / 2 + (q[0] - v.cx) * v.s; const Y = (q: Pt) => H / 2 - (q[1] - v.cy) * v.s;
     cv.dataset.flagY = Y(P.h.cup).toFixed(0); cv.dataset.ballY = Y(P.ball.pos).toFixed(0); cv.dataset.aimY = Y(P.s.aim).toFixed(0); cv.dataset.mode = dist(P.ball.pos, P.h.cup) < 32 ? "green" : "hole"; // read by test/chip-ui.mjs
+    const dial = document.querySelector<HTMLElement>(".wind-dial"); // let the ball, target and flag show through the wind dial
+    if (dial) { const R = dial.offsetWidth / 2 + 8, x0 = dial.offsetLeft + R - 8, y0 = dial.offsetTop + R - 8; dial.toggleAttribute("data-under", !P.ball.holed && [P.ball.pos, P.s.aim, P.h.cup].some((q) => Math.hypot(X(q) - x0, Y(q) - y0) < R)); }
     // 3D read: putting, not on Tour, within 45 yds, ball at rest
     const readOn = P.diff !== "Tour" && P.clubs[P.s.clubIdx].id === "P" && !P.flight && !P.ball.holed && dist(P.ball.pos, P.h.cup) < 45;
     const readMode = readOn ? P.puttReadMode : "off";

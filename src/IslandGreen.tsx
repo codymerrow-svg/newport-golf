@@ -1,3 +1,4 @@
+import { WindDial } from "./WindDial";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { awayGeos, DEFAULT_CLUBS, dist, norm, METER_TOL, meterOutcome, playsLikeInfo, teeSpot, type Club, type Golfer, type Pt } from "./engine/engine";
 import { compassWindForHole } from "./engine/weather";
@@ -54,11 +55,12 @@ function Game({ clubs: own, tee, diff, swingMode, sfx, haptics, golfer, name, ba
     <div className="top-stack"><div className="hud">
       <div className="hud-row"><span className="hud-hole"><b><i>Ball </i>{k + 1}</b><small>of {BALLS}</small></span>
         <span className="hud-dist"><b>{Math.round(toPin)} yds</b><small>Aim {Math.round(dist(ball.pos, s.aim))} · plays {Math.round(pl)}</small></span>
-        <span className="hud-right"><b className="hud-score">{tot.pts.toLocaleString()}</b><small className="hud-wind"><i style={{ transform: `rotate(${windArrowDeg(wind, norm(ball.pos, s.aim))}deg)` }}>↑</i> {w.mph} mph</small></span></div>
+        <span className="hud-right"><b className="hud-score">{tot.pts.toLocaleString()}</b></span></div>
       <ol className="island-dots" aria-label={`${tot.hits} hits so far`}>{Array.from({ length: BALLS }, (_, i) => <li key={i} className={shots[i] ? (shots[i].ace ? "ace" : shots[i].hit ? "on-green" : "wet") : i === k ? "now" : ""} />)}</ol>
       <div className="hud-foot"><span>{TEE_NAMES[tee]} tee · {diff}</span><span>{tot.streak > 1 ? `${tot.streak} in a row` : `Best ${islandBest(tee, d).toLocaleString()}`}</span></div>
     </div>
       {!ready && last && <div className="chip island-pop" role="status"><b>{last.hit ? `+${last.pts}` : "0"}</b> {last.note}{last.hit && tot.streak > 1 ? `. ${tot.streak} in a row!` : ""}</div>}</div>
+    {!done && <WindDial deg={windArrowDeg(wind, norm(ball.pos, s.aim))} range={`${w.mph} mph`} meter={swingMode === "Meter"} />}
     {!done && <div className="side"><button className="round" aria-label="Leave" onClick={() => { if (!shots.length || window.confirm("Leave this game? Your score so far won't be saved.")) close(); }}>✕</button></div>}
     {swingMode === "Meter" && !flight && ready && !done && <SwingMeter key={k + "-" + seed} taps={taps} tapAt={tapAt} diff={diff} target={s.power / 100} shot="full" sound={sfx} last={tempo} onDone={(p, acc, t) => { setTempo(t); setSwinging(false); hit(meterOutcome(p, acc, diff, false), !(p > 1 || Math.abs(acc) > (METER_TOL[diff] ?? .03))); }} />}
     <div className={"dock" + (swinging ? " swinging" : "")}>
