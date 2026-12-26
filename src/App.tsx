@@ -52,7 +52,7 @@ import { emptySave, storage } from "./engine/save";
 import { EVENTS, Event, unlocked, wonKey, roundPrefix, pinFor, bestIn, DailyEvent, dailyLoop, localDateKey, dailyKey, dailyRoundId, dailyResult, dailyStreak, dailyAward, dailyResultText , fmtDate } from "./season";
 import { bagFromDriver, tidyBag, DRIVER_MIN, DRIVER_MAX } from "./bag";
 import { BagEntry } from "./engine/save";
-import { asTour, finish as finishRoad, golfer as roadGolfer, nextEvent as nextRoad, roadBoard, roadId, roadRound, type Board as RoadBoard, type Road, type RoadEvent } from "./road/rules";
+import { asTour, finish as finishRoad, golfer as roadGolfer, nextEvent as nextRoad, roadBoard, roadDiff, roadId, roadRound, type Board as RoadBoard, type Road, type RoadEvent } from "./road/rules";
 import { colorsOf as roadColors, shade } from "./road/colors";
 import { finishMajorRound, keepMajor, loadMajor, majorBoard, majorId, majorPin, majorRound, newTag, setupOf, MAJOR } from "./major";
 import { boardLine, MajorPage, MajorResult, MajorStrip, MajorTable } from "./MajorPage";
@@ -169,7 +169,7 @@ export default function App() {
   const [ladiesPref, setLadies] = useState<boolean>((roadRound(resume?.id) ? undefined : resume?.ladies) ?? save.prefs.ladies ?? false), ladies = !roadEv && ladiesPref;
   const [acWho, setAcWho] = useState<string | null>(null); const [acOpen, setAcOpen] = useState(false); const [acNote, setAcNote] = useState("");
   const [diffPref, setDiff] = useState<Diff>((roadRound(resume?.id) ? undefined : resume?.diff) ?? ((DIFFS as string[]).includes(save.prefs.diff || "") ? (save.prefs.diff as Diff) : "Amateur"));
-  const diff: Diff = roadEv ? "Amateur" : diffPref;
+  const diff: Diff = roadEv ? roadDiff(roadEv) : diffPref;
   const [swingPref, setSwingMode] = useState<"Tap" | "Meter">(save.prefs.swingMode === "Meter" ? "Meter" : "Tap"), swingMode = roadEv ? "Meter" : swingPref;
   const [taps, setTaps] = useState(0);
   const [meterActive, setMeterActive] = useState(false);
@@ -435,7 +435,7 @@ export default function App() {
   // The stadium pulse: only in PGA Tour rounds, the Rosinwood Invitational and the Internet Invitational.
   const stakes = useMemo(() => {
     if (ball.holed || finishedScore) return null; const par = holes.map((x, i) => i === holeIdx ? { ...x, score: h.par } : x);
-    if (roadEv) return tourNow && road && roadEv.id === "hs5" ? tourStakes(tourNow, asTour(roadBoard(road, roadEv, par, getGeos().map((g) => g.hole.par))), holesInRound) : null;
+    if (roadEv) return tourNow && road && roadEv.big ? tourStakes(tourNow, asTour(roadBoard(road, roadEv, par, getGeos().map((g) => g.hole.par))), holesInRound) : null;
     if (tourNow) return tourStakes(tourNow, tourBoard(roundId.current, pro, DIFFS.indexOf(diff), par, getGeos().map((g) => g.hole.par)));
     if (invState && inv) return inviteStakes(invState, inviteState(inv, seed, par, roundLayout(), coursePar()), inv.holes);
     const st = majNow && maj ? loadMajor() : null; return majNow && st ? majorStakes(majNow, majorBoard(st, { round: maj!.round, holes: par })) : null;
@@ -833,7 +833,7 @@ export default function App() {
       <MapCanvas h={h} ball={ball} clubs={clubs} s={s} wind={wind} diff={diff} shape={shape} boost={boost}
         flight={flight} onImpact={onImpact} onFlightDone={onFlightDone} onAim={onAim} onPuttPreview={setDragPace} showRead={showRead} puttReadMode={puttReadMode} ballColor={ballColor} night={night} frozen={frozen} zoom={putt ? puttZoom : 1} meter={swingMode === "Meter"} />
 
-      {crowdOn && !home && (pro >= 0 || maj || inv || roadEv?.id === "hs5") && <Crowd m={crowdUp} burst={burst} sound={sfx} />}
+      {crowdOn && !home && (pro >= 0 || maj || inv || roadEv?.big) && <Crowd m={crowdUp} burst={burst} sound={sfx} />}
       {/* Stack the result below the actual HUD height, even when expanded. */}
       <div className="top-stack" ref={topStack}>
       {!setupOpen && <button className={tiger?"hud tiger-hud":"hud"} onClick={() => setHudOpen(!hudOpen)} aria-expanded={hudOpen}>

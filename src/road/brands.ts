@@ -87,6 +87,47 @@ Cuatro Golf | FC | L | A boot company gone golfing
 Skecherz | F | E | Slip on, stripe it, slip off
 Tru Lungz | F | L | Barefoot with extra steps
 Swag Bandits | PK | L | Sold out before you clicked
+Whiffin Wraps | G | E | Grip it before you whiff it
+Ironic Grips | G | C | Designed for a surprisingly loose grip
+Purr Grips | G | C | Nine lives for your old irons
+Jumbo Snaximum | G | C | Sized for the clubhouse burrito
+Tacky Macaroni | G | E | Al dente is the new extra firm
+Star Gripe | G | C | A star grip for a grumpy golfer
+Karmageddon Grips | G | C | Your last three-putt has consequences
+Champ Keyhole | G | E | Unlock the swing you left at home
+New Imbalance | F | E | Even your excuses have arch support
+Pum-meow | F | L | Fast feet, nine lives, one ball
+Achesics | F | C | For your knees after walking eighteen
+Reebogey | F | E | A shoe for your extra stroke
+Under Parmer | F | L | Still above par, but nicely dressed
+All Bogeybirds | F | E | Wool soles, wildly optimistic scoring
+Hoppa One Two | F | L | One step closer to the clubhouse
+Adiduds | F | C | Three scuffs and a very clean putt
+Sunscreen Mountain | K | E | Has a pocket for your sunburn
+Bogio | K | E | Dedicated pocket for bad scorecards
+Vess-LOL | K | C | The price made your caddie laugh
+Sunday-ish Golf Bags | K | E | A weekend bag with weekday regrets
+Jonesing Bags | K | C | The carry bag you keep craving
+Bag Grandpa | K | E | Old enough to remember persimmon
+Clickgearbox | K | E | Four wheels and one squeaky excuse
+Big Maximum Bag | K | E | Enough pockets to lose your wallet
+Slice-On Balls | B | E | A whole dozen for one sliced tee shot
+Bridgegroan | B | L | Road-tested on the cart path
+Vise Advice | B | E | For the ball caught in a tight spot
+Title Missed | B | C | Every dimple knows where you aimed
+Calla Wayward | B | C | It was definitely the ball's fault
+Top Flight Risk | B | L | Clearance balls with a travel habit
+Max Flop | B | E | Maximum optimism about that shot
+Volvickery | B | L | Bright enough for the next fairway
+FujiCurves | S | L | Curves are free, fairways cost extra
+Project Sigh | S | C | For the golfer who mutters after impact
+Graphite Doodles | S | E | Draw a little draw on your driver
+False Temper | S | C | A stiff shaft with a short fuse
+Kinda Bent Steel | S | E | Steel shafts, hold the salt
+Nippy Shafts | S | C | Quick, light and a little cold
+Al Dilly Dally | S | L | Loads fast, golfer takes all day
+US Tee Mamma Mia | S | L | Even the caddie says mamma mia
+LowScore Golf | C | E | Dress for the round you dream about
 `;
 export const keyOf = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 export const BRANDS: Brand[] = LIST.trim().split("\n").map((l) => { const [name, makes, lean, line] = l.split("|").map((x) => x.trim()); return { key: keyOf(name), name, slots: [...makes].map((c) => CODE[c]), lean: lean as Lean, line }; });
