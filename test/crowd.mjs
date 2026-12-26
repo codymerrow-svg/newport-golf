@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import {build} from 'esbuild'
 import {createRequire} from 'node:module'
-await build({stdin:{contents:"export * from './src/crowd';export * from './src/tourfield';export {newTag,majorBoard} from './src/major';export * from './src/engine/engine'",resolveDir:'.'},bundle:true,platform:'node',format:'cjs',outfile:'/tmp/crowd.cjs',logLevel:'error'})
+await build({stdin:{contents:"export * from './src/crowd';export * from './src/tourfield';export {newTag,majorBoard} from './src/major';export {invite,inviteId,inviteState} from './src/invitational';export * from './src/engine/engine'",resolveDir:'.'},bundle:true,platform:'node',format:'cjs',outfile:'/tmp/crowd.cjs',logLevel:'error'})
 globalThis.localStorage={getItem:()=>null,setItem(){},removeItem(){}}
 const F=createRequire(import.meta.url)('/tmp/crowd.cjs');F.initEngine(JSON.parse(fs.readFileSync('public/course.json','utf8')));F.addAway(JSON.parse(fs.readFileSync('public/away/rosinwood.json','utf8')))
 const S=(back,even,left,last=true)=>({back,even,left,last}),putt=(feet,strokes,par=4)=>({putt:true,tee:false,feet,strokes,par}),m=F.moment
@@ -19,4 +19,5 @@ const r=F.mulberry(5),run=(name,pars,stakes,card)=>{for(const skill of [.05,.2,.
  console.log(name,'birdies',skill,'per round:',n.map(v=>(v/rounds).toFixed(1)).join(' '));if(skill<=.2)assert((n[2]+n[3])/rounds<14,'too loud too often');if(skill===.35)assert(n[3]/rounds>.2,'never gets loud')}}
 F.setCourseMode('tiger');const tp=F.getGeos().map(g=>g.hole.par);run('tour',tp,k=>(h,p)=>F.tourStakes(F.tourBoard('tour-1-x'+k,1,1,h,tp),F.tourBoard('tour-1-x'+k,1,1,p,tp)))
 F.setCourseMode('regular');const ap=F.awayGeos('rosinwood').map(g=>g.hole.par);run('final round',ap,k=>{const s={tag:F.newTag(1,1,900+k),cards:[1,2,3].map(()=>ap.map((x,i)=>x-(i%5===0?1:0)))};return (h,p)=>F.majorStakes(F.majorBoard(s,{round:3,holes:h}),F.majorBoard(s,{round:3,holes:p}))})
+{F.setCourseMode('regular');const dp=F.dayGeos().map(g=>g.hole.par),cp=dp.reduce((a,b)=>a+b);for(const [kind,ids] of [['stroke',[0,3,5]],['scramble',[50,52,53]]]){const v=F.invite(F.inviteId(ids,18,1,kind)+'x'),lay=dp.map((par,i)=>({n:i+1,par}));assert(v);run('invitational '+kind,dp,k=>(h,p)=>F.inviteStakes(F.inviteState(v,k+1,h,lay,cp),F.inviteState(v,k+1,p,lay,cp),18))}}
 console.log('crowd ok');process.exit(0)

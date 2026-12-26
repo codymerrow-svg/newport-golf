@@ -4,7 +4,7 @@ import {preview} from 'vite'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import {createRequire} from 'node:module'
-const E=createRequire(import.meta.url)('../build-test/src/engine/engine.js');E.initEngine(JSON.parse(fs.readFileSync('public/course.json','utf8')));E.addAway(JSON.parse(fs.readFileSync('public/away/rosinwood.json','utf8')));const PUT=E.DEFAULT_CLUBS.findIndex(c=>c.id==='P'),PINS=E.awayGeos('rosinwood')[17].hole.pins
+const E=createRequire(import.meta.url)('../build-test/src/engine/engine.js');E.initEngine(JSON.parse(fs.readFileSync('public/course.json','utf8')));E.addAway(JSON.parse(fs.readFileSync('public/away/rosinwood.json','utf8')));const G=E.dayGeos(),DAY={par:G.map(g=>g.hole.par),pins:G[17].hole.pins};const PUT=E.DEFAULT_CLUBS.findIndex(c=>c.id==='P'),PINS=E.awayGeos('rosinwood')[17].hole.pins
 const s=await preview({preview:{port:4391,host:'127.0.0.1',strictPort:true,open:false}}),b=await chromium.launch({channel:'chrome'}),U='http://127.0.0.1:4391/',S=process.env.SHOTS,K='newport-resume-round-v1',par=[4,5,4,3,4,3,4,5,4,4,4,3,5,4,5,3,4,4]
 const card=d=>par.map((x,i)=>i<Math.abs(d)?x+Math.sign(d):x)
 for(const [w,h,rm] of [[320,568,'no-preference'],[393,797,'no-preference'],[393,797,'reduce']]){
@@ -27,5 +27,9 @@ for(const [w,h,rm] of [[320,568,'no-preference'],[393,797,'no-preference'],[393,
  // A short one that wins: the roar comes as it drops and stays on screen
  await put(2.5,3);assert.equal(await level(),3);await p.locator('.hit').tap();await p.locator('.crowd > b.roar.big-3').waitFor({state:'attached'});await p.waitForTimeout(250);assert.equal(await p.locator('.sheet').count(),0,'the roar gets a clear screen');await shot('roar');await p.locator('.sheet.score-sheet, .sheet').first().waitFor();await shot('done')
  await put(40,5);assert.equal(await level(),0,'a long putt for a double is quiet');await shot('quiet')
+ // Internet Invitational: the last hole, 12 feet for eagle, and the line sits where the yardage was so nothing shifts
+ await p.goto(U);await p.locator('.home').waitFor();await tap('Bonus');await tap('Internet Invitational');await tap('Pick your group');await p.locator('.invite button',{hasText:'Random three'}).tap();await p.locator('.invite .primary').tap();await p.waitForTimeout(600);assert.equal(await level(),0);await p.locator('.hit').tap();await p.waitForTimeout(3800)
+ const ck=await p.evaluate(K=>localStorage.getItem(K),K);await p.goto(U+'manifest.webmanifest');await p.evaluate(([K,ck,D,PUT])=>{const c=JSON.parse(ck),q=D.pins[0].slice(1);c.holes=c.holes.map((h,i)=>i===17?{score:null,putts:null,fir:null,gir:null}:{score:D.par[i]-(i%3?0:1),putts:2,fir:null,gir:true,playedOrder:i+1});c.holeIdx=17;c.pin=0;delete c.shot;c.ball={...c.ball,pos:[q[0],q[1]-4],strokes:D.par[17]-2-1,lie:'green',holed:false,putts:0};c.setup={...c.setup,aim:q,clubIdx:PUT,puttFt:14,power:100};localStorage.setItem(K,JSON.stringify(c))},[K,ck,DAY,PUT])
+ await p.goto(U);await p.locator('.home').waitFor();await tap('Resume round');await p.waitForTimeout(700);assert(await level()>=1,`invitational level ${await level()}`);assert.match(await p.locator('.hud-foot').innerText(),/[Pp]utt/);await shot('invite');await over('invite')
  assert.deepEqual(errs,[]);console.log('ok',w,rm);await c.close()}
 await b.close();await s.close();console.log('crowd-ui ok');process.exit(0)

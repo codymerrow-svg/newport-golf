@@ -25,7 +25,7 @@ import { CADDIES, caddieLine, moment, type CaddieId } from "./caddie";
 import { claim, sync, LD_HOLES } from "./feats";
 import { unlockSound, playStrike, playLand, playCup, playReaction, vibrate } from "./audio";
 import { Crowd, CrowdLine } from "./CrowdPulse";
-import { majorStakes, moment as crowdMoment, reaction, tourStakes, type Moment, type Reaction } from "./crowd";
+import { inviteStakes, majorStakes, moment as crowdMoment, reaction, tourStakes, type Moment, type Reaction } from "./crowd";
 import type { Lie } from "./engine/engine";
 import { checkpointEvent, moveCheckpoint, readCheckpoint, writeCheckpoint, type RoundCheckpoint, type SavedShot } from "./resume";
 import {Heritage} from './Heritage'
@@ -423,13 +423,14 @@ export default function App() {
   const coursePar = () => dayGeos().reduce((t, g) => t + g.hole.par, 0);
   const tourNow = useMemo(() => pro >= 0 && !finishedScore ? tourBoard(roundId.current, pro, DIFFS.indexOf(diff), holes, getGeos().map((g) => g.hole.par)) : null, [holes, finishedScore, diff, pro, roundId.current]); // eslint-disable-line react-hooks/exhaustive-deps
   const majNow = useMemo(() => { const st = maj ? loadMajor() : null; return maj && st?.tag === maj.tag ? majorBoard(st, finishedScore ? undefined : { round: maj.round, holes }) : null; }, [holes, finishedScore, roundId.current]); // eslint-disable-line react-hooks/exhaustive-deps
-  // The stadium pulse: only in PGA Tour rounds and the Rosinwood Invitational.
+  const invState = inv ? inviteState(inv, seed, holes, roundLayout(), coursePar()) : null;
+  // The stadium pulse: only in PGA Tour rounds, the Rosinwood Invitational and the Internet Invitational.
   const stakes = useMemo(() => {
     if (ball.holed || finishedScore) return null; const par = holes.map((x, i) => i === holeIdx ? { ...x, score: h.par } : x);
     if (tourNow) return tourStakes(tourNow, tourBoard(roundId.current, pro, DIFFS.indexOf(diff), par, getGeos().map((g) => g.hole.par)));
+    if (invState && inv) return inviteStakes(invState, inviteState(inv, seed, par, roundLayout(), coursePar()), inv.holes);
     const st = majNow && maj ? loadMajor() : null; return majNow && st ? majorStakes(majNow, majorBoard(st, { round: maj!.round, holes: par })) : null;
-  }, [tourNow, majNow, holeIdx, ball.holed, finishedScore]); // eslint-disable-line react-hooks/exhaustive-deps
-  const invState = inv ? inviteState(inv, seed, holes, roundLayout(), coursePar()) : null;
+  }, [tourNow, majNow, holes, roundId.current, holeIdx, ball.holed, finishedScore]); // eslint-disable-line react-hooks/exhaustive-deps
   const roundLabel = inv?.title || vs?.title || challenge?.name || special.title || (pro >= 0 ? "PGA Tour · " + PROS[pro].name : "") || (maj ? `${MAJOR.name} · Round ${maj.round + 1}` : "") || (away ? `${away.course.name} · ${layoutName(away.course, away.layout)}` : "") || (night ? (frozen ? "Frozen Open" : "Glow Golf") : event?.name ?? (trial ? "Horizon Golf 2027" : holesInRound === 9 ? (backNine ? "Back 9" : "Front 9") : "18 holes"));
   const turfNote = cond.hudShort.replace(cond.windRangeLabel, "").replace(/^\s*·\s*/, "").replace(/^\d+ mph$/, ""); // Firm, Soft, Fast; the wind has its own dial
   const openScorecard = () => { setHudOpen(false); setSheet("scorecard"); };
@@ -809,7 +810,7 @@ export default function App() {
       <MapCanvas h={h} ball={ball} clubs={clubs} s={s} wind={wind} diff={diff} shape={shape} boost={boost}
         flight={flight} onImpact={onImpact} onFlightDone={onFlightDone} onAim={onAim} onPuttPreview={setDragPace} showRead={showRead} puttReadMode={puttReadMode} ballColor={ballColor} night={night} frozen={frozen} zoom={putt ? puttZoom : 1} meter={swingMode === "Meter"} />
 
-      {crowdOn && !home && (pro >= 0 || maj) && <Crowd m={crowdUp} burst={burst} sound={sfx} />}
+      {crowdOn && !home && (pro >= 0 || maj || inv) && <Crowd m={crowdUp} burst={burst} sound={sfx} />}
       {/* Stack the result below the actual HUD height, even when expanded. */}
       <div className="top-stack" ref={topStack}>
       {!setupOpen && <button className={tiger?"hud tiger-hud":"hud"} onClick={() => setHudOpen(!hudOpen)} aria-expanded={hudOpen}>
@@ -819,7 +820,7 @@ export default function App() {
           <span className="hud-right"><b className="hud-score">{fmtToPar(scoreTP)}</b>{turfNote && <small>{turfNote}</small>}</span>
         </div>
         <div className="hud-bar" aria-hidden="true"><i style={{ width: `${Math.max(2, Math.min(100, 100 * (1 - dist(ball.pos, h.cup) / Math.max(1, dist(h.tee, h.cup)))))}%` }} /></div>
-        {!event && <div className="hud-foot"><span>{night ? (frozen ? FROZEN_NAMES[h.g.hole.n - 1] : NIGHT_ROUTE[h.g.hole.n - 1]?.name) ?? "" : `${h.g.hole.yd[teeIdx]} yd · ${pro >= 0 ? "Black" : teeLabel(teeIdx, ladies)} tees`}</span><span>{ball.strokes ? `Shot ${ball.strokes + 1}` : "On the tee"}</span></div>}
+        {!event && <div className="hud-foot"><span>{inv && crowd.level ? <CrowdLine m={crowd} /> : night ? (frozen ? FROZEN_NAMES[h.g.hole.n - 1] : NIGHT_ROUTE[h.g.hole.n - 1]?.name) ?? "" : `${h.g.hole.yd[teeIdx]} yd · ${pro >= 0 ? "Black" : teeLabel(teeIdx, ladies)} tees`}</span><span>{ball.strokes ? `Shot ${ball.strokes + 1}` : "On the tee"}</span></div>}
         {challenge && <div className="arc-goal">{challenge.name} · {goal}</div>}
         {vs && vsState && <div className="arc-goal">{vs.kind === "match" || vs.kind === "rival" ? `${vs.foe.name} · ` : vs.kind === "skins" ? "Skins · " : vs.kind === "points" ? "Stableford · " : ""}{vsState.line}</div>}
         {pro >= 0 && <div className="arc-goal" style={{ background: PROS[pro].color, color: PROS[pro].accent }}>{crowd.level ? <CrowdLine m={crowd} /> : <>{PROS[pro].name} · {PROS[pro].nick}</>}</div>}
@@ -1120,7 +1121,7 @@ export default function App() {
           <Sec title="Swing" color="#b98bff"><SwingPick value={swingMode} set={setSwingMode} /></Sec>
           <Sec title="Weather" color="#6fd3ff" note="Simulated picks a Newport wind and turf each round. Live uses the real forecast."><div className="seg" role="group" aria-label="Weather mode">{([["simulated", "Simulated"], ["live", "Live"], ["calm", "Calm"]] as const).map(([m, lbl]) => <button key={m} className={m === weatherMode ? "on" : ""} disabled={!!event} onClick={() => setWeatherMode(m)}>{lbl}</button>)}</div></Sec>
           <Sec title="Announcer" color="#ff7a5c" note="Text play-by-play after each shot. With it off, your caddie does the talking."><label className="toggle"><input type="checkbox" checked={calls} onChange={(e) => pickCalls(e.target.checked)} /> Announcer</label></Sec>
-          <Sec title="Sound and vibration" color="#ff7eb6" note="The stadium crowd is in PGA Tour rounds and the Rosinwood Invitational. The map pulses and the noise builds. It never changes your shot.">
+          <Sec title="Sound and vibration" color="#ff7eb6" note="The stadium crowd is in PGA Tour rounds, the Rosinwood Invitational and the Internet Invitational. The map pulses and the noise builds. It never changes your shot.">
             <label className="toggle"><input type="checkbox" checked={sfx} onChange={(e) => setSfx(e.target.checked)} /> Sound</label>
             <label className="toggle"><input type="checkbox" checked={crowdOn} onChange={(e) => pickCrowd(e.target.checked)} /> Stadium crowd on big shots</label>
             <label className="toggle"><input type="checkbox" checked={haptics} disabled={typeof navigator.vibrate !== "function"} onChange={(e) => setHaptics(e.target.checked)} /> Vibration{typeof navigator.vibrate !== "function" ? " (not available in this browser)" : ""}</label></Sec>

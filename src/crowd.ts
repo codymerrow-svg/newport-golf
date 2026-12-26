@@ -1,6 +1,7 @@
 // The stadium pulse: how loud the crowd is before a shot, and how it reacts after. Looks and sounds only; it never changes a shot.
 import type { TourBoard } from "./tourfield";
 import type { MajorBoard } from "./major";
+import type { InviteState } from "./invitational";
 
 /** Where you stand in a tournament. back: shots behind the lead (0 = tied, negative = ahead of everyone, 99 = nothing played yet).
  *  even: the same once everybody has finished this hole and you made par on it. left: holes still to finish, this one included. last: the round that decides it. */
@@ -12,6 +13,8 @@ const gap = (rows: { you: boolean; out?: boolean; t: number }[]): number => rows
 /** now: the board as it stands. next: the same board with a par for you on this hole. */
 export const tourStakes = (now: TourBoard, next: TourBoard): Stakes => { const g = (b: TourBoard) => gap(b.rows.map((r) => ({ you: r.you, t: r.toPar }))); return { back: now.thru ? g(now) : 99, even: g(next), left: 18 - now.thru, last: true }; };
 export const majorStakes = (now: MajorBoard, next: MajorBoard): Stakes => { const g = (b: MajorBoard) => gap(b.rows.map((r) => ({ you: r.you, out: r.out, t: r.total }))); return { back: now.thru || now.you.rounds.length ? g(now) : 99, even: g(next), left: 18 - now.thru, last: now.round === 3 }; };
+
+export const inviteStakes = (now: InviteState, next: InviteState, holes: number): Stakes => { const g = (b: InviteState) => gap(b.rows.map((r) => ({ you: r.you, t: r.total }))); return { back: now.played ? g(now) : 99, even: g(next), left: holes - now.played, last: true }; };
 
 const NAMES: Record<number, string> = { [-3]: "albatross", [-2]: "eagle", [-1]: "birdie", 0: "par" };
 /** The crowd before you hit. */
