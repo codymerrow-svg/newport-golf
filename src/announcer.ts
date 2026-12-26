@@ -9,8 +9,16 @@ const forWhat = (d: number) => d <= -3 ? "albatross" : d === -2 ? "eagle" : d ==
 const fmt = (n: number) => n === 0 ? "even par" : n > 0 ? `${n} over` : `${-n} under`;
 const feet = (ft: number) => ft < 1.5 ? "a tap-in" : `${Math.round(ft)} feet`;
 
+// The big booth arrives after the first screen. Until then, or offline without it, the lines below do all the talking.
+let booth: ((c: Call) => string) | null = null, loading = false;
+export function warmBooth() {
+  if (booth || loading) return; loading = true;
+  import("./booth").then((m) => { let mem: Storage | undefined; try { mem = window.localStorage; } catch { /* optional */ } booth = m.createBooth(Math.random, mem); }).catch(() => { loading = false; });
+}
 
 export function callShot(c: Call, r: () => number = Math.random): string {
+  // One call in four stays with the lines below, which quote yards and feet. So does the last putt of a round, which gives the score.
+  if (booth && r === Math.random && !(c.last && c.holed) && r() < .75) { const s = booth(c); if (s) return s; }
   const d = c.score - c.par;
   if (c.holed) {
     if (c.picked) return say(r, { pro: ["The player will pick up there and move to the next tee.", "That ball goes in the pocket."], nice: ["Pick it up, honey. The next one's a fresh start.", "No shame in it. On we go."], mean: ["Mercy rule. For us, not you.", "Pick it up. We have dinner plans.", "Ten? I ran out of fingers.", "Somebody call the group behind and apologize."] });

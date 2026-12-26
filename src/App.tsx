@@ -42,7 +42,7 @@ import { scorecard, recordHole, teesText } from "./scorecard";
 import { postScore } from "./leaderboard";
 import { ShareButton, scoreText } from "./Share";
 import { whyShot } from "./why";
-import { callHole, callShot } from "./announcer";
+import { callHole, callShot, warmBooth } from "./announcer";
 import { adjust, groupOf, GROUPS, habit, habitText, noteMiss, readBook } from "./misses";
 import { holeStats, worstHoles } from "./holestats";
 import { CareerLogin, CAREER_KEY, createCareer, loadCareer, pushCareer, playerCard, completedRounds, careerStrokesGained, BALLS, titleFor, validName, validPin } from "./career";
@@ -143,6 +143,7 @@ export default function App() {
   const [caddie, setCaddie] = useState<CaddieId>(() => { try { const v = localStorage.getItem("newport-caddie"); return CADDIES.find((c) => c.id === v)?.id ?? "walt"; } catch { return "walt"; } });
   const pickCaddie = (id: CaddieId) => { setCaddie(id); try { localStorage.setItem("newport-caddie", id); } catch { /* optional */ } };
   const [calls, setCalls] = useState<boolean>(() => { try { return localStorage.getItem("newport-announcer") !== "off"; } catch { return true; } });
+  useEffect(() => { if (calls) warmBooth(); }, [calls]);
   const pickCalls = (on: boolean) => { setCalls(on); try { localStorage.setItem("newport-announcer", on ? "on" : "off"); } catch { /* optional */ } };
   const [book, setBook] = useState(readBook), swung = useRef<{ planned: number; hit: number } | null>(null); // the caddie's notes on this player's misses
   const [useHabit, setUseHabit] = useState<boolean>(() => { try { return localStorage.getItem("newport-caddie-habit") !== "off"; } catch { return true; } });
