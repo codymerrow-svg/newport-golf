@@ -1,6 +1,8 @@
 import fs from 'node:fs'
 import assert from 'node:assert/strict'
-import * as E from '../src/engine/engine.ts'
+import {build} from 'esbuild'
+await build({entryPoints:['src/engine/engine.ts'],bundle:true,platform:'node',format:'esm',outfile:'/tmp/eng-corridor16.mjs',logLevel:'error'})
+const E=await import('/tmp/eng-corridor16.mjs')
 E.initEngine(JSON.parse(fs.readFileSync('public/course.json','utf8')))
 const g=E.dayGeos()[15]
 for(const t of [0,1,2]){const a=E.teeSpot(g,t),b=g.center,L=E.dist(a,b);let hits=0

@@ -1,6 +1,8 @@
 import fs from 'node:fs'
 import assert from 'node:assert/strict'
-import * as E from '../src/engine/engine.ts'
+import {build} from 'esbuild'
+await build({entryPoints:['src/engine/engine.ts'],bundle:true,platform:'node',format:'esm',outfile:'/tmp/eng-pins.mjs',logLevel:'error'})
+const E=await import('/tmp/eng-pins.mjs')
 E.initEngine(JSON.parse(fs.readFileSync('public/course.json','utf8')))
 let n=0,bad=0,steep=0
 for(const g of E.dayGeos()) for(const p of g.hole.pins){n++; const q=[p[1],p[2]]; if(!E.pinLegal(g,q)){bad++; if(E.distRing(q,g.green.rings[0],true)>=E.PIN_EDGE_YD) steep++}}

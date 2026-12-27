@@ -1,6 +1,8 @@
 import fs from 'node:fs'
 import assert from 'node:assert/strict'
-import * as E from '../src/engine/engine.ts'
+import {build} from 'esbuild'
+await build({entryPoints:['src/engine/engine.ts'],bundle:true,platform:'node',format:'esm',outfile:'/tmp/eng-chip-slope.mjs',logLevel:'error'})
+const E=await import('/tmp/eng-chip-slope.mjs')
 E.initEngine(JSON.parse(fs.readFileSync('public/course.json','utf8')))
 const G=E.getGeos(); const sw=E.DEFAULT_CLUBS.find(c=>c.id==='SW')||E.DEFAULT_CLUBS[E.DEFAULT_CLUBS.length-2]
 let onGreen=0, withRoll=0, back=0, curved=0, maxGrad=0

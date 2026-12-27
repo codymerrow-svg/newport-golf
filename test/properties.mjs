@@ -1,7 +1,9 @@
 import fc from 'fast-check'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import * as E from '../src/engine/engine.ts'
+import {build} from 'esbuild'
+await build({entryPoints:['src/engine/engine.ts'],bundle:true,platform:'node',format:'esm',outfile:'/tmp/eng-properties.mjs',logLevel:'error'})
+const E=await import('/tmp/eng-properties.mjs')
 import {registerHooks} from 'node:module'
 registerHooks({resolve(s,c,next){return next(s==='./engine/engine'?s+'.ts':s,c)}})
 const {readGreen}=await import('../src/greenRead.ts')

@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
-import * as E from '../src/engine/engine.ts';
+import {build} from 'esbuild'
+await build({entryPoints:['src/engine/engine.ts'],bundle:true,platform:'node',format:'esm',outfile:'/tmp/eng-bonus-pace.mjs',logLevel:'error'})
+const E=await import('/tmp/eng-bonus-pace.mjs')
 E.initEngine(JSON.parse(fs.readFileSync('public/course.json')));
 E.setCourseMode(2);
 const mode=E.getGeos()[16], day=E.dayGeos()[16];

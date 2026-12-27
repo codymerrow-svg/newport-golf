@@ -1,6 +1,8 @@
 import fs from 'node:fs'
 import assert from 'node:assert/strict'
-import * as E from '../src/engine/engine.ts'
+import {build} from 'esbuild'
+await build({entryPoints:['src/engine/engine.ts'],bundle:true,platform:'node',format:'esm',outfile:'/tmp/eng-tees.mjs',logLevel:'error'})
+const E=await import('/tmp/eng-tees.mjs')
 E.initEngine(JSON.parse(fs.readFileSync('public/course.json','utf8')))
 const G=E.getGeos(); let bad=0
 for(const g of G) for(const t of [0,1,2]){

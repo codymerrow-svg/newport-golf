@@ -1,4 +1,6 @@
-import {airPoint,inFlight} from '../src/engine/engine.ts'
+import {build} from 'esbuild'
+await build({entryPoints:['src/engine/engine.ts'],bundle:true,platform:'node',format:'esm',outfile:'/tmp/eng-flight-path.mjs',logLevel:'error'})
+const {airPoint,inFlight}=await import('/tmp/eng-flight-path.mjs')
 import assert from 'node:assert/strict'
 for(const [a,b] of [[[0,0],[0,200]],[[9,12],[220,4]],[[100,40],[-70,-90]]]){
  for(const bend of [-10,0,12]){

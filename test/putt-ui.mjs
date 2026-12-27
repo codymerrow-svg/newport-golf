@@ -3,7 +3,9 @@ import fs from 'node:fs'
 import {chromium} from 'playwright-core'
 import {preview} from 'vite'
 import assert from 'node:assert/strict'
-import * as E from '../src/engine/engine.ts'
+import {build} from 'esbuild'
+await build({entryPoints:['src/engine/engine.ts'],bundle:true,platform:'node',format:'esm',outfile:'/tmp/eng-putt-ui.mjs',logLevel:'error'})
+const E=await import('/tmp/eng-putt-ui.mjs')
 { E.initEngine(JSON.parse(fs.readFileSync('public/course.json','utf8'))); const src=fs.readFileSync('src/roll.ts','utf8').replace('./engine/engine"','../src/engine/engine.ts"'); fs.writeFileSync('test/_roll.ts',src); const R=await import('./_roll.ts'); fs.unlinkSync('test/_roll.ts')
   let made=0,worst=0; for(const g of E.getGeos())for(const pin of g.hole.pins.slice(0,2))for(let a=0;a<6.28;a+=1.6)for(const d of [1.2,4,11]){const cup=[pin[1],pin[2]],b=[cup[0]+d*Math.cos(a),cup[1]+d*Math.sin(a)];if(!E.inPoly(b,g.green))continue
     for(const cap of [E.PUTT_CAP.Beginner,E.PUTT_CAP.Amateur,E.PUTT_CAP.Tour]){const aim=E.readPutt(g,b,cup,cap);for(const e of [0,.03,-.05]){const r=E.rollPutt(g,b,aim,cup,1.02,e,cap),L=R.rollLine(r.path,r.holed),z=L[L.length-1];if(!r.holed){assert.equal(L,r.path);continue}made++;assert(Math.hypot(z[0]-cup[0],z[1]-cup[1])<1e-6,'ends in the cup');assert(Math.hypot(L[0][0]-b[0],L[0][1]-b[1])<.02,'starts at the ball')

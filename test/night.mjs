@@ -1,6 +1,8 @@
 import fs from 'node:fs'
 import assert from 'node:assert/strict'
-import * as E from '../src/engine/engine.ts'
+import {build} from 'esbuild'
+await build({entryPoints:['src/engine/engine.ts'],bundle:true,platform:'node',format:'esm',outfile:'/tmp/eng-night.mjs',logLevel:'error'})
+const E=await import('/tmp/eng-night.mjs')
 E.initEngine(JSON.parse(fs.readFileSync('public/course.json','utf8')))
 E.setCourseMode(true)
 const G=E.getGeos(); assert.equal(G.length,9)

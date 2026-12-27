@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import * as E from '../src/engine/engine.ts'
+import {build} from 'esbuild'
+await build({entryPoints:['src/engine/engine.ts'],bundle:true,platform:'node',format:'esm',outfile:'/tmp/eng-estimates.mjs',logLevel:'error'})
+const E=await import('/tmp/eng-estimates.mjs')
 E.initEngine(JSON.parse(fs.readFileSync(process.argv[2] ?? 'public/course.json','utf8')))
 const driver=E.DEFAULT_CLUBS.find(x=>x.id==='D'), calm={mph:0,v:[0,0],tempF:70}
 for(const i of [0,2]){
