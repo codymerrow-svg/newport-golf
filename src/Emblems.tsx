@@ -111,6 +111,7 @@ const MARK: Record<string, ReactNode> = {
   daily: <>{S("M8 11h32v30H8z M8 19h32", 3)}{S("M16 6v8M32 6v8", 3)}{T(24, 38, "3", 19)}</>,
   glow: <><circle cx="24" cy="20" r="11" fill="none" stroke="currentColor" strokeWidth="3" />{S("M24 31v12M18 43h12", 3)}{S("M6 20h3M39 20h3M11 7l2 2M37 7l-2 2", 3)}{[[20, 17], [27, 16], [24, 22]].map(([x, y]) => <circle key={x} cx={x} cy={y} r="1.7" fill="currentColor" />)}</>,
   frozen: <g transform="scale(2)">{ICON.snow}</g>,
+  maple: <>{P("M24 4l4 8 5-3-1 9 8-3-2 6 6 3-10 7 1 5-9-1v10h-4V35l-9 1 1-5-10-7 6-3-2-6 8 3-1-9 5 3z")}</>,
   horizon: <>{P("M10 26a14 14 0 0 1 28 0z")}{S("M4 30h40M9 36h30M15 42h18", 3)}</>,
   invite: <><circle cx="21" cy="26" r="16" fill="none" stroke="currentColor" strokeWidth="3" />{S("M5 26h32M21 10c-9 9-9 23 0 32M21 10c9 9 9 23 0 32", 2)}{P("M33 3h2.5v18H33z M35 4l10 4.5L35 13z")}</>,
   tour: <>{[8, 18, 28, 38].map((x, i) => <g key={x}><circle cx={x} cy={16 - (i === 1 || i === 2 ? 5 : 0)} r="4.5" fill="currentColor" /><path d={`M${x - 5} ${23 - (i === 1 || i === 2 ? 5 : 0)}h10v19h-10z`} fill="currentColor" /></g>)}</>,

@@ -26,6 +26,16 @@ function crown(seed: number, pine: boolean, tint?: number[]): HTMLCanvasElement 
   else for (let i = 0; i < 26; i++) { const a = rnd() * 6.28, r = Math.sqrt(rnd()) * R * 0.86, px = Math.cos(a) * r, py = Math.sin(a) * r, lit = (px + py) < 0; x.fillStyle = lit ? col(1.5, 0.35) : col(0.5, 0.3); x.beginPath(); x.arc(px, py, 3 + rnd() * 5, 0, 7); x.fill(); }
   x.restore(); return c;
 }
+// Horizon 2030 is played in early October: maples, birches and a few pines.
+let autumn: HTMLCanvasElement[] | null = null; const FALL = [[176, 52, 30], [214, 112, 28], [226, 164, 44], [150, 38, 34], [206, 88, 26], [120, 138, 56]];
+const fallSprites = () => autumn ??= FALL.map((c, i) => crown(20 + i, false, c));
+/** Knee-high golden grass, as a repeating tile. */
+let grassTile: HTMLCanvasElement | null = null;
+function grass(ctx: CanvasRenderingContext2D): CanvasPattern | string {
+  if (!grassTile) { const c = document.createElement("canvas"); c.width = c.height = 96; const x = c.getContext("2d")!; let s = 77; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647); x.fillStyle = "#b8974c"; x.fillRect(0, 0, 96, 96);
+    for (let i = 0; i < 620; i++) { const a = r() * 96, b = r() * 96, k = r(); x.strokeStyle = k < .3 ? "rgba(112,92,40,.55)" : k < .75 ? "rgba(222,192,112,.6)" : "rgba(244,224,160,.6)"; x.lineWidth = 1; x.beginPath(); x.moveTo(a, b); x.lineTo(a + (r() - .3) * 5, b - 3 - r() * 4); x.stroke(); } grassTile = c; }
+  return ctx.createPattern(grassTile, "repeat") ?? "#b8974c";
+}
 function getSprites() { return sprites ??= { pine: [1, 2, 3, 4].map((i) => crown(i, true)), leaf: [5, 6, 7, 8].map((i) => crown(i, false)), bloom: [[196, 62, 122], [214, 96, 150], [222, 214, 220], [178, 48, 96]].map((c, i) => crown(9 + i, false, c)) }; }
 
 const trace = (ctx: CanvasRenderingContext2D, pts: Pt[], X: Fn, Y: Fn) => { ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(X(p), Y(p)) : ctx.moveTo(X(p), Y(p)))); };
@@ -46,6 +56,7 @@ export function drawLandscape(ctx: CanvasRenderingContext2D, g: Geo, X: Fn, Y: F
   for (const p of L.park) { trace(ctx, p, WX, WY); ctx.closePath(); ctx.fillStyle = "#94958d"; ctx.fill(); }
   const poly = (k: string, fill: string | null, edge: string | null, lw = 1) => { for (const q of g.polys) { if (q.k !== k) continue; ctx.beginPath(); for (const r of q.rings) { r.forEach((p, i) => (i ? ctx.lineTo(X(p), Y(p)) : ctx.moveTo(X(p), Y(p)))); ctx.closePath(); } if (edge) { ctx.strokeStyle = edge; ctx.lineWidth = lw; ctx.stroke(); } if (fill) { ctx.fillStyle = fill; ctx.fill("evenodd"); } } };
   const stripes = (k: string, alpha: number, w: number) => { ctx.save(); ctx.beginPath(); for (const q of g.polys) if (q.k === k) for (const r of q.rings) { r.forEach((p, i) => (i ? ctx.lineTo(X(p), Y(p)) : ctx.moveTo(X(p), Y(p)))); ctx.closePath(); } ctx.clip("evenodd"); ctx.fillStyle = `rgba(255,255,255,${alpha})`; const s = w * vs, x0 = X([0, 0]) % (2 * s); for (let x = x0 - 2 * s; x < W + s; x += 2 * s) ctx.fillRect(x, 0, s, H); ctx.restore(); };
+  if (L.look) { ctx.fillStyle = "rgba(150,110,40,.10)"; ctx.fillRect(0, 0, W, H); ctx.fillStyle = grass(ctx); for (const r of L.look.tall) { trace(ctx, r, WX, WY); ctx.closePath(); ctx.strokeStyle = "rgba(178,146,74,.35)"; ctx.lineWidth = Math.max(2, 3 * vs); ctx.stroke(); ctx.fill(); } }
   poly("d", "#6b9f4b", null); poly("f", "#76ad50", "rgba(108,156,74,.75)", Math.max(2, 5 * vs)); stripes("f", 0.055, 6);
   poly("t", "#83bd5b", "rgba(255,255,255,.22)");
   // cart paths
@@ -56,15 +67,21 @@ export function drawLandscape(ctx: CanvasRenderingContext2D, g: Geo, X: Fn, Y: F
   poly("w", "#3b77ab", "rgba(84,78,50,.7)", Math.max(2, 3.2 * vs));
   poly("g", null, "rgba(120,178,86,.95)", Math.max(2, 4.5 * vs)); poly("g", "#9ad676", "#9ad676", 1); stripes("g", 0.07, 2.5);
   poly("b", "#ecdfb6", "rgba(74,92,44,.8)", Math.max(1.2, 1.6 * vs));
+  if (L.look) {
+    let sd = 9; const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647), stone = (x: number, y: number, r: number) => { const g0 = 118 + rnd() * 56; ctx.fillStyle = `rgb(${g0},${g0 + 2},${g0 + 1})`; ctx.beginPath(); ctx.ellipse(x, y, r, r * .78, rnd() * 3, 0, 7); ctx.fill(); };
+    for (const w of L.look.walls) { trace(ctx, w.map((p): Pt => [p[0] + .6, p[1] - .8]), WX, WY); ctx.strokeStyle = "rgba(10,20,10,.4)"; ctx.lineWidth = Math.max(2, 1.9 * vs); ctx.stroke(); trace(ctx, w, WX, WY); ctx.strokeStyle = "#6f726e"; ctx.lineWidth = Math.max(1.6, 1.5 * vs); ctx.stroke(); for (let i = 1; i < w.length; i++) { const n = Math.ceil(Math.hypot(w[i][0] - w[i - 1][0], w[i][1] - w[i - 1][1]) / .85); for (let k = 0; k < n; k++) { const p: Pt = [w[i - 1][0] + (w[i][0] - w[i - 1][0]) * k / n, w[i - 1][1] + (w[i][1] - w[i - 1][1]) * k / n]; stone(WX(p) + (rnd() - .5) * vs * .7, WY(p) + (rnd() - .5) * vs * .7, Math.max(.8, vs * (.42 + rnd() * .25))); } } }
+    for (const [p, r] of L.look.rocks) { const x = WX(p), y = WY(p), q = r * vs; ctx.fillStyle = "rgba(10,20,10,.35)"; ctx.beginPath(); ctx.ellipse(x + q * .3, y + q * .35, q, q * .8, 0, 0, 7); ctx.fill(); ctx.fillStyle = "#7d817f"; ctx.beginPath(); for (let k = 0; k < 8; k++) { const t = k / 8 * 6.283, m = q * (.82 + rnd() * .28); ctx.lineTo(x + Math.cos(t) * m, y + Math.sin(t) * m * .82); } ctx.closePath(); ctx.fill(); ctx.fillStyle = "rgba(255,255,255,.3)"; ctx.beginPath(); ctx.ellipse(x - q * .25, y - q * .25, q * .5, q * .36, .4, 0, 7); ctx.fill(); }
+    for (const [p, q] of L.look.bridges) { const x = WX(p), y = WY(p), ln = Math.hypot(WX(q) - x, WY(q) - y), e = 2.5 * vs, h = 2.9 * vs; ctx.save(); ctx.translate(x, y); ctx.rotate(Math.atan2(WY(q) - y, WX(q) - x)); ctx.fillStyle = "rgba(6,14,10,.42)"; ctx.fillRect(-e + vs, -h + 1.4 * vs, ln + 2 * e, 2 * h); ctx.fillStyle = "#b93a2b"; ctx.fillRect(-e, -h, ln + 2 * e, h); ctx.fillStyle = "#86261c"; ctx.fillRect(-e, 0, ln + 2 * e, h); ctx.fillStyle = "rgba(0,0,0,.16)"; for (let k = -e; k < ln + e; k += Math.max(2, 1.1 * vs)) ctx.fillRect(k, -h, Math.max(.6, .16 * vs), 2 * h); ctx.fillStyle = "#f4e6d8"; ctx.fillRect(-e, -.2 * vs, ln + 2 * e, .4 * vs); ctx.fillStyle = "#fff"; ctx.fillRect(-e - .4 * vs, -h, .8 * vs, 2 * h); ctx.fillRect(ln + e - .4 * vs, -h, .8 * vs, 2 * h); ctx.restore(); }
+  }
   for (const p of L.bld) { trace(ctx, p, WX, WY); ctx.closePath(); ctx.fillStyle = "#6f665c"; ctx.fill(); ctx.strokeStyle = "rgba(255,255,255,.35)"; ctx.lineWidth = 1; ctx.stroke(); }
   // trees: shadows first, then crowns from the shortest up so tall ones sit on top
-  const S = getSprites(), seen: number[] = [], sx: number[] = [], sy: number[] = [], m = 14 * vs;
+  const S = getSprites(), FS = L.look ? fallSprites() : [], seen: number[] = [], sx: number[] = [], sy: number[] = [], m = 14 * vs;
   for (let i = 0; i < T.n; i++) { if (T.r[i] <= 0) continue; const x = o[0] + T.x[i] * a + T.y[i] * c, y = o[1] + T.x[i] * b + T.y[i] * d; if (x < -m || y < -m || x > W + m || y > H + m) continue; seen.push(i); sx[i] = x; sy[i] = y; }
   ctx.fillStyle = "rgba(14,30,14,.3)"; ctx.beginPath();
   for (const i of seen) { const r = T.r[i] * vs, k = Math.min(9, T.h[i] * 0.34) * vs; ctx.moveTo(sx[i] + k + r, sy[i] + k * 0.75); ctx.arc(sx[i] + k, sy[i] + k * 0.75, r * 0.95, 0, 6.2832); }
   ctx.fill("nonzero");
   seen.sort((p, q) => T.h[p] - T.h[q]);
-  for (const i of seen) { const r = T.r[i] * vs * 1.08, v = (i * 7 + Math.round(T.x[i])) & 3; ctx.drawImage((T.pine[i] ? S.pine : L.bloom && T.h[i] < 8 && i % 4 ? S.bloom : S.leaf)[v], sx[i] - r, sy[i] - r, r * 2, r * 2); }
+  for (const i of seen) { const r = T.r[i] * vs * 1.08, v = (i * 7 + Math.round(T.x[i])) & 3; ctx.drawImage((L.look && (!T.pine[i] || i % 3) ? FS : T.pine[i] ? S.pine : L.bloom && T.h[i] < 8 && i % 4 ? S.bloom : S.leaf)[L.look && (!T.pine[i] || i % 3) ? (i * 5 + Math.floor(T.x[i] / 26) + Math.floor(T.y[i] / 31)) % 6 : v], sx[i] - r, sy[i] - r, r * 2, r * 2); }
   // white out-of-bounds stakes
   const sr = Math.max(1.5, Math.min(3, 0.9 * vs));
   for (const w of L.stakes) { const x = WX(w), y = WY(w); if (x < -5 || y < -5 || x > W + 5 || y > H + 5) continue; ctx.beginPath(); ctx.arc(x, y, sr, 0, 6.2832); ctx.fillStyle = "#fff"; ctx.strokeStyle = "rgba(0,0,0,.55)"; ctx.lineWidth = 1; ctx.fill(); ctx.stroke(); }

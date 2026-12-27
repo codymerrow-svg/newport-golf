@@ -238,7 +238,7 @@ export default function MapCanvas(p: Props) {
     const readMode = readOn ? P.puttReadMode : "off";
     const pr = readMode === "beads" ? gridProj(P.h.g, P.h.cup, X, Y, v.s) : null;
     // static course layer, cached per hole + view
-    const key = `${P.frozen ? "f" : P.night ? "n" : P.h.g.hole.tour28 ? "28" : "d"}|${readMode}|${dpr}|${P.h.holeIdx}|${W}x${H}|${v.cx.toFixed(1)},${v.cy.toFixed(1)},${v.s.toFixed(3)},${ta.toFixed(3)}`;
+    const key = `${P.frozen ? "f" : P.night ? "n" : P.h.g.hole.tour28 ? "28" : "d"}${P.h.g.w.id}|${readMode}|${dpr}|${P.h.holeIdx}|${W}x${H}|${v.cx.toFixed(1)},${v.cy.toFixed(1)},${v.s.toFixed(3)},${ta.toFixed(3)}`;
     if (baseRef.current.key !== key) {
       const b = baseRef.current.cv || document.createElement("canvas"); b.width = W * dpr; b.height = H * dpr;
       const bx = b.getContext("2d"); if (bx) { bx.setTransform(dpr, 0, 0, dpr, 0, 0); if (P.frozen) drawFrozen(bx, P.h.g, X, Y, v.s, W, H); else drawCourse(bx, P.h.g, P.h.holeIdx, X, Y, v.s, W, H, () => { baseRef.current.key = ""; request(); });

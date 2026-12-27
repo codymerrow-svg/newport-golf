@@ -4,6 +4,7 @@
 // Changes from v9 are mechanical only (see extract_engine.py): course passed in, Math.random -> rng(), exports.
 
 import { LAND } from "./landscape.ts";
+import { PLAN, type Oval } from "./h2030";
 
 export let COURSE: CourseRaw;
 /** Random source for all shot physics. Default Math.random; pass a seeded one (mulberry(seed)) to replay shots exactly. */
@@ -30,7 +31,7 @@ export function frozenGeos(): Geo[] {
   return FROZEN_GEOS;
 }
 export function setCourseMode(night: boolean | "frozen" | "tiger" | number): void {
-  GEOS = typeof night === "number" ? build2028(night) : night === "tiger" ? tigerGeos() : night === "frozen" ? frozenGeos() : night ? nightGeos() : DAY_GEOS;
+  GEOS = night === ROUTE_2030 ? build2030() : typeof night === "number" ? build2028(night) : night === "tiger" ? tigerGeos() : night === "frozen" ? frozenGeos() : night ? nightGeos() : DAY_GEOS;
   awayId = "";
 }
 /** Play Away: another course in the same format as Newport, with its own ground, trees and map. */
@@ -72,8 +73,8 @@ export const ATTRIB = "Imagery: Esri, Maxar, Earthstar Geographics, and the GIS 
 export const ATTRIB_SHORT = "© Esri, Maxar, Earthstar · © OpenStreetMap · USGS · NWS";
 export const PILL_SHADOW = "0 2px 8px rgba(0,0,0,0.35)";
 export const PLAYER_COLORS = ["#ffffff", "#ffd23f", "#4fc3f7", "#ff7a7a"];
-export type Lie = "tee" | "fairway" | "rough" | "sand" | "water" | "green" | "fringe" | "trees" | "ob";
-export const LIE_LABEL: Record<Lie, string> = { tee: "Tee box", fairway: "Fairway", rough: "Rough", sand: "Bunker", water: "Water", green: "Green", fringe: "Fringe", trees: "Trees", ob: "Out of bounds" };
+export type Lie = "tee" | "fairway" | "rough" | "sand" | "water" | "green" | "fringe" | "trees" | "ob" | "tall";
+export const LIE_LABEL: Record<Lie, string> = { tee: "Tee box", fairway: "Fairway", rough: "Rough", sand: "Bunker", water: "Water", green: "Green", fringe: "Fringe", trees: "Trees", ob: "Out of bounds", tall: "Tall grass" };
 export const B62 = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
 export interface Club { sandFactor?: number; /** share of the extra spread kept in rough, sand and trees; under 1 helps */ trouble?: number; id: string; short: string; name: string; carry: number; roll: number; disp: number; apex: number; lr: number; sb: number; sp: number; }
@@ -151,7 +152,9 @@ export function mulberry(seed: number): () => number { let a = seed >>> 0; retur
 // Every tree on and around the course, measured: where it stands, how wide its crown is and how tall it is. The map
 // draws these and the ball hits these, so what you see is what you get. A made-up test course has none (`landed` false)
 // and falls back to its own tree squares.
-export interface Land { x0: number; y0: number; w?: number; h?: number; img?: string; bloom?: number; tv?: number; trees: string[]; cart: Pt[][]; roads: [number, Pt[]][]; bld: Pt[][]; park: Pt[][]; streams: Pt[][]; ob: Pt[]; stakes: Pt[]; }
+export interface Land { x0: number; y0: number; w?: number; h?: number; img?: string; bloom?: number; tv?: number; trees: string[]; cart: Pt[][]; roads: [number, Pt[]][]; bld: Pt[][]; park: Pt[][]; streams: Pt[][]; ob: Pt[]; stakes: Pt[]; look?: Look30; }
+/** Extras drawn on the Horizon 2030 map, in course yards. */
+export interface Look30 { tall: Pt[][]; walls: Pt[][]; rocks: [Pt, number][]; bridges: [Pt, Pt][]; }
 export interface Trees { n: number; x: Float32Array; y: Float32Array; r: Float32Array; h: Float32Array; pine: Uint8Array; }
 /** One course's ground: heights, measured trees and map vectors. Every hole knows which one it stands on. */
 export interface World { id: string; E: ElevRaw; elev: Float32Array; land: Land | null; T: Trees; top: { w: number; h: number; d: Uint8Array } } // top: canopy height, half-yards, on a 1-yd grid
@@ -206,6 +209,7 @@ export function lieAt(g: Geo, p: Pt): Lie {
   for (const q of g.polys) if (q.k === "t" && inPoly(p, q)) return "tee";
   for (const q of g.polys) if ((q.k === "f" || q.k === "d") && inPoly(p, q)) return "fairway";
   if (treeAt(g, p)) return "trees";
+  for (const q of g.polys) if (q.k === "e" && inPoly(p, q)) return "tall";
   return "rough";
 }
 export function teePos(g: Geo, yards: number): Pt { const L = g.line; let rem = yards; for (let i = L.length - 1; i > 0; i--) { const s = dist(L[i], L[i - 1]); if (rem <= s) return add(L[i], norm(L[i], L[i - 1]), rem); rem -= s; } return add(L[0], norm(L[1], L[0]), rem); }
@@ -213,12 +217,13 @@ export function carryMult(lie: Lie, c: Club): number {
   if (lie === "tee") return 1;
   if (lie === "fairway" || lie === "fringe" || lie === "green") return c.id === "D" ? 0.92 : 1;
   if (lie === "rough") return WEDGES.indexOf(c.id) >= 0 ? 0.9 : 0.86;
+  if (lie === "tall") return WEDGES.indexOf(c.id) >= 0 ? 0.8 : 0.7;
   if (lie === "sand") return WEDGES.indexOf(c.id) >= 0 ? 0.85 : 0.68;
   if (lie === "trees") return 0.55;
   return 1;
 }
-export function dispMult(lie: Lie, c: Club): number { const base: Record<Lie, number> = { tee: 0.9, fairway: 1, fringe: 1, green: 1, rough: 1.45, sand: 1.9, trees: 2.4, water: 1, ob: 1 }; let m = base[lie]; if (lie === "sand" && WEDGES.indexOf(c.id) >= 0) m = 1.45; if (c.trouble && m > 1) m = 1 + (m - 1) * c.trouble; if (c.id === "D" && lie !== "tee") m *= 1.25; return m * c.sp * (lie === "sand" ? c.sandFactor ?? 1 : 1); }
-export function rollMult(lie: Lie): number { const m: Record<Lie, number> = { tee: 1, fairway: 1, fringe: 0.8, green: 0.55, rough: 0.3, sand: 0, water: 0, trees: 0.15, ob: 0 }; return m[lie]; }
+export function dispMult(lie: Lie, c: Club): number { const base: Record<Lie, number> = { tee: 0.9, fairway: 1, fringe: 1, green: 1, rough: 1.45, sand: 1.9, trees: 2.4, water: 1, ob: 1, tall: 1.8 }; let m = base[lie]; if (lie === "sand" && WEDGES.indexOf(c.id) >= 0) m = 1.45; if (c.trouble && m > 1) m = 1 + (m - 1) * c.trouble; if (c.id === "D" && lie !== "tee") m *= 1.25; return m * c.sp * (lie === "sand" ? c.sandFactor ?? 1 : 1); }
+export function rollMult(lie: Lie): number { const m: Record<Lie, number> = { tee: 1, fairway: 1, fringe: 0.8, green: 0.55, rough: 0.3, sand: 0, water: 0, trees: 0.15, ob: 0, tall: 0.1 }; return m[lie]; }
 
 export interface Wind { mph: number; v: Pt; tempF: number; fairwayRollMult?: number; roughCarryMult?: number; greenFrictionMult?: number; }
 // Aerodynamic wind & air-density model informed by libgolf / Simple-Golf-Simulator (Newport ~850 ft ASL)
@@ -266,7 +271,7 @@ export function dispersionInfo(g: Geo, from: Pt, aim: Pt, lie: Lie, c: Club, pow
   const tail = w.v[0] * d[0] + w.v[1] * d[1]; const cross = w.v[0] * right[0] + w.v[1] * right[1];
   const un = uneven(g, from, d, lie);
   const apex = Math.max(6, c.apex * (0.55 + 0.45 * power / 100) * sh.apex * (1 + un.along * .75));
-  const roughWeather = lie === "rough" ? (w.roughCarryMult ?? 1) : 1;
+  const roughWeather = lie === "rough" || lie === "tall" ? (w.roughCarryMult ?? 1) : 1;
   const expectedBase = base * carryMult(lie, c) * roughWeather * sh.carry + c.sb * power / 100;
   // Mean of min(carry, uniform tree cap) before modeled weather/terrain.
   const capStart = shape === "Punch" ? 100 : 65;
@@ -280,7 +285,7 @@ export function dispersionInfo(g: Geo, from: Pt, aim: Pt, lie: Lie, c: Club, pow
   // Expected unobstructed landing; the hazard sampling is not a canopy-path prediction.
   const center = elevatedLanding(g, from, d, right, ec, lateral);
   const rx = Math.max(2.5, c.disp * base * dm * 1.45 + Math.abs(cross) * 0.0014 * ec);
-  const ry = Math.max(2.5, ec * (lie === "rough" ? .065 : .045) * Math.sqrt(Math.max(0.2, dm)) * 1.45 + 2);
+  const ry = Math.max(2.5, ec * (lie === "rough" || lie === "tall" ? .065 : .045) * Math.sqrt(Math.max(0.2, dm)) * 1.45 + 2);
   let haz = 0; const samples = 12;
   for (let i = 0; i < samples; i++) {
     const th = (i / samples) * Math.PI * 2;
@@ -474,9 +479,9 @@ export function simulate(g: Geo, from: Pt, lie: Lie, club: Club, power: number, 
   // Reuse the strike sample to keep seeded replays stable.
   const strike = gauss();
   const flyer = lie === "rough" && strike > 1.25 && (wind.roughCarryMult ?? 1) >= .98;
-  const buried = lie === "rough" && strike < -1.15;
+  const buried = (lie === "rough" && strike < -1.15) || (lie === "tall" && strike < -.7);
   const contact = flyer ? 1.055 : buried ? .925 : 1;
-  const roughWeather = lie === "rough" ? (wind.roughCarryMult ?? 1) : 1;
+  const roughWeather = lie === "rough" || lie === "tall" ? (wind.roughCarryMult ?? 1) : 1;
   let carry = base * carryMult(lie, club) * roughWeather * sh.carry * contact * (1 + Math.max(-3,Math.min(3,strike)) * 0.045 * Math.sqrt(dm)) + club.sb * power / 100;
   if (lie === "trees") carry = Math.min(carry, (shape === "Punch" ? 100 : 65) + rng() * 35);
   let lat = gauss() * club.disp * base * dm * (.94 + .06 * Math.min(4,strike*strike)) + club.lr * power / 100;
@@ -526,14 +531,14 @@ export function simulate(g: Geo, from: Pt, lie: Lie, club: Club, power: number, 
     if (ml === "water") { const dr = waterDrop(g, rp.end, from); const o = mk(rp.end, dr, lieAt(g, dr), 1, false, "Rolled into the water. 1-stroke penalty, drop taken."); o.roll = rp.path; return o; }
     if (ml === "ob") { const o = mk(rp.end, from, lie, 1, false, "Rolled out of bounds. Stroke and distance."); o.roll = rp.path; return o; }
     const back = dist(from, rp.end) < dist(from, land) - 1;
-    const nt: Partial<Record<Lie, string>> = { sand: "In the bunker.", rough: "In the rough.", green: "On the green.", fairway: "Fairway.", fringe: "Just off the green." };
+    const nt: Partial<Record<Lie, string>> = { sand: "In the bunker.", rough: "In the rough.", tall: "In the tall grass.", green: "On the green.", fairway: "Fairway.", fringe: "Just off the green." };
     return res(rp.end, ml, false, (back ? "Checked back. " : "") + (nt[ml] || ""));
   }
   for (let k = 0.5; k <= rollLen; k += 0.5) { const p = add(land, rdir, k); const l = lieAt(g, p); end = p; endLie = l; if (l === "water" || l === "sand" || l === "ob" || l === "trees") break; }
   if ((landLie === "green" || landLie === "fringe" || endLie === "green") && cupCheck(land, end, cup, 0.08, 2.5)) return mk(cup, cup, "green", 0, true, "It's in! Holed from off the green.");
   if (endLie === "water") { const dr = waterDrop(g, end, from); return mk(end, dr, lieAt(g, dr), 1, false, "Rolled into the water. 1-stroke penalty, drop taken."); }
   if (endLie === "ob") return mk(end, from, lie, 1, false, "Rolled out of bounds. Stroke and distance.");
-  const notes: Partial<Record<Lie, string>> = { sand: "In the bunker.", trees: "In the trees. Punch-out territory.", rough: "In the rough.", green: "On the green.", fairway: "Fairway.", fringe: "Just off the green." };
+  const notes: Partial<Record<Lie, string>> = { sand: "In the bunker.", trees: "In the trees. Punch-out territory.", rough: "In the rough.", tall: "In the tall grass.", green: "On the green.", fairway: "Fairway.", fringe: "Just off the green." };
   return mk(end, end, endLie, 0, false, clipped ? "Clipped the trees. " + (notes[endLie] || "") : notes[endLie] || "");
 }
 export const TREE_H = 25; // canopy height, yds (~75 ft)
@@ -765,7 +770,7 @@ export function unevenText(u: { along: number; cross: number }): string {
 export function expStrokes(lie: Lie, d: number): number {
   if (lie === "green") { const ft = d * 3; return ft < 3 ? 1.04 : ft < 6 ? 1.35 : ft < 10 ? 1.6 : ft < 20 ? 1.85 : ft < 35 ? 2.0 : ft < 60 ? 2.15 : 2.3; }
   const base = d < 30 ? 2.25 + 0.012 * d : 2.35 + 0.0065 * d;
-  const add2: Record<Lie, number> = { tee: 0, fairway: 0, fringe: -0.1, rough: 0.3, sand: 0.5, trees: 0.9, green: 0, water: 1, ob: 1 };
+  const add2: Record<Lie, number> = { tee: 0, fairway: 0, fringe: -0.1, rough: 0.3, sand: 0.5, trees: 0.9, green: 0, water: 1, ob: 1, tall: 0.55 };
   return base + add2[lie];
 }
 export interface Advice { aim: Pt; idx: number; power: number; text: string; }
@@ -924,6 +929,7 @@ export function commentLine(r: ShotResult, o: { tee: boolean; par: number; strok
   if (r.lie === "fringe") return pickOne(["Just off the edge.", "On the fringe. Putter or chip?"]);
   if (r.lie === "sand") return pickOne(["In the sand. Up and down from here?", "Bunker. Open the face."]);
   if (r.lie === "trees") return pickOne(["Trouble. That's in the trees.", "Blocked out behind the trees."]);
+  if (r.lie === "tall") return pickOne(["That's in the tall stuff. Just get it out.", "Knee-high grass. Take plenty of loft."]);
   if (r.lie === "rough") return pickOne(["In the rough. Lie looks heavy.", "Missed it a bit, in the long stuff."]);
   return pickOne(["Solid shot.", "Good contact.", "Right where you wanted it."]);
 }
@@ -1136,6 +1142,50 @@ function fixTees(): void {
 export function teeSpot(g: Geo, teeIdx: number): Pt { const f = g.hole.tf?.[teeIdx]; return f ? [f[0], f[1]] : teePos(g, g.hole.yd[teeIdx]); }
 
 // Keep immutable terrain shared. Only tee coordinates, scorecard yardages and pins vary.
+export const ROUTE_2030 = 3; // bonus28's route number for Horizon 2030
+let GEOS_2030: Geo[] = [], from2030: Geo[] = [];
+/** Horizon 2030: the whole property gets the work, so a bunker built for one hole also shows from the next. */
+export function build2030(): Geo[] {
+  if (from2030 === DAY_GEOS && GEOS_2030.length) return GEOS_2030; from2030 = DAY_GEOS;
+  const oval = (g: Geo, [x, y, rx, ry, a = 0]: Oval, seed: number): Pt[] => blob2028([x, y], rx, ry, 3 + (seed % 3), seed, a * Math.PI / 180).map((q) => toWorld(g, q));
+  const grass = (g: Geo, [x, y, rx, ry]: Oval, seed: number): Pt[] => Array.from({ length: 40 }, (_, k): Pt => { const t = k / 40 * Math.PI * 2, m = 1 + .1 * Math.sin(3 * t + seed) + .06 * Math.sin(5 * t + seed * 2); return toWorld(g, [x + Math.cos(t) * rx * m, y + Math.sin(t) * ry * m]); }); // softer edge than a bunker
+  const add: [string, Pt[]][] = [], gone: Pt[] = [], big = new Map<number, number>(), look: Look30 = { tall: [], walls: [], rocks: [], bridges: [] }, plant: Pt[] = [], cut: [Pt, number][] = [];
+  const spots = new Map<number, { tf: (Pt | null)[]; yd: number[] }>(); let seed = 40;
+  for (const g of DAY_GEOS) {
+    const p = PLAN[g.hole.n], h = g.hole, at = (q: Pt) => toWorld(g, q); if (!p) continue;
+    for (const o of p.tall ?? []) { const ring = grass(g, o, ++seed); look.tall.push(ring); add.push(["e", ring]); }
+    for (const o of p.b ?? []) { add.push(["b", oval(g, o, ++seed)]); cut.push([at([o[0], o[1]]), Math.max(o[2], o[3]) + 4]); }
+    for (const q of p.gone ?? []) gone.push(at(q));
+    if (p.green) big.set(h.g, p.green);
+    for (const w of p.wall ?? []) look.walls.push(w.map((q) => at(q as Pt))); for (const [x, y, r] of p.rock ?? []) look.rocks.push([at([x, y]), r]); for (const q of p.maple ?? []) plant.push(at(q)); for (const [x, y, r] of p.clear ?? []) cut.push([at([x, y]), r]);
+    const yd = h.yd.slice(), tf = (h.tf?.slice() ?? [null, null, null]) as (Pt | null)[];
+    for (const [t, more] of p.tee ?? []) { // a new tee straight back from (or ahead of) the old one, on its own pad
+      const s = teeSpot(g, t), d = norm(s, more < 0 ? teePos(g, Math.max(0, yd[t] - 60)) : g.line[1] || g.center), q = addPt(s, d, -more), n: Pt = [d[1], -d[0]];
+      add.push(["t", [[-4, -6], [4, -6], [5, -5], [5, 5], [4, 6], [-4, 6], [-5, 5], [-5, -5]].map(([u, v]) => at([q[0] + n[0] * u + d[0] * v, q[1] + n[1] * u + d[1] * v]))]); tf[t] = q; yd[t] += more; cut.push([at(q), 9]);
+    }
+    spots.set(h.n, { tf, yd });
+  }
+  // a covered bridge wherever the cart path crosses the river beside 13 green
+  const g13 = DAY_GEOS[12];
+  if (HOME.land && g13) for (const c of HOME.land.cart) for (let i = 1, on = false, a: Pt = c[0]; i < c.length; i++) { const L = dist(c[i - 1], c[i]); for (let k = 0; k < L; k++) { const q = addPt(c[i - 1], norm(c[i - 1], c[i]), k), f = toFrame(g13, q); if (Math.abs(f[0]) > 150 || f[1] < 260 || f[1] > 440) { on = false; continue; } const wet = lieAt(g13, f) === "water"; if (wet && !on) a = q; if (!wet && on && dist(a, q) > 6 && dist(a, q) < 40) look.bridges.push([a, q]); on = wet; } }
+  const far = (r: Pt[]) => gone.every((q) => Math.hypot(r.reduce((t, x) => t + x[0], 0) / r.length - q[0], r.reduce((t, x) => t + x[1], 0) / r.length - q[1]) > 9);
+  const F: [string, Pt[][]][] = COURSE.F.map(([k, rings], i) => { const m = big.get(i); if (m) { const r = rings[0], c: Pt = [r.reduce((t, x) => t + x[0], 0) / r.length, r.reduce((t, x) => t + x[1], 0) / r.length]; return [k, [r.map((x): Pt => [c[0] + (x[0] - c[0]) * m, c[1] + (x[1] - c[1]) * m])]]; } return k === "b" && !far(rings[0]) ? ["gone", rings] : [k, rings]; });
+  F.push(...add.map(([k, r]): [string, Pt[][]] => [k, [r]]));
+  let w = HOME;
+  if (HOME.land) { // its own trees: cleared where the work is, maples planted, everything else shared
+    const T = HOME.T, n = T.n + plant.length, wide = (a: Float32Array, v: number[]) => { const x = new Float32Array(n); x.set(a); x.set(v, T.n); return x; }, pine = new Uint8Array(n); pine.set(T.pine);
+    w = { ...HOME, id: "h30", land: { ...HOME.land, look }, T: { n, x: wide(T.x, plant.map((q) => q[0])), y: wide(T.y, plant.map((q) => q[1])), r: wide(T.r, plant.map(() => 4.2)), h: wide(T.h, plant.map(() => 9)), pine }, top: { w: 0, h: 0, d: new Uint8Array(0) } };
+    for (let k = 0; k < T.n; k++) for (const [q, r] of cut) if (Math.hypot(w.T.x[k] - q[0], w.T.y[k] - q[1]) < r + w.T.r[k] * .5) w.T.r[k] = 0;
+    rasterTrees(w);
+  }
+  GEOS_2030 = DAY_GEOS.map((g) => {
+    const s = spots.get(g.hole.n), m = PLAN[g.hole.n]?.green ?? 1, c = g.center, h = { ...g.hole, ...(s ? { yd: s.yd, tf: s.tf } : {}) }, geo = { ...buildGeo(h, { F, R: COURSE.R, B: COURSE.B }, w), center: g.center };
+    if (m > 1) { const pins = h.pins.map(([k, x, y]): [string, number, number] => { const q: Pt = [c[0] + (x - c[0]) * m, c[1] + (y - c[1]) * m]; return pinLegal(geo, q) ? [k, q[0], q[1]] : [k, x, y]; }); geo.hole = { ...h, pins }; }
+    return geo;
+  });
+  return GEOS_2030;
+}
+const addPt = (p: Pt, d: Pt, k: number): Pt => [p[0] + d[0] * k, p[1] + d[1] * k];
 export function build2028(route: number): Geo[] {
   return DAY_GEOS.map(g => {
     const h = g.hole, yd = h.yd.slice(), tf = h.tf?.slice() ?? [null,null,null];

@@ -2,8 +2,9 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { drawLandscape } from "./landscape-draw";
 import { MODES } from "./modes";
 import { ModeMark } from "./Emblems";
-import { dayGeos, build2028, teeSpot, greenZ, greenGrad, treeAt, TEES, type Geo, type Pt } from "./engine/engine";
+import { dayGeos, build2028, build2030, teeSpot, greenZ, greenGrad, treeAt, TEES, type Geo, type Pt } from "./engine/engine";
 
+import { PLAN, BUDGET } from "./engine/h2030";
 // Info menu: what each mode is, tee-marker maps, 3D green maps and the Horizon Golf 2028 before/after changes.
 
 const BASICS: [string, string][] = [
@@ -60,6 +61,11 @@ function drawHole(cv: HTMLCanvasElement, g: Geo, box: number[], fresh: Geo["poly
 }
 
 /** The real map of one hole, fitted to the canvas, with tee markers and the flag. */
+/** The real map, no markers. */
+function plain(cv: HTMLCanvasElement, g: Geo, box: number[], again: () => void) {
+  const dpr = Math.min(2, window.devicePixelRatio || 1), W = cv.clientWidth || 160, H = cv.clientHeight || 300; cv.width = W * dpr; cv.height = H * dpr; const c = cv.getContext("2d"); if (!c) return; c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const s = H / (box[3] - box[1]), cx = (box[0] + box[2]) / 2, cy = (box[1] + box[3]) / 2; if (!drawLandscape(c, g, (p) => W / 2 + (p[0] - cx) * s, (p) => H / 2 - (p[1] - cy) * s, s, W, H, again)) drawHole(cv, g, box);
+}
 function drawMap(cv: HTMLCanvasElement, g: Geo, again: () => void) {
   const dpr = Math.min(2, window.devicePixelRatio || 1), W = cv.clientWidth || 340, H = cv.clientHeight || 400, box = holeBox(g);
   cv.width = W * dpr; cv.height = H * dpr; const c = cv.getContext("2d"); if (!c) return; c.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -99,8 +105,8 @@ function Canvas({ draw, h }: { draw: (cv: HTMLCanvasElement) => void; h: number 
   return <canvas ref={ref} style={{ width: "100%", height: h, display: "block", borderRadius: 10 }} />;
 }
 
-export type InfoTab = "modes" | "holes" | "greens" | "2028";
-const TABS: [InfoTab, string, string][] = [["modes", "Modes", "#ff8a5c"], ["holes", "Tee maps", "#4aa8ff"], ["greens", "3D greens", "#4fd07f"], ["2028", "2028 changes", "#c29bff"]];
+export type InfoTab = "modes" | "holes" | "greens" | "2028" | "2030";
+const TABS: [InfoTab, string, string][] = [["modes", "Modes", "#ff8a5c"], ["holes", "Tee maps", "#4aa8ff"], ["greens", "3D greens", "#4fd07f"], ["2028", "2028 changes", "#c29bff"], ["2030", "2030 changes", "#ffb347"]];
 export default function Info({ tab: t0 = "modes", hole = 1, onFly, play }: { tab?: InfoTab; hole?: number; onFly?: (n: number) => void; play?: (n: number) => (() => void) | null }) {
   const [tab, setTab] = useState<InfoTab>(t0), [n, setN] = useState(hole), [, again] = useState(0);
   const day = dayGeos(), g = day[n - 1];
@@ -122,6 +128,11 @@ export default function Info({ tab: t0 = "modes", hole = 1, onFly, play }: { tab
       <p className="small"><b>Hole {g.hole.n} green</b> · {g.hole.pins.length} hole locations, all at least 4 yd from the edge and no steeper than 3%.</p>
       <Canvas h={240} draw={(cv) => drawGreen3D(cv, g)} />
     </>}
+    {tab === "2030" && (() => { const before = day[hn - 1], after = build2030()[hn - 1], box = holeBox(before), pic = (g: Geo) => (cv: HTMLCanvasElement) => plain(cv, g, box, () => again((k) => k + 1)); return <>
+      <p className="small"><b>Hole {hn}</b>: {PLAN[hn].note}</p>
+      <div className="info-ba"><div><small>Before (today)</small><Canvas h={330} draw={pic(before)} /></div><div><small>After (Horizon 2030)</small><Canvas h={330} draw={pic(after)} /></div></div>
+      <div className="budget"><b>Where the $1 million goes</b>{BUDGET.map(([k, v]) => <p key={k}><span>{k}</span><span>${v},000</span></p>)}<small>A rough plan for fun, not a contractor's quote.</small></div>
+    </>; })()}
     {tab === "2028" && (() => { const before = day[hn - 1], after = build2028(1)[hn - 1], box = holeBox(before); return <>
       <p className="small"><b>Hole {hn}</b>: {CHANGES[hn]} <span style={{ color: "#ff9a4a" }}>New features are circled in orange.</span></p>
       <div className="info-ba"><div><small>Before (today)</small><Canvas h={300} draw={(cv) => drawHole(cv, before, box)} /></div>

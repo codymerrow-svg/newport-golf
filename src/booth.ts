@@ -20,7 +20,7 @@ export function eventFor(c: Call): string | null {
   if (c.clipped) return "branch";
   if (c.lie === "green") return c.putt ? (c.toCupFt < 1.5 ? "lip" : c.toCupFt > 6 ? "longputt" : "tester") : c.toCupFt < 6 ? "tight" : c.toCupFt < 20 ? "look" : "lag";
   if (c.lie === "fairway") return c.tee ? (c.total >= 260 ? "bomb" : "drive") : "lay";
-  if (c.lie === "rough") return c.tee ? "roughtee" : "rough";
+  if (c.lie === "rough" || c.lie === "tall") return c.tee ? "roughtee" : "rough";
   return c.lie === "trees" ? "woods" : c.lie === "sand" ? "sand" : c.lie === "fringe" ? "fringe" : null;
 }
 

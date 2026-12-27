@@ -1,6 +1,8 @@
 import fs from 'node:fs'
 import assert from 'node:assert/strict'
-import * as E from '../src/engine/engine.ts'
+import {build} from 'esbuild'
+await build({entryPoints:['src/engine/engine.ts'],bundle:true,platform:'node',format:'esm',outfile:'/tmp/rules-eng.mjs',logLevel:'error'})
+const E=await import('/tmp/rules-eng.mjs')
 E.initEngine(JSON.parse(fs.readFileSync('public/course.json','utf8')))
 const G=E.getGeos(); const W={mph:8,v:[0.6,0.8],tempF:70}
 let water=0,ob=0,drops=0,bad=[]

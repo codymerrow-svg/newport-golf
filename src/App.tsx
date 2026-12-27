@@ -107,7 +107,7 @@ function SheetHeader({ title, onClose }: { title: string; onClose?: () => void }
   </div>;
 }
 
-type InfoTab = "modes" | "holes" | "greens" | "2028";
+type InfoTab = "modes" | "holes" | "greens" | "2028" | "2030";
 /** What the round earned, shown after the scorecard. */
 interface Recap { title: string; line: string; xp: number; ev: Event | null; place: number; toPar: number; stand: Standing | null; opened: string; tour?: TourBoard | null; }
 
@@ -655,13 +655,13 @@ export default function App() {
     setBall(b); setS(autoSetup(first,b,challengeBag(bagToClubs(prof.bag),id),wind,diff));
     setChip({text:mode.detail,key:Date.now()});
   };
-  const startSpecial = (kind: "nwp28"|"sugar", index: number) => {
+  const startSpecial = (kind: "nwp28"|"sugar"|"hz30", index: number) => {
     startQuick(kind==="sugar"?9:18,false);
-    if(kind==="nwp28") setCourseMode(index);
+    if(kind!=="sugar") setCourseMode(kind==="hz30" ? 3 : index);
     roundId.current = kind+"-"+index+"-"+Math.random().toString(36).slice(2);
     setSeed(Math.floor(Math.random()*1e9));
     setBall(freshBall(holeCtx(0,teeIdx)));
-    setChip({text:kind==="sugar"?schools[index][3]:routes[index].detail,key:Date.now()});
+    setChip({text:kind==="sugar"?schools[index][3]:kind==="hz30"?"The $1 million makeover. Watch for tall golden grass: it costs you distance.":routes[index].detail,key:Date.now()});
   };
   const startVersus = (kind: VersusKind, i: number) => {
     const v = versus(`${kind}-${i}-x`)!; startQuick(v.holes, false);
@@ -706,7 +706,7 @@ export default function App() {
   const newSeason = (ids: number[], n: 9 | 18) => startInvite(ids, n, "season", Date.now().toString(36).slice(-8), 1);
   /** Same mode, same settings, new round. */
   const playAgain = () => {
-    const f = finishedScore; if (!f) return; const id = f.again, v = invite(id), m = /^(match|rival|cup|skins|nassau|points|nwp28|sugar|arcade|tour)-(\d+)-/.exec(id), i = m ? +m[2] : 0;
+    const f = finishedScore; if (!f) return; const id = f.again, v = invite(id), m = /^(match|rival|cup|skins|nassau|points|nwp28|hz30|sugar|arcade|tour)-(\d+)-/.exec(id), i = m ? +m[2] : 0;
     if (v?.season) { const st = seasonOf(v); if (st.next === null) { setHome(true); setSheet("invite"); return; } setHome(false); startInvite(v.ids, v.holes, "season", v.season.tag, st.next, v.tee); return; }
     setHome(false);
     if (majorRound(id)) { nextMajor(); return; }
@@ -714,7 +714,7 @@ export default function App() {
     if (aw) startAway(aw.course, aw.game, aw.foe, aw.layout);
     else if (f.ev) startEvent(f.ev);
     else if (v) startInvite(v.ids, v.holes, v.kind);
-    else if (m) { if (m[1] === "nwp28" || m[1] === "sugar") startSpecial(m[1], i); else if (m[1] === "arcade") startArcade(i); else if (m[1] === "tour") startTour(i); else startVersus(m[1] as VersusKind, i); }
+    else if (m) { if (m[1] === "nwp28" || m[1] === "hz30" || m[1] === "sugar") startSpecial(m[1], i); else if (m[1] === "arcade") startArcade(i); else if (m[1] === "tour") startTour(i); else startVersus(m[1] as VersusKind, i); }
     else if (id.startsWith("frozen-")) startFrozen(); else if (id.startsWith("night-")) startNight(); else if (id.startsWith("trial27-")) startTrial();
     else if (id.startsWith("front9-")) startQuick(9, false); else if (id.startsWith("back9-")) startQuick(9, true); else startQuick(18, false);
   };
@@ -1175,7 +1175,7 @@ export default function App() {
               return <button key={i} className={k === holeIdx && !home ? "on" : ""} disabled={(night || !!away) && !home && !finishedScore && i !== holeIdx && (holeLive || holes[i].score !== null)} onClick={() => (night || away) && !home ? setHoleIdx(i) : openInfo("holes", g.hole.n)}>{g.hole.n}<small>{k >= 0 && !home ? holes[k]?.score ?? "" : ""}</small></button>; })}</div>
             {(home || !away) && <label className="toggle"><input type="checkbox" checked={autoIntro} onChange={e=>{setAutoIntro(e.target.checked);try{localStorage.setItem('newport-heritage-auto',e.target.checked?'on':'off')}catch{}}}/> Play each hole's flyover automatically</label>}
           </Sec>
-          <Sec title="Info" color="#ff9d2e"><div className="tiles info-tiles">{([["modes", "What each mode is", "compete", "#a3391f"], ["holes", "Tee maps", "pinhunt", "#1c7fb8"], ["greens", "3D greens", "river", "#26884d"], ["2028", "Horizon 2028 changes", "horizon", "#7a4bb0"]] as const).map(([k, l, m, c]) => <button key={k} type="button" className="info-btn" style={{ "--tile": c } as CSSProperties} onClick={() => openInfo(k)}><ModeMark id={m} size={26} /><span>{l}</span></button>)}</div></Sec>
+          <Sec title="Info" color="#ff9d2e"><div className="tiles info-tiles">{([["modes", "What each mode is", "compete", "#a3391f"], ["holes", "Tee maps", "pinhunt", "#1c7fb8"], ["greens", "3D greens", "river", "#26884d"], ["2028", "Horizon 2028 changes", "horizon", "#7a4bb0"], ["2030", "Horizon 2030 changes", "maple", "#a3521a"]] as const).map(([k, l, m, c]) => <button key={k} type="button" className="info-btn" style={{ "--tile": c } as CSSProperties} onClick={() => openInfo(k)}><ModeMark id={m} size={26} /><span>{l}</span></button>)}</div></Sec>
           <Sec title="Share" color="#ffd372" note="Sends a link to the game by text, email or any app on your phone."><ShareButton /></Sec>
           <Sec title="Tees" color="#e9b91e"><TeePick value={teeIdx} ladies={ladies} disabled={lockTees} set={(i, l) => { setTeeIdx(i); setLadies(l); }} />{why && <p className="muted small">{why}</p>}</Sec>
           <Sec title="Difficulty" color="#ff9d2e"><Ramp value={DIFFS.indexOf(diff)} disabled={!!event || !!maj || !!roadEv} set={(i) => setDiff(DIFFS[i])} />
@@ -1352,6 +1352,7 @@ export default function App() {
           ] : homeMenu==="horizon" ? [
             {label:"2027",tip:"All 18, back nine first. Grab and go at the turn.",mark:"trial",act:go(startTrial)},
             {label:"2028",tip:"The redesigned course. Three setups to pick from.",mark:"horizon",act:()=>setHomeMenu("routes")},
+            {label:"2030",tip:"A $1 million makeover in October. New greens, golden grass and a covered bridge.",mark:"maple",act:go(()=>startSpecial("hz30",0))},
             {label:"Tee sheet simulator",tip:"Prices, tee times and carts. For course managers, code needed.",mark:"boards",act:()=>setTeeSheet(true)},
             {label:"‹ Back",tip:"Bonus",act:()=>setHomeMenu("bonus")},
           ] : homeMenu==="schools" || homeMenu==="routes" ? [

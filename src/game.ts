@@ -113,7 +113,7 @@ export function finishShot(x: ShotInput, r: ShotResult): ShotOutcome {
 }
 
 /** Take a drop in the fairway (or fringe) no nearer the hole, for a one-stroke penalty. */
-export const DROP_LIES: Lie[] = ["rough", "trees", "sand"];
+export const DROP_LIES: Lie[] = ["rough", "tall", "trees", "sand"];
 export function dropBall(h: HoleCtx, b: BallState): BallState | null {
   if (b.holed || !DROP_LIES.includes(b.lie)) return null;
   const p = fairwayDrop(h.g, b.pos, h.cup); if (!p) return null;

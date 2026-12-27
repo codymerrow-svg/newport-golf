@@ -18,7 +18,7 @@ export interface RoundCheckpoint {
 }
 export interface SavedShot { r: ShotResult; s: Setup; note?: string; mate?: { r: ShotResult; s: Setup }; }
 const diffs = ["Beginner", "Amateur", "Pro", "Tour"];
-const lies = ["tee", "fairway", "rough", "sand", "water", "green", "fringe", "trees", "ob"];
+const lies = ["tee", "fairway", "rough", "sand", "water", "green", "fringe", "trees", "ob", "tall"];
 const finite = (n: unknown): n is number => Number.isFinite(n);
 const int = (n: unknown, lo: number, hi: number) => finite(n) && Number.isInteger(n) && n >= lo && n <= hi;
 const pt = (p: unknown): p is Pt => Array.isArray(p) && p.length === 2 && p.every(finite);
