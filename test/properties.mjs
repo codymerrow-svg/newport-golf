@@ -13,7 +13,7 @@ for(const g of holes){
  assert(read.lines.length && read.lines.flat(2).every(Number.isFinite))
  for(const [p,a] of read.arrows){
  const [x,y]=E.greenGrad(g,p)
- assert(x*Math.cos(a)-y*Math.sin(a)<0)
+ assert(x*Math.cos(a)+y*Math.sin(a)<0) // arrows point downhill, in course directions
  }
 }
 const n=max=>fc.integer({min:0,max})
