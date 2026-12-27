@@ -741,3 +741,9 @@ html.ios-app :is(.setup, .home) { bottom: calc(-1 * var(--cut)); }
 
 /* My bag and Options share a row, so the main menu still fits a small phone. */
 .home-nav:has(.half) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 20px; } .home-nav:has(.half) > .home-btn:not(.half) { grid-column: 1 / -1; } .home-btn.half { margin-left: 0 !important; padding: 0 14px; } .home-btn.half:nth-last-child(2) { margin-left: 24px !important; }
+
+/* ===== Zoomed-in browsers: keep a real HIT button and an uncovered title ===== */
+@media (max-width: 319px) and (orientation: portrait) {
+  .dock { grid-template-columns: 50px minmax(0,1fr) 50px; gap: 5px; } .dock-hit { grid-template-columns: 34px minmax(0,1fr) 34px; gap: 4px; } .hit span { font-size: 17px; } .hit small { font-size: 13px; } .dock-side b { font-size: 12px; }
+  .home-flag { width: 58px; min-height: 48px; padding: 7px 7px 7px 18px; } .home-flag > :not(img) { display: none; } .home-brand h1 { font-size: 34px; }
+}
