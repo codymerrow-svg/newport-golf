@@ -747,3 +747,11 @@ html.ios-app :is(.setup, .home) { bottom: calc(-1 * var(--cut)); }
   .dock { grid-template-columns: 50px minmax(0,1fr) 50px; gap: 5px; } .dock-hit { grid-template-columns: 34px minmax(0,1fr) 34px; gap: 4px; } .hit span { font-size: 17px; } .hit small { font-size: 13px; } .dock-side b { font-size: 12px; }
   .home-flag { width: 58px; min-height: 48px; padding: 7px 7px 7px 18px; } .home-flag > :not(img) { display: none; } .home-brand h1 { font-size: 34px; }
 }
+
+/* ===== Messages inside the top card (HudSay) ===== */
+.hud-foot { position: relative; } .hud-foot.saying > :not(.hud-say) { visibility: hidden; }
+.hud-foot > .hud-say { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); overflow: visible; white-space: nowrap; text-align: left; font: 600 14px/20px Inter, system-ui, sans-serif; color: #f4f6f2; padding: 0; background: none; animation: say .18s ease-out; }
+.hud-foot > .hud-say.why { font-weight: 700; color: #ffe08a; } .hud-foot > .hud-say.call { font-style: italic; font-weight: 500; color: #a9e6ff; }
+@keyframes say { from { opacity: 0; } }
+.chip.told { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; animation: none; }
+.say-hide { position: absolute; right: 8px; transform: translateY(-50%); pointer-events: auto; border: 0; background: none; padding: 8px 12px; min-height: 40px; min-width: 44px; font-size: 13px; font-weight: 700; color: #f4f6f2; text-decoration: underline; text-underline-offset: 3px; }
