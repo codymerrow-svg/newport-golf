@@ -9,7 +9,7 @@ import { PLAN, BUDGET } from "./engine/h2030";
 
 const BASICS: [string, string][] = [
   ["Quick round", "18 holes, Front 9 or Back 9 at Newport. Your tees, your difficulty, live or simulated weather."],
-  ["Road to the Tour", "Start as a shaky high school golfer. Earn skill points, collect gear, pick a college and work your way to the PGA Tour. Every shot uses the swing meter."],
+  ["Road to the Tour", "Start as a shaky high school golfer. Earn skill points, collect gear, pick a college and work your way to the Pro Tour. Every shot uses the swing meter."],
   ["Local Legend", "Build a golfer from Rookie to Newport Legend. Finish top three in 155 events to win their medals, earn XP and beat Wes Calloway, your rival."],
 ];
 

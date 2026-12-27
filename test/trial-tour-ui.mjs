@@ -41,7 +41,7 @@ try {
  const names=['Brock Duchamp','Ronan McAllister','Ty Woodward','Scotty Shepherd'];
  for(const [i,name] of names.entries()){
    await page.evaluate(k=>localStorage.removeItem(k),k); await page.reload();
-   await tap('Bonus');await tap('PGA Tour');await tap(name);
+   await tap('Bonus');await tap('Pro Tour');await tap(name);
    await hole(1);
    const save=await settle(1);assert.ok(save.id.startsWith('tour-'+i+'-'));
    assert.ok((await page.locator('.arc-goal').innerText()).includes(name));

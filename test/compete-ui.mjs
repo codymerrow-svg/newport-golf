@@ -41,7 +41,7 @@ try {
  await tap('Quick round'); await tap('18 holes'); t=await finish('mixed',true); assert(/changed during this round/.test(t)); await p.waitForTimeout(1200); assert.equal(commits.filter(c=>c.path.startsWith('boards/r18-')).length,2,'mixed round not posted'); console.log('mixed round blocked')
  await tap('Leaderboard'); await p.locator('.lookup-btn').scrollIntoViewIfNeeded(); await p.waitForTimeout(500); await shot('leaderboard'); await p.locator('.sheet-close').tap()
  // tour round: nothing shared
- const before=commits.length; await tap('Bonus'); await tap('PGA Tour'); await tap('Ty Woodward'); await finish('tour'); await p.waitForTimeout(1200); assert.equal(commits.length,before,'tour rounds share nothing'); console.log('tour shares nothing')
+ const before=commits.length; await tap('Bonus'); await tap('Pro Tour'); await tap('Ty Woodward'); await finish('tour'); await p.waitForTimeout(1200); assert.equal(commits.length,before,'tour rounds share nothing'); console.log('tour shares nothing')
  // career: rival + badges, then boards
  await tap('Local Legend'); await p.locator('.badge.got').first().scrollIntoViewIfNeeded(); await shot('career'); console.log('badges earned:',await p.locator('.badge.got').count()); await p.locator('.sheet-close').tap()
  await tap('Bonus'); await tap('Compete'); await tap('Boards'); await p.waitForTimeout(600); await shot('boards')

@@ -97,7 +97,7 @@ textarea { width: 100%; margin-top: 8px; border-radius: 10px; border: 1px solid 
 @media (orientation: landscape) and (max-height: 500px) {
   .dock { left: auto; width: 360px; }
   .side { bottom: calc(var(--safe-b) + 100px); }
-  .side:has(> :nth-child(4)) { gap: 6px; } .side:has(> :nth-child(4)) > .round { width: 42px; height: 42px; } /* Menu, Caddie, Punch and Drop all fit under the top bar */
+  .side:has(> :nth-child(4)) { gap: 5px; } .side:has(> :nth-child(4)) > .round { width: 44px; height: 44px; } /* Menu, Caddie, Punch and Drop all fit under the top bar */
 }
 
 /* ---- bag setup ---- */
@@ -453,7 +453,7 @@ textarea { width: 100%; margin-top: 8px; border-radius: 10px; border: 1px solid 
 /* Info menu */
 .info-btn, .boards-btn { width: 100%; min-height: 44px; margin: 6px 0; }
 .info-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
-.info-tabs button { flex: 1 1 40%; min-height: 40px; }
+.info-tabs button { flex: 1 1 40%; min-height: 44px; }
 .info-modes { display: grid; gap: 10px; margin: 0; }
 .info-modes dt { font-weight: 800; color: #9fe3b8; }
 .info-modes dd { margin: 2px 0 0; font-size: 14px; line-height: 1.35; }
@@ -495,7 +495,7 @@ textarea { width: 100%; margin-top: 8px; border-radius: 10px; border: 1px solid 
 .pro-pic { position: absolute; right: 10px; top: 6px; width: 96px; height: auto; transform: skewX(12deg); order: 2; pointer-events: none; }
 .home .home-btn.tour4 { color: #fff; border-color: #ffffff80; background: linear-gradient(105deg, #14202b 58%, #7c9c1f 58.5% 68%, #1f7f8c 68.5% 78%, #c4202f 78.5% 88%, #2b62b8 88.5%); } .home .home-btn.tour4 span { color: #fff !important; }
 
-.setup-pick { display: grid; gap: 6px; margin: 8px 0; } .setup-pick .seg button { min-height: 38px; }
+.setup-pick { display: grid; gap: 6px; margin: 8px 0; } .setup-pick .seg button { min-height: 44px; }
 /* sideways phones: the pace bar gets the free left edge instead of a sliver above the buttons */
 @media (orientation: landscape) and (max-height: 500px) {
   .pacebar { right: auto; left: calc(var(--safe-l) + 12px); top: 64px !important; bottom: calc(var(--safe-b) + 24px) !important; }
@@ -653,7 +653,7 @@ html.ios-app :is(.setup, .home) { bottom: calc(-1 * var(--cut)); }
 .home-share { width: min(100%, 360px); margin: 14px 0 12px; flex-shrink: 0; } .home-share .share-btn { width: auto; min-height: 44px; margin-left: 4px; }
 .home-share + .home-tip { margin-top: 10px; }
 @media (hover: none) { .home-share + .home-tip { display: none; } }
-@media (max-height: 700px) { .home-share { margin: 9px 0 6px; } .home-share .share-btn { min-height: 42px; font-size: 15px; } }
+@media (max-height: 700px) { .home-share { margin: 9px 0 6px; } .home-share .share-btn { min-height: 44px; font-size: 15px; } }
 /* Smallest phones: no room beside a last-round card or a Resume button. Sharing is still on Awards and in Options. */
 @media (max-height: 620px) { .home:has(.home-recap) .home-share, .home:has(.home-nav > :nth-child(8)) .home-share { display: none; } }
 
@@ -754,7 +754,7 @@ html.ios-app :is(.setup, .home) { bottom: calc(-1 * var(--cut)); }
 .hud-foot > .hud-say.why { font-weight: 700; color: #ffe08a; } .hud-foot > .hud-say.call { font-style: italic; font-weight: 500; color: #a9e6ff; }
 @keyframes say { from { opacity: 0; } }
 .chip.told { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; animation: none; }
-.say-hide { position: absolute; right: 8px; transform: translateY(-50%); pointer-events: auto; border: 0; background: none; padding: 8px 12px; min-height: 40px; min-width: 44px; font-size: 13px; font-weight: 700; color: #f4f6f2; text-decoration: underline; text-underline-offset: 3px; }
+.say-hide { position: absolute; right: 8px; transform: translateY(-50%); pointer-events: auto; border: 0; background: none; padding: 8px 12px; min-height: 44px; min-width: 44px; font-size: 13px; font-weight: 700; color: #f4f6f2; text-decoration: underline; text-underline-offset: 3px; }
 
 /* ===== Zoomed phones (screen reports about 320 wide) switch to this by themselves: a shorter top, a bigger HIT, nothing overlapping ===== */
 @media (max-width: 345px) and (orientation: portrait) {
@@ -792,3 +792,31 @@ html.ios-app :is(.setup, .home) { bottom: calc(-1 * var(--cut)); }
 .friends .fr-sent li { display: flex; align-items: center; justify-content: space-between; padding: 8px 2px; } .fr-none, .fr-note { color: #c3cfc7; } .fr-note { font-size: 15px; margin-top: 18px; }
 
 .budget { margin: 14px 0; } .budget b { font-size: 18px; } .budget p { display: flex; justify-content: space-between; gap: 14px; margin: 0; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 16px; } .budget p span:last-child { font-variant-numeric: tabular-nums; } .budget small { display: block; margin-top: 8px; font-size: 15px; color: var(--muted); }
+
+/* Wave 1: narrow-screen leaderboard contrast/truncation, 44px touch targets & tactile press feedback */
+.info-holes button, .feat-holes button { min-height: 44px; min-width: 44px; }
+@media (max-width: 420px) { .feat-holes { grid-template-columns: repeat(4, minmax(44px, 1fr)); } }
+.lb.lb-rows { list-style: none; padding-left: 0; margin: 8px 0 10px; display: grid; gap: 6px; }
+.lb-row { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 9px 11px; border-radius: 11px; background: #13231d; border: 1px solid rgba(255,255,255,.12); color: #f2f7f4; margin: 0; }
+.lb-rank { font-size: 13px; font-weight: 800; color: #bfe8cf; font-variant-numeric: tabular-nums; text-align: center; }
+.lb-who { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.lb-name { display: block; min-width: 0; font-size: 15px; font-weight: 700; color: #f5faf7; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lb-meta { display: block; min-width: 0; font-size: 12px; color: #b7d0c2; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.lb-score { flex-shrink: 0; font-size: 17px; font-weight: 800; color: #edff87; font-variant-numeric: tabular-nums; padding-left: 6px; text-align: right; }
+.grid button, .seg button, .row button, .primary, .home-btn, .round, .share-btn, .tiles button, .mode-btn, .away-go, .see-all, .setup-cta, .info-holes button, .feat-holes button {
+  transition: transform 120ms cubic-bezier(.22, 1, .36, 1), opacity 120ms ease, filter 120ms ease;
+}
+.grid button:active, .seg button:active, .row button:active, .primary:active, .home-btn:active, .round:active, .share-btn:active, .tiles button:active, .mode-btn:active, .away-go:active, .see-all:active, .setup-cta:active, .info-holes button:active, .feat-holes button:active {
+  scale: .97; /* its own property, so slanted buttons stay slanted */
+  opacity: 0.92;
+}
+@media (prefers-reduced-motion: reduce) {
+  .grid button, .seg button, .row button, .primary, .home-btn, .round, .share-btn, .tiles button, .mode-btn, .away-go, .see-all, .setup-cta, .info-holes button, .feat-holes button {
+    transition: none;
+  }
+  .grid button:active, .seg button:active, .row button:active, .primary:active, .home-btn:active, .round:active, .share-btn:active, .tiles button:active, .mode-btn:active, .away-go:active, .see-all:active, .setup-cta:active, .info-holes button:active, .feat-holes button:active {
+    scale: none;
+  }
+}
+/* Six holes a row keeps every hole button on screen, zoomed phones included. */
+@media (max-width: 480px) { .info-holes:not(.feat-holes) { grid-template-columns: repeat(6, minmax(0, 1fr)); } .info-holes:not(.feat-holes) button { min-width: 0; } }

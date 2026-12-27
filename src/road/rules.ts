@@ -69,7 +69,7 @@ export const AMATEUR: RoadEvent[] = [
 export const QSCHOOL: RoadEvent[] = [
   pro("q", "q1", "Q-School, first stage", "heronbell", 1, "Hillside lies and a lot of nervous people", { cut: 20 }),
   pro("q", "q2", "Q-School, second stage", "mossveil", 1, "Short holes, old oaks and a lot of water", { cut: 16 }),
-  pro("q", "q3", "Q-School, final stage", "blastrock", 0, "Played in an old mine, for a PGA Tour card", { cut: 12, big: true }),
+  pro("q", "q3", "Q-School, final stage", "blastrock", 0, "Played in an old mine, for a Pro Tour card", { cut: 12, big: true }),
 ];
 export const COMEBACK: RoadEvent[] = [
   pro("back", "b1", "Newport Comeback Open", "newport", 1, "All 18 back at your home course"),
@@ -214,7 +214,7 @@ export const overall = (r: Road): number => Math.min(99, Math.round(r.ranks.redu
 /** How hard a season is. Harder seasons pay more, count for more in the world ranking, and end with extra boxes. */
 export const LEVEL = [
   { name: "Relaxed", field: .13, pay: .75, rank: .7, box: 0, note: "Easier players, smaller checks" },
-  { name: "Tour", field: 0, pay: 1, rank: 1, box: 0, note: "The regular PGA Tour" },
+  { name: "Tour", field: 0, pay: 1, rank: 1, box: 0, note: "The regular Pro Tour" },
   { name: "Elite", field: -.14, pay: 1.5, rank: 1.35, box: 1, note: "Better players, half again the money, and a box if you keep your card" },
   { name: "Legend", field: -.27, pay: 2.25, rank: 1.8, box: 2, note: "The best there ever were. More than double the money, and two boxes if you keep your card" },
 ];
@@ -239,7 +239,7 @@ export const fameOf = (r: Road): number => { const t = totals(r), p = r.past; re
 /** Your Hall of Fame level, what comes next and how far along you are. Past the last one it just keeps going. */
 export function hallOf(pts: number): { name: string; next: string; from: number; to: number } { let k = 0; while (k < HALL.length && pts >= HALL[k][1]) k++; if (k < HALL.length) return { name: k ? HALL[k - 1][0] : "", next: HALL[k][0], from: k ? HALL[k - 1][1] : 0, to: HALL[k][1] }; const g = Math.floor((pts - 2800) / 1400); return { name: g ? `Legend ${g + 1}` : "Legend", next: `Legend ${g + 2}`, from: 2800 + g * 1400, to: 4200 + g * 1400 }; }
 export type Page = keyof typeof LEGENDS;
-export const RECORDS: [Page, string][] = [["wins", "PGA Tour wins"], ["majors", "Majors"], ["money", "Prize money"], ["no1", "Seasons at number 1"], ["low", "Lowest round"]];
+export const RECORDS: [Page, string][] = [["wins", "Pro Tour wins"], ["majors", "Majors"], ["money", "Prize money"], ["no1", "Seasons at number 1"], ["low", "Lowest round"]];
 /** A page of the record book with you in it. */
 export function record(r: Road, k: Page): { name: string; n: number; you: boolean }[] { const t = totals(r), me = { wins: t.tour, majors: t.majors, money: t.money, no1: r.past?.no1 ?? 0, low: t.low }[k], xs = LEGENDS[k].map(([name, n]) => ({ name, n, you: false })); return [...xs, { name: "You", n: me, you: true }].sort((a, b) => (k === "low" ? a.n - b.n : b.n - a.n) || Number(b.you) - Number(a.you)); }
 // ---------- starting the next season, and retiring ----------
@@ -376,8 +376,8 @@ export function milestones(r: Road): Milestone[] {
   const m = (name: string, now: number, need: number): Milestone => ({ name, now: Math.min(now, need), need }), best = r.past?.best ?? 0;
   const out = [m("Finish in the top five", t.top5, 1), m("Win an event", t.wins, 1), m("Beat your rival 5 times", t.beat, 5), m("Meet 3 sponsor goals", t.goals, 3), m("Play 3 side events", t.sides, 3), m("Reach level 2 with a brand", lv.filter((x) => x >= 2).length, 1), m("Sign a contract", deals, 1), m("Shoot under par", t.under, 1),
     m("Win a side event", t.sideWins, 1), m("Win 3 events", t.wins, 3), m("Finish in the top five 10 times", t.top5, 10), m("Shoot 5 under or better", -t.low, 5), m("Win a college title", w.filter((x) => ["c3", "c6", "c10", "c13", "c14"].includes(x.ev)).length, 1), m("Reach level 3 with a brand", lv.filter((x) => x >= 3).length, 1), m("Meet 10 sponsor goals", t.goals, 10), m("Beat your rival 15 times", t.beat, 15),
-    m("Win the National Championship", w.filter((x) => x.ev === "c14").length, 1), m("Earn your PGA Tour card", carded ? 1 : 0, 1), m("Shoot under par 10 times", t.under, 10), m("Play 10 side events", t.sides, 10), m("Win on the PGA Tour", t.tour, 1), m("Win $5 million", Math.floor(t.money / 1e6), 5), m("Win at Rosinwood", t.rosin, 1), m("Keep your PGA Tour card", spot.kept, 1),
-    m("Win 10 events", t.wins, 10), m("Reach level 3 with 5 brands", lv.filter((x) => x >= 3).length, 5), m("Win 3 times on the PGA Tour", t.tour, 3), m("Win $20 million", Math.floor(t.money / 1e6), 20), m("Shoot 10 under or better", -t.low, 10), m("Keep your card 3 times", spot.kept, 3),
+    m("Win the National Championship", w.filter((x) => x.ev === "c14").length, 1), m("Earn your Pro Tour card", carded ? 1 : 0, 1), m("Shoot under par 10 times", t.under, 10), m("Play 10 side events", t.sides, 10), m("Win on the Pro Tour", t.tour, 1), m("Win $5 million", Math.floor(t.money / 1e6), 5), m("Win at Rosinwood", t.rosin, 1), m("Keep your Pro Tour card", spot.kept, 1),
+    m("Win 10 events", t.wins, 10), m("Reach level 3 with 5 brands", lv.filter((x) => x >= 3).length, 5), m("Win 3 times on the Pro Tour", t.tour, 3), m("Win $20 million", Math.floor(t.money / 1e6), 20), m("Shoot 10 under or better", -t.low, 10), m("Keep your card 3 times", spot.kept, 3),
     m("Win the Granite Cup", t.cups, 1), m("Reach the top 50 in the world", best && best <= 50 ? 1 : 0, 1), m("Reach the top 10 in the world", best && best <= 10 ? 1 : 0, 1), m("Finish a season at number 1", r.past?.no1 ?? 0, 1), m("Win 2 majors", t.majors, 2)];
   const on = (name: (n: number) => string, now: number, first: number, each: number) => { for (let n = first; ; n += each) { out.push(m(name(n), now, n)); if (now < n) break; } };
   on((n) => `Win ${n} events`, t.wins, 20, 10); on((n) => `Win ${n} majors`, t.majors, 5, 3); on((n) => `Beat your rival ${n} times`, t.beat, 40, 25); on((n) => `Meet ${n} sponsor goals`, t.goals, 25, 15); on((n) => `Keep your card ${n} times`, spot.kept, 5, 3); on((n) => `Win $${n} million`, Math.floor(t.money / 1e6), 50, 40); on((n) => `Play ${n} side events`, t.sides, 25, 15); return out;

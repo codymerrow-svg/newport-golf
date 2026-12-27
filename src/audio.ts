@@ -60,30 +60,63 @@ export function playBeat(n: number) {
 
 export function playStrike(clubId: string, good: boolean) {
   play((ctx) => {
-    const t = ctx.currentTime, g = good ? 1 : 0.78;
-    if (clubId === "P") { texture(ctx, t, 0.033, 320, 0.12 * g); tone(ctx, t, 0.045, 210, 120, 0.055 * g); }
-    else if (clubId === "D" || /^[35]W$/.test(clubId)) { texture(ctx, t, 0.053, 3100, 0.18 * g, "bandpass"); tone(ctx, t, 0.10, 1200, 770, 0.09 * g, "triangle"); }
-    else { texture(ctx, t, 0.052, 1900, 0.19 * g); tone(ctx, t, 0.055, 440, 200, 0.07 * g, "triangle"); }
+    const t = ctx.currentTime, g = good ? 1 : 0.76;
+    if (clubId === "P") {
+      // Soft milled putter tap
+      texture(ctx, t, 0.028, 380, 0.11 * g);
+      tone(ctx, t, 0.042, 235, 130, 0.06 * g);
+    } else if (clubId === "D" || /^[35]W$/.test(clubId)) {
+      // Crisp titanium driver/wood crack + low punch
+      texture(ctx, t, 0.048, 3400, 0.19 * g, "bandpass");
+      tone(ctx, t, 0.095, 1350, 720, 0.095 * g, "triangle");
+      tone(ctx, t, 0.06, 165, 85, 0.065 * g);
+    } else {
+      // Forged iron click + light turf brush
+      texture(ctx, t, 0.04, 2100, 0.18 * g, "bandpass");
+      tone(ctx, t, 0.052, 520, 210, 0.08 * g, "triangle");
+      texture(ctx, t + 0.012, 0.045, 680, 0.09 * g);
+    }
   }, true);
 }
 
 export function playLand(lie: Lie) {
   play((ctx) => {
     const t = ctx.currentTime;
-    if (lie === "water") { tone(ctx, t, 0.17, 490, 110, 0.12); texture(ctx, t + 0.017, 0.105, 2250, 0.12); }
-    else if (lie === "trees") { texture(ctx, t, 0.10, 2000, 0.19, "bandpass"); texture(ctx, t + 0.055, 0.063, 3900, 0.10, "bandpass"); }
-    else if (lie === "sand") texture(ctx, t, 0.095, 580, 0.19);
-    else { texture(ctx, t, 0.045, 410, 0.105); tone(ctx, t, 0.045, 115, 75, 0.028); }
+    if (lie === "water") {
+      tone(ctx, t, 0.17, 520, 115, 0.125);
+      texture(ctx, t + 0.016, 0.11, 2400, 0.125, "bandpass");
+    } else if (lie === "trees") {
+      tone(ctx, t, 0.055, 260, 140, 0.065, "triangle");
+      texture(ctx, t, 0.10, 2100, 0.18, "bandpass");
+      texture(ctx, t + 0.052, 0.065, 3800, 0.10, "bandpass");
+    } else if (lie === "sand") {
+      // Soft bunker thump + granular sand hiss
+      tone(ctx, t, 0.065, 140, 65, 0.075);
+      texture(ctx, t + 0.006, 0.10, 620, 0.19, "bandpass");
+    } else {
+      // Turf/fairway/green grounded thud + light brush
+      tone(ctx, t, 0.048, 125, 72, 0.038);
+      texture(ctx, t, 0.045, 440, 0.11);
+    }
   });
 }
 
 export function playCup(toPar: number) {
   play((ctx) => {
     const t = ctx.currentTime;
-    tone(ctx, t, 0.037, 860, 630, 0.085, "triangle");
-    tone(ctx, t + 0.044, 0.048, 720, 420, 0.078, "triangle");
-    tone(ctx, t + 0.092, 0.090, 210, 110, 0.115);
-    if (toPar < 0) { tone(ctx, t + 0.15, 0.18, 523.25, 523.25, 0.035); tone(ctx, t + 0.225, 0.18, 659.25, 659.25, 0.035); }
+    // Multi-tap cup rattle + bottom-of-cup drop
+    tone(ctx, t, 0.034, 920, 660, 0.085, "triangle");
+    tone(ctx, t + 0.042, 0.044, 760, 440, 0.078, "triangle");
+    tone(ctx, t + 0.088, 0.038, 610, 350, 0.06, "triangle");
+    tone(ctx, t + 0.122, 0.085, 205, 108, 0.115);
+    if (toPar <= -2) {
+      tone(ctx, t + 0.17, 0.2, 523.25, 523.25, 0.038);
+      tone(ctx, t + 0.23, 0.2, 659.25, 659.25, 0.038);
+      tone(ctx, t + 0.29, 0.24, 783.99, 783.99, 0.042);
+    } else if (toPar < 0) {
+      tone(ctx, t + 0.17, 0.18, 523.25, 523.25, 0.035);
+      tone(ctx, t + 0.24, 0.18, 659.25, 659.25, 0.035);
+    }
   });
 }
 

@@ -89,7 +89,7 @@ export function completedRounds(rounds: readonly RoundRec[]): CompletedRound[] {
     } else if (r.id.startsWith("trial27-")) {
       layout = [...day.slice(9, 18), ...day.slice(0, 9)]; label = "Horizon Golf 2027"; length = 18;
     } else if (r.id.startsWith("tour-")) {
-      label = "PGA Tour · " + (PROS[Number(r.id[5])]?.name ?? "Pro"); length = 18;
+      label = "Pro Tour · " + (PROS[Number(r.id[5])]?.name ?? "Pro"); length = 18;
     } else if (r.id.startsWith("frozen-")) {
       layout = frozenGeos().map(g => g.hole); label = "Frozen Open"; length = 9;
     } else if (r.id.startsWith("night-")) {

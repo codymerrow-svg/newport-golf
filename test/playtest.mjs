@@ -14,7 +14,7 @@ for(const [t,d,m] of [['White','Amateur','One tap'],['Blue','Tour','One tap'],['
 for(let i=0;i<15;i++)add('Career '+i,['Local Legend'],{ev:i})
 for(const [k,j] of [[0,8],[0,9],[1,0],[1,1],[2,0],[2,1],[3,1],[4,0],[4,1]])add(`Tour event ${k}-${j}`,['Local Legend'],{tour:k,j})
 add('Daily',['Bonus','Daily 3','Tee off'],{n:3}); for(let i=0;i<2;i++){add('Glow',['Bonus','Glow Golf','Tee off'],{n:9});add('Frozen',['Bonus','Frozen Open','Tee off'],{n:9});add('Trial',['Bonus','Horizon Golf','2027'],{n:18})}
-for(let i=0;i<4;i++){add('Tour '+i,['Bonus','PGA Tour','#'+i],{n:18});add('Match '+i,['Bonus','Compete','Match Play','#'+i],{n:9});add('Arcade '+i,['Bonus','Arcade','#'+i]);add('Arcade again '+i,['Bonus','Arcade','#'+i],{d:pick(['Tour','Pro']),t:pick(['Blue','Gold'])})}
+for(let i=0;i<4;i++){add('Tour '+i,['Bonus','Pro Tour','#'+i],{n:18});add('Match '+i,['Bonus','Compete','Match Play','#'+i],{n:9});add('Arcade '+i,['Bonus','Arcade','#'+i]);add('Arcade again '+i,['Bonus','Arcade','#'+i],{d:pick(['Tour','Pro']),t:pick(['Blue','Gold'])})}
 for(let i=0;i<5;i++)add('Rival '+i,['Local Legend'],{rival:i,n:9})
 for(let i=0;i<6;i++)add('Sugar '+i,['Bonus','Sugar River Championship','#'+i],{n:9})
 for(let i=0;i<3;i++)add('Horizon '+i,['Bonus','Horizon Golf','2028','#'+i],{n:18})

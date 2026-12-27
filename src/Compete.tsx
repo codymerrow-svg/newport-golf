@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { fetchTop, fetchEarlier, type Score } from "./leaderboard";
-import { fetchAces, fetchBoard, fetchRecords, inches, LD_HOLES, mine, PAR3S, sync, type Feat } from "./feats";
+import { fetchTop, fetchTopSince, fetchEarlier, rankEntries, type Score } from "./leaderboard";
+import { fetchAces, fetchBoardFull, fetchRecords, inches, isHighBoard, LD_HOLES, mine, PAR3S, playerKey, sync, type Feat } from "./feats";
 import { TEES, dayGeos } from "./engine/engine";
 import { DIFFS, fmtToPar } from "./game";
 import { fmtDate } from "./season";
@@ -16,22 +16,58 @@ function SetupPick({ tee, diff, set }: { tee: number; diff: number; set: (t: num
 type LbTab = "all" | "month" | "players" | "old";
 export function MainBoard({ tee: t0, diff: d0, refresh }: { tee: number; diff: number; refresh: string }) {
   const [[tee, diff], setup] = useState<[number, number]>([t0, d0]); const [tab, setTab] = useState<LbTab>("all");
-  const [rows, setRows] = useState<Score[] | null | "err">(null); const old = tab === "old";
+  const [rows, setRows] = useState<Score[] | null | "err">(null);
+  const [sampledFallback, setSampledFallback] = useState(false);
+  const old = tab === "old", month = tab === "month";
   useEffect(() => { setup([t0, d0]); }, [t0, d0]);
-  useEffect(() => { let live = true; setRows(null); (old ? fetchEarlier() : fetchTop(tee, diff)).then((r) => live && setRows(r)).catch(() => live && setRows("err")); return () => { live = false; }; }, [tee, diff, old, refresh]);
-  const line = (b: Score, k: number) => <li key={k}><b>{b.name}</b> {fmtToPar(b.toPar)} ({b.total}){old ? ` · ${TEES[b.tee] ?? ""}` : ""} · {fmtDate(b.date)}</li>;
+  useEffect(() => {
+    let live = true; setRows(null); setSampledFallback(false);
+    const job = old
+      ? fetchEarlier().then((r) => ({ scores: r, sampledAllTime: false }))
+      : month
+        ? fetchTopSince(tee, diff, 30)
+        : fetchTop(tee, diff).then((r) => ({ scores: r, sampledAllTime: false }));
+    job.then((r) => { if (live) { setRows(r.scores); setSampledFallback(r.sampledAllTime); } })
+      .catch(() => live && setRows("err"));
+    return () => { live = false; };
+  }, [tee, diff, old, month, refresh]);
   let list = null;
   if (rows && rows !== "err") {
-    const cut = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
-    if (tab === "players") { const by = new Map<string, Score[]>(); for (const b of rows) { const k = b.name.trim().toLowerCase(); by.set(k, [...(by.get(k) ?? []), b]); }
-      list = <ol className="lb">{[...by.values()].slice(0, 5).map((v) => <li key={v[0].name}><b>{v[0].name}</b> {fmtToPar(v[0].toPar)} · {v.length} round{v.length > 1 ? "s" : ""} · avg {fmtToPar(Math.round(v.reduce((t, x) => t + x.toPar, 0) / v.length))}</li>)}</ol>; }
-    else list = <ol className="lb">{(tab === "month" ? rows.filter((b) => b.date >= cut) : rows).slice(0, old ? 20 : 5).map(line)}</ol>;
-    if (!rows.length) list = <p className="muted small">No {TEES[tee]} tee rounds on {DIFFS[diff]} yet. Finish 18 to take the top spot.</p>;
+    if (tab === "players") {
+      const by = new Map<string, Score[]>();
+      for (const b of rows) { const k = playerKey(b); by.set(k, [...(by.get(k) ?? []), b]); }
+      const grouped = [...by.entries()].map(([k, v]) => {
+        const sorted = [...v].sort((a, b) => a.toPar - b.toPar);
+        return { key: k, best: sorted[0], count: v.length, avg: Math.round(v.reduce((t, x) => t + x.toPar, 0) / v.length) };
+      });
+      const ranked = rankEntries(grouped, (g) => g.best.toPar, false, 5);
+      list = ranked.length
+        ? <ol className="lb lb-rows">{ranked.map(({ item: g, label }) => (
+            <li key={g.key} className="lb-row">
+              <span className="lb-rank">{label}</span>
+              <span className="lb-who"><b className="lb-name">{g.best.name}</b><small className="lb-meta">{g.count} round{g.count > 1 ? "s" : ""} · avg {fmtToPar(g.avg)}</small></span>
+              <span className="lb-score">{fmtToPar(g.best.toPar)}</span>
+            </li>
+          ))}</ol>
+        : <p className="muted small">No {TEES[tee]} tee rounds on {DIFFS[diff]} yet. Finish 18 to take the top spot.</p>;
+    } else {
+      const ranked = rankEntries(rows, (b) => b.toPar, false, old ? 20 : 5);
+      list = ranked.length
+        ? <ol className="lb lb-rows">{ranked.map(({ item: b, label }, k) => (
+            <li key={b.id || `${b.name}-${b.date}-${k}`} className="lb-row">
+              <span className="lb-rank">{label}</span>
+              <span className="lb-who"><b className="lb-name">{b.name}</b><small className="lb-meta">{b.total} strokes{old && TEES[b.tee] ? ` · ${TEES[b.tee]}` : ""} · {fmtDate(b.date)}</small></span>
+              <span className="lb-score">{fmtToPar(b.toPar)}</span>
+            </li>
+          ))}</ol>
+        : <p className="muted small">{month ? `No ${TEES[tee]} tee rounds on ${DIFFS[diff]} in the last 30 days.` : `No ${TEES[tee]} tee rounds on ${DIFFS[diff]} yet. Finish 18 to take the top spot.`}</p>;
+    }
   }
   return <>
     {!old && <SetupPick tee={tee} diff={diff} set={(t, d) => setup([t, d])} />}
-    <div className="seg lb-tabs">{([["all", "All-time"], ["month", "30 days"], ["players", "Players"], ["old", "Earlier"]] as const).map(([k, l]) => <button key={k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>)}</div>
+    <div className="seg lb-tabs">{([["all", "All-time"], ["month", "30 days"], ["players", "Players"], ["old", "Earlier"]] as const).map(([k, l]) => <button key={k} className={tab === k ? "on" : ""} aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}</div>
     {rows === null ? <p className="muted small">Loading…</p> : rows === "err" ? <p className="muted small">Couldn't load the leaderboard (offline?).</p> : list}
+    {month && sampledFallback && <p className="muted small">Showing recent rounds from the top 100 all-time list.</p>}
     <p className="muted small">{old ? "Rounds from before difficulty was saved. They don't rank on the new boards." : "Finished 18-hole rounds post automatically to the board for their tees and difficulty."}</p>
   </>;
 }
@@ -41,10 +77,17 @@ const TABS: [Tab, string][] = [["week", "This week"], ["skill", "Pins & drives"]
 
 function Board({ title, board, show }: { title: string; board: string; show: (f: Feat) => string }) {
   const [rows, setRows] = useState<Feat[] | null | "err">(null); const own = mine()[board];
-  useEffect(() => { let live = true; setRows(null); fetchBoard(board).then((r) => live && setRows(r)).catch(() => live && setRows("err")); return () => { live = false; }; }, [board]);
+  useEffect(() => { let live = true; setRows(null); fetchBoardFull(board).then((r) => live && setRows(r)).catch(() => live && setRows("err")); return () => { live = false; }; }, [board]);
+  const ranked = rows && rows !== "err" ? rankEntries(rows, (f) => f.value, isHighBoard(board), 5) : null;
   return <section className="feat"><b>{title}</b>
     {rows === null ? <p className="muted small">Loading…</p> : rows === "err" ? <p className="muted small">Shared board isn't available right now.</p>
-      : rows.length ? <ol className="lb">{rows.map((f, i) => <li key={i}><b>{f.name}</b> {show(f)}{f.note ? ` · ${f.note}` : ""} · {fmtDate(f.date)}</li>)}</ol> : <p className="muted small">Nobody yet. Be the first.</p>}
+      : ranked && ranked.length ? <ol className="lb lb-rows">{ranked.map(({ item: f, label }, i) => (
+          <li key={f.id || `${f.name}-${i}`} className="lb-row">
+            <span className="lb-rank">{label}</span>
+            <span className="lb-who"><b className="lb-name">{f.name}</b><small className="lb-meta">{f.note ? `${f.note} · ` : ""}{fmtDate(f.date)}</small></span>
+            <span className="lb-score">{show(f)}</span>
+          </li>
+        ))}</ol> : <p className="muted small">Nobody yet. Be the first.</p>}
     {own && <p className="small">Your best: {show(own)}</p>}</section>;
 }
 
@@ -56,15 +99,15 @@ export function Boards({ name, start, tee: t0, diff: d0 }: { name: string; start
   useEffect(() => { if (tab === "aces") { setAces(null); fetchAces().then(setAces).catch(() => setAces("err")); } if (tab === "records") { setRecs(null); let live = true; fetchRecords(tee, diff).then((r) => live && setRecs(r)).catch(() => live && setRecs("err")); return () => { live = false; }; } }, [tab, tee, diff]);
   const own = mine();
   return <>
-    <div className="seg info-tabs board-tabs">{TABS.map(([k, l]) => <button key={k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>)}</div>
+    <div className="seg info-tabs board-tabs">{TABS.map(([k, l]) => <button key={k} className={tab === k ? "on" : ""} aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}</div>
     {!name.trim() && <p className="small">Add your name on the Leaderboard page to appear on shared boards.</p>}
     {(tab === "skill" || tab === "records") && <SetupPick tee={tee} diff={diff} set={(t, d) => setup([t, d])} />}
     {tab === "week" && <><Board title="Weekly Tournament" board={"wk-" + wk} show={(f) => fmtToPar(f.value)} /><Board title="Three-Club Week" board={"c3-" + wk} show={(f) => fmtToPar(f.value)} /><p className="muted small">Tournament: White tees, Pro. Three-Club: White tees, Amateur. Week of {fmtDate(wk)}. New setup every Monday.</p></>}
-    {tab === "skill" && <><div className="info-holes feat-holes">{[...PAR3S, ...LD_HOLES].map((k) => <button key={k} className={k === n ? "on" : ""} onClick={() => setN(k)}>{k}</button>)}</div>
+    {tab === "skill" && <><div className="info-holes feat-holes">{[...PAR3S, ...LD_HOLES].map((k) => <button key={k} className={k === n ? "on" : ""} aria-pressed={k === n} onClick={() => setN(k)}>{k}</button>)}</div>
       {PAR3S.includes(n) ? <Board key={n} title={`Closest to the pin · Hole ${n}`} board={`ctp-${n}-${tee}-${diff}-${month}`} show={(f) => inches(f.value)} /> : <Board key={n} title={`Longest drive in the fairway · Hole ${n}`} board={`ld-${n}-${tee}-${diff}-${month}`} show={(f) => `${f.value} yd`} />}
       <p className="muted small">Tee shots in any round on the regular course count. Boards reset each month.</p></>}
     {tab === "aces" && (aces === null ? <p className="muted small">Loading…</p> : aces === "err" ? <><p className="muted small">Shared board isn't available right now.</p>{Object.entries(own).filter(([k]) => k.startsWith("ace-")).map(([k, f]) => <p key={k} className="small">Your ace: hole {f.value} · {fmtDate(f.date)}</p>)}</>
-      : aces.length ? <ul className="aces">{aces.map((f, i) => <li key={i}><b>{f.name}</b><span>Hole {f.value}{f.note ? ` · ${f.note}` : ""}</span><small>{fmtDate(f.date)}</small></li>)}</ul> : <p className="muted">No aces yet. First one goes on the wall.</p>)}
+      : aces.length ? <ul className="aces">{aces.map((f, i) => <li key={f.id || i}><b>{f.name}</b><span>Hole {f.value}{f.note ? ` · ${f.note}` : ""}</span><small>{fmtDate(f.date)}</small></li>)}</ul> : <p className="muted">No aces yet. First one goes on the wall.</p>)}
     {tab === "records" && (recs === null ? <p className="muted small">Loading…</p> : <>{recs === "err" && <p className="muted small">Shared records aren't available right now. These are yours.</p>}
       <table className="recs"><thead><tr><th>Hole</th><th>Par</th><th>Record</th><th>Player</th></tr></thead><tbody>{dayGeos().map((g) => { const k = `${g.hole.n}-${tee}-${diff}`, f = recs === "err" ? own["rec-" + k] : recs[k]; return <tr key={g.hole.n}><td>{g.hole.n}</td><td>{g.hole.par}</td><td>{f ? <b>{f.value}</b> : "–"}</td><td>{f ? (recs === "err" ? "You" : f.name) : ""}</td></tr>; })}</tbody></table>
       <p className="muted small">First player to the lowest score keeps the record.</p></>)}

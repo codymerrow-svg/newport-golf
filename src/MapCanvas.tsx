@@ -44,6 +44,67 @@ function drawImpact(ctx: CanvasRenderingContext2D, impact: Impact, x: number, y:
   } else { ctx.strokeStyle = "#fff"; ring(radius); }
   ctx.restore();
 }
+interface BurstParticle { active: boolean; x: number; y: number; vx: number; vy: number; r: number; at: number; life: number; color: string; gravity: number; grow: number; }
+const BURST_POOL = 32;
+function createBurstPool(): BurstParticle[] {
+  return Array.from({ length: BURST_POOL }, () => ({ active: false, x: 0, y: 0, vx: 0, vy: 0, r: 2, at: 0, life: 300, color: "#fff", gravity: 0, grow: 0 }));
+}
+function spawnBurst(pool: BurstParticle[], stage: Impact["stage"], lie: Lie, x: number, y: number, now: number, frozen: boolean) {
+  let count = 8, speedMin = 24, speedMax = 68, lifeMin = 240, lifeMax = 400, rMin = 1.6, rMax = 2.8, gravity = 95, grow = 0;
+  let colors: readonly string[] = ["#a6e878", "#d9f5b8", "#5fb84e"];
+  if (stage === "cup") {
+    count = 14; speedMin = 38; speedMax = 96; lifeMin = 300; lifeMax = 480; rMin = 1.8; rMax = 3.2; gravity = 70;
+    colors = ["#ffd372", "#fff5cc", "#ffb84d"];
+  } else if (lie === "water") {
+    count = 12; speedMin = 30; speedMax = 84; lifeMin = 280; lifeMax = 460; rMin = 1.8; rMax = 3.0; gravity = 120;
+    colors = ["#80efff", "#e6fcff", "#4cc3e8"];
+  } else if (lie === "sand") {
+    count = 12; speedMin = 18; speedMax = 52; lifeMin = 300; lifeMax = 480; rMin = 2.4; rMax = 4.2; gravity = 32; grow = 1.6;
+    colors = ["#f6d6a7", "#e2bc84", "#fff0d6"];
+  } else if (lie === "trees") {
+    count = 10; speedMin = 22; speedMax = 64; lifeMin = 260; lifeMax = 420; rMin = 2.0; rMax = 3.4; gravity = 55;
+    colors = ["#58ad4f", "#2d6b3c", "#b7e49e"];
+  } else if (frozen) {
+    count = 12; speedMin = 20; speedMax = 58; lifeMin = 280; lifeMax = 440; rMin = 2.2; rMax = 3.8; gravity = 38; grow = 1.4;
+    colors = ["#d8ecff", "#8fb6d9", "#ffffff"];
+  }
+  let spawned = 0;
+  for (let i = 0; i < pool.length && spawned < count; i++) {
+    if (pool[i].active) continue;
+    const angle = (spawned / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.45;
+    const spd = speedMin + Math.random() * (speedMax - speedMin);
+    const p = pool[i];
+    p.active = true; p.x = x; p.y = y;
+    p.vx = Math.cos(angle) * spd;
+    p.vy = Math.sin(angle) * spd - (lie === "sand" || frozen ? 14 : 26);
+    p.r = rMin + Math.random() * (rMax - rMin);
+    p.at = now; p.life = lifeMin + Math.random() * (lifeMax - lifeMin);
+    p.color = colors[spawned % colors.length];
+    p.gravity = gravity; p.grow = grow;
+    spawned++;
+  }
+}
+function drawBursts(ctx: CanvasRenderingContext2D, pool: BurstParticle[], now: number): boolean {
+  let any = false;
+  ctx.save();
+  for (let i = 0; i < pool.length; i++) {
+    const p = pool[i];
+    if (!p.active) continue;
+    const elapsed = now - p.at;
+    if (elapsed >= p.life) { p.active = false; continue; }
+    any = true;
+    const dt = elapsed / 1000, u = elapsed / p.life;
+    const px = p.x + p.vx * dt;
+    const py = p.y + p.vy * dt + 0.5 * p.gravity * dt * dt;
+    ctx.globalAlpha = Math.max(0, (1 - u) * 0.92);
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(px, py, p.r + p.grow * u, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+  return any;
+}
 const PUTT_GRAB_RADIUS = 28; // CSS px, independent of device pixel ratio
 type PuttDrag = { x: number; y: number; grabbed: boolean };
 const THUMB_OFFSET = 64; // px the aim sits above the finger while dragging, so the thumb doesn't hide it
@@ -154,6 +215,8 @@ export default function MapCanvas(p: Props) {
   const beadTimer = useRef(0);
   const doneRef = useRef<ShotResult | null>(null);
   const impacts = useRef<{ result: ShotResult | null; seen: Set<string>; rings: Impact[] }>({ result: null, seen: new Set(), rings: [] });
+  const burstPool = useRef<BurstParticle[]>(createBurstPool());
+  const puttSmoothRef = useRef<{ sx: number; sy: number; tx: number; ty: number; t: number } | null>(null);
   const propsRef = useRef(p); propsRef.current = p;
 
   // Two-finger drag pans the map; the offset resets on a new hole, a new ball position or a zoom change.
@@ -296,7 +359,25 @@ export default function MapCanvas(p: Props) {
       ctx.fillStyle = P.h.g.hole.tour28 ? "#ff8114" : "#ff5a4e"; ctx.beginPath(); ctx.moveTo(cx, cy - 26 - CUP); ctx.lineTo(cx + 14, cy - 21 - CUP); ctx.lineTo(cx, cy - 16 - CUP); ctx.closePath(); ctx.fill();
     }
 
+    let puttSmoothing = false;
     if (!F && !ball.holed && !P.still) {
+      const ps = puttSmoothRef.current, dr = dragRef.current;
+      if (putt && ps && dr?.putt && dr.moved) {
+        const nowSmooth = performance.now();
+        const dtSec = Math.min(0.05, Math.max(0.001, (nowSmooth - ps.t) / 1000));
+        ps.t = nowSmooth;
+        const alpha = reduceMotion() ? 1 : 1 - Math.exp(-dtSec * 28);
+        ps.sx += (ps.tx - ps.sx) * alpha;
+        ps.sy += (ps.ty - ps.sy) * alpha;
+        if (Math.hypot(ps.tx - ps.sx, ps.ty - ps.sy) > 0.35) puttSmoothing = true;
+        else { ps.sx = ps.tx; ps.sy = ps.ty; }
+        const smoothedPt = toWorld(ps.sx, ps.sy);
+        const yd = dist(dr.ball.pos, smoothedPt);
+        aimRef.current = yd < 0.05 ? aimRef.current ?? dr.s.aim : smoothedPt;
+        const ft = Math.max(1, Math.min(120, yd * 3));
+        paceRef.current = ft;
+        propsRef.current.onPuttPreview?.(Math.round(ft));
+      }
       const aim = aimRef.current || P.s.aim; const sAim = { ...P.s, aim, puttFt: paceRef.current ?? P.s.puttFt };
       const target = putt ? puttTarget(ball, sAim, P.h.cup) : aim;
       if (putt) {
@@ -354,6 +435,7 @@ export default function MapCanvas(p: Props) {
     const impact = (stage: Impact["stage"], lie: Lie, pos: Pt) => {
       if (fx.seen.has(stage)) return;
       fx.seen.add(stage); fx.rings.push({ stage, lie, pos, at: now });
+      if (!reduceImpact) spawnBurst(burstPool.current, stage, lie, X(pos), Y(pos), now, !!P.frozen);
       P.onImpact?.(stage, lie);
     };
     // ball (in flight or at rest)
@@ -372,14 +454,30 @@ export default function MapCanvas(p: Props) {
         const ease=k*(2-k)
         const height=(p:Pt,z:number)=>Math.min(Math.max(0,Y(p)-16),z*v.s*.72,56)
         ctx.save();ctx.setLineDash([]);ctx.lineCap='round';ctx.lineJoin='round'
-        ctx.beginPath()
+        const pts:[number,number][]=[]
         for(let j=0;j<=48;j++){
           const [p,z]=inFlight(r,u*j/48)
           bp=p;lift=height(p,z)
-          if(j===0)ctx.moveTo(X(p),Y(p));else ctx.lineTo(X(p),Y(p)-lift)
+          pts.push([X(p),j===0?Y(p):Y(p)-lift])
         }
-        ctx.strokeStyle='rgba(4,29,23,.65)';ctx.lineWidth=5;ctx.stroke()
-        ctx.strokeStyle=P.h.g.hole.tour28?'#ff891d':'#edff87';ctx.lineWidth=2.5;ctx.stroke()
+        const coreColor=P.h.g.hole.tour28?'#ff891d':P.frozen?'#142d55':'#f4ffb0'
+        const haloColor=P.h.g.hole.tour28?'rgba(255,137,29,.24)':P.frozen?'rgba(20,45,85,.24)':'rgba(237,255,135,.24)'
+        ctx.beginPath()
+        for(let j=0;j<pts.length;j++){if(j===0)ctx.moveTo(pts[j][0],pts[j][1]);else ctx.lineTo(pts[j][0],pts[j][1])}
+        ctx.strokeStyle=P.frozen?'rgba(255,255,255,.78)':'rgba(4,29,23,.68)';ctx.lineWidth=still?5:6;ctx.stroke()
+        if(still){
+          ctx.strokeStyle=coreColor;ctx.lineWidth=2.5;ctx.stroke()
+        }else{
+          ctx.strokeStyle=haloColor;ctx.lineWidth=10;ctx.stroke()
+          ctx.strokeStyle=coreColor
+          for(let j=1;j<pts.length;j++){
+            const frac=j/(pts.length-1)
+            ctx.lineWidth=1.2+frac*2.5
+            ctx.beginPath();ctx.moveTo(pts[j-1][0],pts[j-1][1]);ctx.lineTo(pts[j][0],pts[j][1]);ctx.stroke()
+          }
+          const head=pts[pts.length-1]
+          ctx.fillStyle=coreColor;ctx.beginPath();ctx.arc(head[0],head[1],3.4,0,Math.PI*2);ctx.fill()
+        }
         if(u===1){
           const dx=r.end[0]-r.land[0],dy=r.end[1]-r.land[1]
           const rl=r.roll
@@ -399,6 +497,7 @@ export default function MapCanvas(p: Props) {
     }
     fx.rings = fx.rings.filter(f => now - f.at < IMPACT_MS);
     for (const f of fx.rings) drawImpact(ctx, f, X(f.pos), Y(f.pos), now - f.at, reduceImpact);
+    const burstLive = !reduceImpact && drawBursts(ctx, burstPool.current, now);
     if ((!ball.holed || F) && drop < 1) {
       const fall = drop > 0; ctx.save(); if (fall) { ctx.beginPath(); ctx.arc(cx, cy, CUP, 0, Math.PI * 2); ctx.clip(); }
       if (green && !fall) { ctx.fillStyle = "rgba(8,34,12,.42)"; ctx.beginPath(); ctx.ellipse(X(bp) + 2.6, Y(bp) + 3, 4.8, 3.9, 0.6, 0, Math.PI * 2); ctx.fill(); }
@@ -418,7 +517,7 @@ export default function MapCanvas(p: Props) {
       if (fall) { ctx.fillStyle = `rgba(0,0,0,${0.75 * drop})`; ctx.beginPath(); ctx.arc(bx, by, R + 1, 0, Math.PI * 2); ctx.fill(); }
       ctx.strokeStyle = "rgba(0,0,0,0.6)"; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(bx, by, R, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
     }
-    if (animating || fx.rings.length) request();
+    if (animating || fx.rings.length || burstLive || puttSmoothing) request();
     else if (beadsLive) { if (!beadTimer.current) beadTimer.current = window.setTimeout(() => { beadTimer.current = 0; request(); }, 33); } // ~30 fps, only while putting
   };
   const request = () => { if (!rafRef.current) rafRef.current = requestAnimationFrame(draw); };
@@ -434,7 +533,7 @@ export default function MapCanvas(p: Props) {
     };
     upd(); const ro = new ResizeObserver(upd); ro.observe(el); window.addEventListener("resize", upd); return () => { ro.disconnect(); window.removeEventListener("resize", upd); };
   }, []);
-  useEffect(() => { impacts.current.rings = []; }, [p.h.holeIdx, p.night]);
+  useEffect(() => { impacts.current.rings = []; for (const b of burstPool.current) b.active = false; }, [p.h.holeIdx, p.night]);
   // redraw whenever game state changes
   useEffect(() => {
     if (!dragRef.current) { aimRef.current = null; paceRef.current = null; }
@@ -462,6 +561,7 @@ export default function MapCanvas(p: Props) {
     }
     e.currentTarget.setPointerCapture(e.pointerId);
     dragRef.current = { id: e.pointerId, x0: x, y0: y, moved: false, h: P.h, ball: P.ball, s: P.s, zoom: P.zoom, size: sizeRef.current, putt };
+    puttSmoothRef.current = putt ? { sx: putt.x, sy: putt.y, tx: putt.x, ty: putt.y, t: performance.now() } : null;
     if (putt?.grabbed) request();
   };
   const dragPoint = (d: NonNullable<typeof dragRef.current>, x: number, y: number): { aim: Pt; ft?: number } => {
@@ -472,7 +572,7 @@ export default function MapCanvas(p: Props) {
     return { aim: yd < 0.05 ? aimRef.current ?? d.s.aim : point, ft: Math.max(1, Math.min(120, yd * 3)) };
   };
   const clearDrag = () => {
-    dragRef.current = null; aimRef.current = null; paceRef.current = null;
+    dragRef.current = null; aimRef.current = null; paceRef.current = null; puttSmoothRef.current = null;
     propsRef.current.onPuttPreview?.(null); request();
   };
   const onMove = (e: React.PointerEvent) => {
@@ -481,6 +581,12 @@ export default function MapCanvas(p: Props) {
     const [x, y] = local(e);
     if (!d.moved && Math.hypot(x - d.x0, y - d.y0) < (d.putt?.grabbed ? 1 : 8)) return;
     d.moved = true;
+    if (d.putt && puttSmoothRef.current) {
+      puttSmoothRef.current.tx = d.putt.x + x - d.x0;
+      puttSmoothRef.current.ty = d.putt.y + y - d.y0;
+      request();
+      return;
+    }
     const { aim, ft } = dragPoint(d, x, y);
     aimRef.current = aim; paceRef.current = ft ?? null;
     if (ft !== undefined) propsRef.current.onPuttPreview?.(Math.round(ft));
@@ -490,7 +596,7 @@ export default function MapCanvas(p: Props) {
     const d = dragRef.current; if (!d || d.id !== e.pointerId) return;
     if (!validDrag(d) || (d.putt?.grabbed && !d.moved)) { clearDrag(); return; }
     const [x, y] = local(e); const { aim, ft } = dragPoint(d, x, y);
-    dragRef.current = null; aimRef.current = aim; paceRef.current = ft ?? null;
+    dragRef.current = null; puttSmoothRef.current = null; aimRef.current = aim; paceRef.current = ft ?? null;
     propsRef.current.onPuttPreview?.(null);
     propsRef.current.onAim(aim, ft); request();
   };

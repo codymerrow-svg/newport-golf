@@ -59,7 +59,7 @@ export function scorecard(records: readonly HoleRec[], layout: readonly HoleLayo
 }
 const scoreSign = (n: number): string => n === 0 ? "E" : n > 0 ? "+" + n : String(n);
 /** Which tees a round was played from. Night, Frozen and PGA Tour rounds ignore the tee setting. */
-export function teesText(label: string, tee: number): string { return /^(night|glow|frozen)/i.test(label) ? "Fixed tees" : /^PGA Tour/.test(label) ? "Black tees" : TEES[tee] ? TEES[tee] + " tees" : "Tee not recorded"; }
+export function teesText(label: string, tee: number): string { return /^(night|glow|frozen)/i.test(label) ? "Fixed tees" : /^(PGA|Pro) Tour/.test(label) ? "Black tees" : TEES[tee] ? TEES[tee] + " tees" : "Tee not recorded"; }
 export function shareScorecard(model: ScorecardModel, tee: number, url = "https://codymerrow-svg.github.io/newport-golf/"): string {
   const marks = model.holes.map(h => h.toPar === null ? "·" : h.toPar < 0 ? "🟢" : h.toPar > 0 ? "🟧" : "⬜");
   const markLine = model.in ? marks.slice(0, 9).join("") + " / " + marks.slice(9).join("") : marks.join("");

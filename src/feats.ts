@@ -2,14 +2,37 @@
 // Same Firestore REST approach. Every board is one short query, and a phone only writes when it beats its own best.
 const ROOT = "projects/newport-golf/databases/(default)/documents";
 const BASE = "https://firestore.googleapis.com/v1/" + ROOT;
-export interface Feat { name: string; value: number; note: string; date: string; }
+export interface Feat { name: string; value: number; note: string; date: string; id?: string; playerId?: string; }
 export const PAR3S = [4, 7, 11, 16];
 export const LD_HOLES = [1, 10, 18];
 const HIGH = (board: string) => /^(ld|island)-/.test(board);
+export const isHighBoard = HIGH;
 const better = (board: string, a: number, b: number) => HIGH(board) ? a > b : a < b;
 
+const PID_KEY = "newport-player-id-v1";
+/** Stable public per-device player id for separating players who share a display name. */
+export function playerId(): string {
+  try {
+    const existing = localStorage.getItem(PID_KEY);
+    if (existing && /^[a-zA-Z0-9_-]{8,36}$/.test(existing)) return existing;
+    const next = typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID().replace(/-/g, "").slice(0, 16) : Math.random().toString(36).slice(2) + Date.now().toString(36);
+    localStorage.setItem(PID_KEY, next);
+    return next;
+  } catch { return ""; }
+}
+/** Player identity key: prefers explicit playerId when present, falls back to normalized display name for legacy docs. */
+export const playerKey = (entry: { name: string; playerId?: string }): string =>
+  entry.playerId ? "pid:" + entry.playerId : "name:" + entry.name.trim().toLowerCase();
+
 type Doc = { name: string; fields: Record<string, { stringValue?: string; integerValue?: string }> };
-const read = (d: Doc): Feat => ({ name: d.fields.name?.stringValue ?? "?", value: Number(d.fields.value?.integerValue ?? 0), note: d.fields.note?.stringValue ?? "", date: d.fields.date?.stringValue ?? "" });
+const read = (d: Doc): Feat => ({
+  name: d.fields.name?.stringValue ?? "?",
+  value: Number(d.fields.value?.integerValue ?? 0),
+  note: d.fields.note?.stringValue ?? "",
+  date: d.fields.date?.stringValue ?? "",
+  id: d.name.split("/").pop(),
+  ...(d.fields.pid?.stringValue ? { playerId: d.fields.pid.stringValue } : {}),
+});
 async function query(parent: string, q: object): Promise<Doc[]> {
   const r = await fetch(`${BASE}${parent}:runQuery`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ structuredQuery: q }) });
   if (!r.ok) throw new Error("board " + r.status);
@@ -19,10 +42,25 @@ async function query(parent: string, q: object): Promise<Doc[]> {
 export async function fetchEntries(board: string, n: number): Promise<Feat[]> {
   return (await query("/boards/" + board, { from: [{ collectionId: "entries" }], orderBy: [{ field: { fieldPath: "value" }, direction: HIGH(board) ? "DESCENDING" : "ASCENDING" }], limit: n })).map(read);
 }
+/** Entries on or after sinceDate (YYYY-MM-DD), using Firestore's built-in single-field date index, then sorted best-first. */
+export async function fetchEntriesSince(board: string, sinceDate: string, n = 200): Promise<Feat[]> {
+  const rows = (await query("/boards/" + board, {
+    from: [{ collectionId: "entries" }],
+    where: { fieldFilter: { field: { fieldPath: "date" }, op: "GREATER_THAN_OR_EQUAL", value: { stringValue: sinceDate } } },
+    orderBy: [{ field: { fieldPath: "date" }, direction: "DESCENDING" }],
+    limit: n,
+  })).map(read);
+  return rows.sort((a, b) => (HIGH(board) ? b.value - a.value : a.value - b.value) || b.date.localeCompare(a.date));
+}
+/** Best entry per distinct player across the fetched board, preserving full set so ties can be computed before slicing. */
+export async function fetchBoardFull(board: string, pool = 80): Promise<Feat[]> {
+  const ds = await fetchEntries(board, pool);
+  const seen = new Set<string>();
+  return ds.filter((f) => { const k = playerKey(f); if (seen.has(k)) return false; seen.add(k); return true; });
+}
 /** Best entry per player, top n. */
 export async function fetchBoard(board: string, n = 5): Promise<Feat[]> {
-  const ds = await fetchEntries(board, 40);
-  const seen = new Set<string>(); return ds.filter((f) => { const k = f.name.trim().toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, n);
+  return (await fetchBoardFull(board, Math.max(60, n * 8))).slice(0, n);
 }
 export async function fetchAces(): Promise<Feat[]> {
   return (await query("/boards/aces", { from: [{ collectionId: "entries" }], orderBy: [{ field: { fieldPath: "at" }, direction: "DESCENDING" }], limit: 20 })).map(read);
