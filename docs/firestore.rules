@@ -58,6 +58,34 @@ service cloud.firestore {
         && request.resource.data.at == request.time;
       allow delete: if false;
     }
+    // Friends. /people: one public key per career name, written once, so notes can be sealed for that player.
+    match /people/{n} {
+      allow get: if true;
+      allow create: if n.size() >= 2 && n.size() <= 20 && exists(/databases/$(database)/documents/names/$(n))
+        && request.resource.data.keys().hasOnly(['name', 'pub', 'at'])
+        && request.resource.data.name is string && request.resource.data.name.size() <= 20
+        && request.resource.data.pub is string && request.resource.data.pub.size() <= 100
+        && request.resource.data.at == request.time;
+      allow list, update, delete: if false;
+    }
+    // Sealed notes between players (friend requests and answers). Unreadable without the player's private key.
+    match /mail/{n}/in/{id} {
+      allow read: if true;
+      allow create: if id.size() == 64 && exists(/databases/$(database)/documents/people/$(n))
+        && request.resource.data.keys().hasOnly(['data', 'at'])
+        && request.resource.data.data is string && request.resource.data.data.size() <= 2000
+        && request.resource.data.at == request.time;
+      allow update, delete: if false;
+    }
+    // Stat cards and locked friends lists. The 64-character id is a secret; there is no way to list or search them.
+    match /social/{id} {
+      allow get: if id.size() == 64;
+      allow create, update: if id.size() == 64
+        && request.resource.data.keys().hasOnly(['data', 'at'])
+        && request.resource.data.data is string && request.resource.data.data.size() <= 60000
+        && request.resource.data.at == request.time;
+      allow list, delete: if false;
+    }
     match /{document=**} {
       allow read, write: if false;
     }

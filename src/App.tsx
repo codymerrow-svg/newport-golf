@@ -71,8 +71,9 @@ const brief = (t: string): string => (t.match(/[^.!?]+[.!?]+/g) ?? [t]).map((x) 
 /** The swatch for a ball in the picker. */
 const ballLook = (color: string): CSSProperties => { const [a, p, b] = color.split("/"); return { background: p === "split" ? `linear-gradient(${a} 50%, ${b} 50%)` : p === "stripe" ? `linear-gradient(${a} 36%, ${b} 36% 64%, ${a} 64%)` : p === "dots" ? `radial-gradient(circle at 50% 50%, ${b} 14%, transparent 15%), radial-gradient(circle at 18% 24%, ${b} 13%, transparent 14%), radial-gradient(circle at 82% 24%, ${b} 13%, transparent 14%), radial-gradient(circle at 18% 78%, ${b} 13%, transparent 14%), radial-gradient(circle at 82% 78%, ${b} 13%, transparent 14%), ${a}` : p === "ring" ? `radial-gradient(circle, ${a} 30%, ${b} 31% 52%, ${a} 53%)` : a }; };
 const CREDITS = "Map data © OpenStreetMap contributors (ODbL) · Elevation: USGS 3DEP lidar · Weather: National Weather Service";
-type Sheet = null | "club" | "shot" | "menu" | "caddie" | "bag" | "career" | "scorecard" | "turn" | "info" | "install" | "boards" | "invite" | "leaders" | "awards" | "ranks" | "away" | "major";
+type Sheet = null | "club" | "shot" | "menu" | "caddie" | "bag" | "career" | "scorecard" | "turn" | "info" | "install" | "boards" | "invite" | "leaders" | "awards" | "ranks" | "away" | "major" | "friends";
 const Info = lazy(() => import("./Info"));
+const FriendsPage = lazy(() => import("./FriendsPage"));
 const RoadPage = lazy(() => import("./road/Career"));
 /** 2027 Trial "grab and go" at the turn: bulk-prepped, ready the moment you ask, nothing cooked to order. */
 const TURN_FOOD: [string, string][] = [
@@ -220,6 +221,11 @@ export default function App() {
     } catch (err) { setCMsg(err instanceof Error ? err.message : "Couldn't reach the server."); }
     setCBusy(false); setCPin("");
   };
+  // ---- friends: my card is shared only with people I accept ----
+  const [friendAsks, setFriendAsks] = useState(0);
+  const myCard = () => { const c = playerCard(golfer.xp, save.rounds), r = completedRounds(save.rounds).slice(-1)[0]; return { name: login?.name ?? "", level: c.level, title: titleFor(c.level), hcp: c.handicap, best: c.best, avg: c.avgToPar, rounds: c.rounds, fir: c.fir, gir: c.gir, last: r ? { label: r.label, toPar: r.toPar, date: fmtDate(r.r.date) } : null }; };
+  const friendsPing = () => { try { if (!login || localStorage.getItem("newport-friends-on") !== "1") return; } catch { return; } void import("./friends").then(({ Friends }) => Friends.start(login, myCard())).then((f) => setFriendAsks(f.asks.length)).catch(() => { /* offline: next time */ }); };
+  useEffect(friendsPing, [login?.id, save.rounds.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const signOut = () => { storage().removeItem(CAREER_KEY); moveCheckpoint(storage(), login?.id ?? "", ""); setLogin(null); setCMsg("Signed out. Progress on this phone stays here."); };
   const [myName, setMyName] = useState<string>(save.prefs.name ?? "");
   const [gimmePref, setGimme] = useState<boolean>((roadRound(resume?.id) ? undefined : resume?.gimme) ?? save.prefs.gimme ?? true), gimme = !!roadEv || gimmePref;
@@ -1191,6 +1197,7 @@ export default function App() {
           <p className="muted small">Ball flights, plays-like yardages, dispersion and strokes gained are simulated estimates, not measurements. {CREDITS}.</p>
         </div>;
       })()}
+      {sheet === "friends" && <div className="sheet tall"><SheetHeader title="Friends" onClose={() => setSheet(null)} /><Suspense fallback={<p>Loading…</p>}><FriendsPage login={login} me={myCard()} signIn={() => { setCMsg(""); setSheet("career"); }} asks={setFriendAsks} /></Suspense></div>}
       {sheet === "career" && (() => {
         const c = playerCard(golfer.xp, save.rounds); const day = dayGeos();
         const today = localDateKey();
@@ -1398,7 +1405,7 @@ export default function App() {
               <b>{finishedScore.model.total} <span>({finishedScore.model.toPar === 0 ? "E" : (finishedScore.model.toPar > 0 ? "+" : "") + finishedScore.model.toPar})</span></b>
               <small>{finishedScore.model.putts != null ? finishedScore.model.putts + " putts · " : ""}{finishedScore.model.gir?.known ? "GIR " + finishedScore.model.gir.made + "/" + finishedScore.model.gir.known + " · " : ""}View scorecard ›</small>
             </button>}
-            {homeMenu === "main" && <ShareButton className="home-share" />}
+            {homeMenu === "main" && <div className="home-pair home-share"><button type="button" className="share-btn friends-btn" onClick={() => setSheet("friends")}>Friends{friendAsks > 0 && <i aria-label={`${friendAsks} waiting`}>{friendAsks}</i>}</button><ShareButton label="Share game" /></div>}
             {homeMenu === "main" && <p className="home-tip" aria-live="polite">{homeTip}</p>}
             <button type="button" className={"home-card" + (login ? "" : " signed-out")} onClick={() => { setCMsg(""); setSheet("career"); }}
               aria-label={login ? `Signed in as ${login.name}. Open Local Legend` : "Sign in or create a profile"}>
