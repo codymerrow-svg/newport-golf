@@ -159,6 +159,9 @@ export default function App() {
   const [crowdOn, setCrowdOn] = useState<boolean>(() => { try { return localStorage.getItem("newport-crowd") !== "off"; } catch { return true; } });
   const pickCrowd = (on: boolean) => { setCrowdOn(on); try { localStorage.setItem("newport-crowd", on ? "on" : "off"); } catch { /* optional */ } };
   const roared = useRef(0);
+  const [foul, setFoul] = useState<{ n: number; why: string; next: string; key: number } | null>(null); // the big PENALTY flash
+  useEffect(() => { if (!foul) return; const t = setTimeout(() => setFoul(null), 2400); return () => clearTimeout(t); }, [foul]);
+  const nextShot = (n: number) => `You're now hitting shot ${n}`;
   const [burst, setBurst] = useState<{ kind: Reaction; big: number; key: number } | null>(null);
   const [quip, setQuip] = useState<boolean>(() => { try { return localStorage.getItem("newport-caddie-talk") !== "off"; } catch { return true; } }); // with the commentary off, the caddie can talk instead
   const pickQuip = (on: boolean) => { setQuip(on); try { localStorage.setItem("newport-caddie-talk", on ? "on" : "off"); } catch { /* optional */ } };
@@ -483,6 +486,7 @@ export default function App() {
     if (!out.r.holed) cheer(out); // holed shots got their roar as the ball dropped
     if (away) out.golfer = golfer; // no Newport experience, milestones or career from another course
     setBall(out.ball); setGolfer(out.golfer);
+    if (out.r.penalty) { setFoul({ n: out.r.penalty, why: /out of bounds/i.test(out.r.note) ? "Out of bounds" : "In the water", next: out.holed ? "Hole over" : nextShot(out.ball.strokes + 1), key: Date.now() }); if (haptics) vibrate([60, 50, 60]); }
     const said = caddieLine(caddie, moment({ holed: out.holed, score: out.ball.strokes, par: h.par, lie: out.r.penalty && out.r.lie !== "water" && out.r.lie !== "ob" ? (/out of bounds|\bOB\b/i.test(out.r.note) ? "ob" : "water") : out.r.lie, toCupYd: dist(out.r.final, h.cup), putt: !!out.r.putt, penalty: out.r.penalty }));
     const said2 = out.holeRec && vs ? versusState(vs, seed, recordHole(holes, holeIdx, out.holeRec), roundLayout()).note[holeIdx] : null;
     const foeSaid = said2 ? " " + said2 : out.holeRec && scr ? ` ${shortNames(inv!.ids).slice(1).join(" & ")} made ${teamScore(inv!.ids[1], inv!.ids[2], seed, holeIdx, h.par, inv!.tee, coursePar())}.` : out.holeRec && inv ? " " + inv.ids.map((k) => `${GUESTS[k].name} ${guestScore(k, seed, holeIdx, h.par, inv.tee, coursePar())}`).join(", ") + "." : "";
@@ -849,6 +853,7 @@ export default function App() {
     <div className={(home && !setupOpen ? "app is-home" : "app") + (away && !home ? " away-on" : "") + (roadEv && !home && !setupOpen ? " road-on" : "") + (hudOpen ? " hud-open" : "") + (meterActive ? " map-lock" : "") + (crowdUp.level ? ` crowd-${crowdUp.level}` : "") + (burst && burst.kind === "roar" && !home ? ` roar-${burst.key % 2}` : "") + (finishedScore && (sheet === "scorecard" || sheet === "awards") ? " is-done" : "")} style={away && !home ? { "--c1": roadHue?.c1 ?? away.course.c1, "--c2": roadHue ? shade(roadHue.c1, 1.45) : away.course.c2, "--ink": roadHue ? "#ffffff" : away.course.ink, "--hi": away.course.hi, "--bf": away.course.font } as CSSProperties : undefined}>
       {rangeOpen && <Suspense fallback={<div role="status">Loading range…</div>}><SmashRange close={()=>setRangeOpen(false)}/></Suspense>}
       {intro && !flight && !night && !away && <Heritage hole={courseHoleIdx} tee={teeIdx} cup={h.cup} onDone={(ended)=>{setIntro(false);if(!ended && holeIdx<holesInRound-1)setFlyAsk(true)}}/>}
+      {foul && !home && !setupOpen && !sheet && <div key={foul.key} className="foul" role="alert"><small>{foul.why}</small><b>Penalty</b><strong>+{foul.n} {foul.n === 1 ? "stroke" : "strokes"}</strong><span>{foul.next}</span></div>}
       {flyAsk && !home && !flight && <SkipAsk yes={()=>{flyOff.current=roundId.current;try{localStorage.setItem('newport-fly-off',roundId.current)}catch{/* this visit only */}setFlyAsk(false)}} no={()=>setFlyAsk(false)}/>}
       {fly !== null && !flight && <Heritage hole={fly} tee={teeIdx} cup={dayGeos()[fly].center} geos={dayGeos()} onDone={() => setFly(null)} />}
       <MapCanvas h={h} ball={ball} clubs={clubs} s={s} wind={wind} diff={diff} shape={shape} boost={boost}
@@ -917,7 +922,7 @@ export default function App() {
             setDropArm(null); const nb = dropBall(h, ball);
             if (!nb) { setChip({ text: "No fairway spot no nearer the hole within reach. Play it as it lies.", key: Date.now() }); return; }
             const ns = autoSetup(h, nb, clubs, wind, diff, true);
-            setBall(nb); setS(ns); checkpoint(holeIdx, holes, nb, ns, h, cond); setChip({ text: nb.log[0].text, key: Date.now() });
+            setBall(nb); setS(ns); checkpoint(holeIdx, holes, nb, ns, h, cond); setChip({ text: nb.log[0].text, key: Date.now() }); setFoul({ n: 1, why: "Penalty drop", next: nextShot(nb.strokes + 1), key: Date.now() });
           }}>{dropArmed ? "+1?" : "Drop"}</button>}
         {putt && <button className="round zoom-btn" onClick={() => setPuttZoom((z) => z === 2.5 ? 3 : z === 3 ? 5 : 2.5)} aria-label={`Zoom: ${puttZoom}x. Tap to change`}>{puttZoom}×</button>}
       </div>}

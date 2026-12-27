@@ -773,3 +773,9 @@ html.ios-app :is(.setup, .home) { bottom: calc(-1 * var(--cut)); }
 .fly-ask > div { width: 100%; max-width: 340px; padding: 22px 18px 18px; border-radius: 18px; background: #12241a; color: #fff; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 18px 50px rgba(0,0,0,.5); text-align: center; }
 .fly-ask b { font-size: 21px; line-height: 1.25; } .fly-ask p { margin: 0 0 4px; color: #c8d8cc; font-size: 16px; }
 .fly-ask button { min-height: 54px; border-radius: 13px; background: #25402f; font-size: 17px; font-weight: 700; } .fly-ask .yes { background: var(--hit); color: #06210f; }
+
+/* A penalty flashes across the map; it never blocks the next tap. */
+.foul { position: absolute; z-index: 14; left: 0; right: 0; top: 41%; pointer-events: none; display: flex; flex-direction: column; align-items: center; padding: 14px 16px 16px; background: #c4161c; color: #fff; border-block: 4px solid #fff; text-align: center; box-shadow: 0 12px 34px rgba(0,0,0,.45); animation: foulIn 2.4s both; }
+.foul small, .foul span { font-size: 17px; font-weight: 700; line-height: 1.3; } .foul b { font-size: clamp(40px, 14vw, 60px); line-height: 1.02; font-weight: 900; font-style: italic; text-transform: uppercase; letter-spacing: -.01em; } .foul strong { font-size: 28px; line-height: 1.15; font-weight: 900; color: #ffe14d; }
+@keyframes foulIn { 0% { opacity: 0; transform: scaleY(.1); } 7% { opacity: 1; transform: none; } 13% { filter: brightness(1.9); } 19% { filter: none; } 25% { filter: brightness(1.6); } 31% { filter: none; } 88% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .foul { animation: none; } }
