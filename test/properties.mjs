@@ -2,11 +2,8 @@ import fc from 'fast-check'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import {build} from 'esbuild'
-await build({entryPoints:['src/engine/engine.ts'],bundle:true,platform:'node',format:'esm',outfile:'/tmp/eng-properties.mjs',logLevel:'error'})
-const E=await import('/tmp/eng-properties.mjs')
-import {registerHooks} from 'node:module'
-registerHooks({resolve(s,c,next){return next(s==='./engine/engine'?s+'.ts':s,c)}})
-const {readGreen}=await import('../src/greenRead.ts')
+await build({stdin:{contents:"export * from './src/engine/engine';export {readGreen} from './src/greenRead'",resolveDir:'.'},bundle:true,platform:'node',format:'esm',outfile:'/tmp/eng-properties.mjs',logLevel:'error'})
+const E=await import('/tmp/eng-properties.mjs'),{readGreen}=E
 E.initEngine(JSON.parse(fs.readFileSync('public/course.json','utf8')))
 const holes=E.getGeos()
 assert.equal(holes.length,18)
