@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { fetchTop, fetchTopSince, fetchEarlier, rankEntries, WAITING_EVENT, waitingScores, type Score } from "./leaderboard";
-import { wasSent } from "./away";
+import { awayWaiting } from "./away";
 import { fetchAces, fetchBoardFull, fetchRecords, inches, isHighBoard, LD_HOLES, mine, PAR3S, playerKey, sync, type Feat } from "./feats";
 import { TEES, dayGeos } from "./engine/engine";
 import { DIFFS, fmtToPar } from "./game";
@@ -16,7 +16,7 @@ function SetupPick({ tee, diff, set }: { tee: number; diff: number; set: (t: num
 
 /** Shown while a finished round is saved on this phone and hasn't reached the online board yet. */
 export function WaitingNote({ id, away = false, send }: { id?: string; away?: boolean; send: () => Promise<void> }) {
-  const count = () => away && id ? (wasSent(id) ? 0 : 1) : id ? waitingScores().filter((x) => x.id === id).length : waitingScores().length;
+  const count = () => away && id ? (awayWaiting(id) ? 1 : 0) : id ? waitingScores().filter((x) => x.id === id).length : waitingScores().length;
   const [n, setN] = useState(count), [up, setUp] = useState(() => navigator.onLine !== false), [busy, setBusy] = useState(false);
   useEffect(() => {
     const look = () => { setN(count()); setUp(navigator.onLine !== false); }, on = [WAITING_EVENT, "online", "offline"];

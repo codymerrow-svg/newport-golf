@@ -96,10 +96,12 @@ export function loadAway(id: string): Promise<void> {
 }
 export const teeOffAway = (r: AwayRound): boolean => setAwayCourse(r.course.id, r.order);
 
-export interface AwayDone { id: string; tee: number; diff: number; date: string; toPar: number; total: number; won: boolean; }
+export interface AwayDone { id: string; tee: number; diff: number; date: string; toPar: number; total: number; won: boolean; /** Who played it. */ name?: string; /** Times the board turned it down. */ no?: number; }
 const KEY = "newport-away-v1", KEEP = 200;
 export function awayDone(): AwayDone[] { try { const x = JSON.parse(localStorage.getItem(KEY) || "[]"); return Array.isArray(x) ? x.filter((r) => r && typeof r.id === "string" && Number.isFinite(r.toPar)) : []; } catch { return []; } }
 export function saveAway(r: AwayDone): void { const all = awayDone(); if (all.some((x) => x.id === r.id)) return; try { localStorage.setItem(KEY, JSON.stringify([...all, r].slice(-KEEP))); } catch { /* storage is optional */ } }
+const change = (id: string, to: Partial<AwayDone>): void => { try { localStorage.setItem(KEY, JSON.stringify(awayDone().map((r) => r.id === id ? { ...r, ...to } : r))); } catch { /* storage is optional */ } waitingChanged(); };
+export const nameAway = (id: string, name: string): void => change(id, { name });
 /** Best stroke-play score for one course, set of holes, tee and difficulty. Any-nine rounds rank only on this phone. */
 export function awayBest(course: string, layout: AwayLayout, tee: number, diff: number): number | null {
   const s = awayDone().filter((r) => { const a = awayRound(r.id); return a?.course.id === course && a.game === "stroke" && a.layout === layout && r.tee === tee && r.diff === diff; }).map((r) => r.toPar);
@@ -115,16 +117,21 @@ const SENT = "newport-away-sent-v1";
 const sentIds = (): string[] => { try { const x = JSON.parse(localStorage.getItem(SENT) || "[]"); return Array.isArray(x) ? x : []; } catch { return []; } };
 export const markSent = (id: string): void => { try { localStorage.setItem(SENT, JSON.stringify([...new Set([...sentIds(), id])].slice(-KEEP))); } catch { /* storage is optional */ } waitingChanged(); };
 export const wasSent = (id: string): boolean => sentIds().includes(id);
+const GIVE_UP = 6, sendable = (r: AwayDone): AwayRound | null => { const a = awayRound(r.id); return a && a.game === "stroke" && hasBoard(a.layout) && !!r.name?.trim() && (r.no ?? 0) < GIVE_UP && r.tee >= 0 && r.tee <= 2 && r.diff >= 0 && r.diff <= 3 ? a : null; };
+/** Saved on this phone and still worth sending. */
+export const awayWaiting = (id: string): boolean => !wasSent(id) && awayDone().some((r) => r.id === id && !!sendable(r));
 let sending = false;
-/** Stroke rounds the online board never took (no signal, or it refused them) go up on their own next time. A round's id is its
- *  entry id, so a second try can never double it: "already there" (409) counts as sent. One refusal stops the pass until later. */
-export async function resendAway(name: string, skip = ""): Promise<number> {
-  if (!name.trim() || sending) return 0; sending = true; let n = 0;
+/** Stroke rounds the online board never took go up on their own next time, under the name they were played with. A round saved
+ *  without a name stays on this phone, so it can't land under the next player's. A round's id is its entry id, so a second try
+ *  can never double it: "already there" (409) counts as sent. No signal stops the pass; a refusal only skips that round. */
+export async function resendAway(skip = ""): Promise<number> {
+  if (sending) return 0; sending = true; let n = 0;
   try {
     const have = new Set(sentIds());
     for (const r of awayDone()) {
-      const a = awayRound(r.id); if (!a || a.game !== "stroke" || !hasBoard(a.layout) || have.has(r.id) || r.id === skip || !(r.tee >= 0 && r.tee <= 2 && r.diff >= 0 && r.diff <= 3)) continue;
-      try { await postAway(a, r.id, { name: name.trim().slice(0, 20), value: r.toPar, note: "", date: r.date }, r.tee, r.diff); n++; } catch (e) { if (!/ 409/.test(String(e))) break; }
+      const a = have.has(r.id) || r.id === skip ? null : sendable(r); if (!a) continue;
+      try { await postAway(a, r.id, { name: r.name!.trim().slice(0, 20), value: r.toPar, note: "", date: r.date }, r.tee, r.diff); n++; }
+      catch (e) { const code = Number(/post (\d{3})/.exec(String(e))?.[1] ?? 0); if (code !== 409) { if (code >= 400 && code < 500 && code !== 429) { change(r.id, { no: (r.no ?? 0) + 1 }); continue; } break; } }
       markSent(r.id);
     }
   } finally { sending = false; }

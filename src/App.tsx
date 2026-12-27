@@ -14,7 +14,7 @@ import { FIELD_SIZE, medalFor, doneWithMedals, medalKey, medalScores, METALS, nt
 import {SchoolMark} from "./SchoolMark";
 import { Boards, MainBoard, VersusCard, WaitingNote } from "./Compete";
 import { BadgeWall, EventCard, TourList, TrophyCase, useCareer } from "./CareerTours";
-import { loadAway, AWAY, awayId, awayRound, hasBoard, layoutName, postAway, saveAway, teeOffAway, type AwayCourse, type AwayGame, type AwayLayout, awayTip, markSent, resendAway, wasSent } from "./away";
+import { loadAway, AWAY, awayId, awayRound, hasBoard, layoutName, nameAway, postAway, saveAway, teeOffAway, type AwayCourse, type AwayGame, type AwayLayout, awayTip, markSent, resendAway, wasSent } from "./away";
 import { AwayBoard, AwayPage } from "./AwayPage";
 import { GUESTS, currentSeason, guestScore, invite, inviteId, inviteSeed, inviteState, seasonState, shortNames, teamScore, type Invite, type InviteKind } from "./invitational";
 import { InviteCard, InvitePicker, InviteStrip, SeasonCard } from "./InvitePicker";
@@ -468,6 +468,7 @@ export default function App() {
     if (!entry?.eligible || !name || posting === "done" || postingRound.current === entry.id) return;
     postingRound.current = entry.id; setPosting("busy");
     try {
+      if (aw) nameAway(entry.id, name);
       if (aw) await postAway(aw, entry.id, { name, value: entry.model.toPar, note: "", date: entry.date }, entry.tee, DIFFS.indexOf(entry.diff)), markSent(entry.id);
       else { await postScore(entry.id, { name, toPar: entry.model.toPar, total: entry.model.total, tee: entry.tee, date: entry.date }, DIFFS.indexOf(entry.diff)); clearPendingScore(entry.id); }
       if (postingRound.current === entry.id) { setMyName(name); setPosting("done"); }
@@ -483,8 +484,8 @@ export default function App() {
 
   // Scores the boards missed earlier go up when the game opens and after each round. Not on every name change: the box fires per letter.
   const nameNow = useRef(myName); nameNow.current = myName;
-  const sendWaiting = async () => { const nm = nameNow.current; await flushPendingScores(); if (nm.trim()) { await resendAway(nm, postingRound.current ?? ""); await sync(nm); } };
-  useEffect(() => { void flushPendingScores(); if (myName.trim()) { void resendAway(myName, finishedScore?.id); void sync(myName); } }, [finishedScore?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const sendWaiting = async () => { const nm = nameNow.current; await flushPendingScores(); await resendAway(postingRound.current ?? ""); if (nm.trim()) await sync(nm); };
+  useEffect(() => { void flushPendingScores(); void resendAway(finishedScore?.id); if (myName.trim()) void sync(myName); }, [finishedScore?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // Signal came back, or the player came back to the game.
   useEffect(() => { const go = () => { if (document.visibilityState !== "hidden" && navigator.onLine !== false) void sendWaiting(); }; window.addEventListener("online", go); document.addEventListener("visibilitychange", go); return () => { window.removeEventListener("online", go); document.removeEventListener("visibilitychange", go); }; }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { const id = finishedScore?.id; if (posting !== "error" || !id) return; const look = () => { if (awayRound(id) ? wasSent(id) : !pendingScores().some((x) => x.id === id)) setPosting("done"); }; window.addEventListener(WAITING_EVENT, look); look(); return () => window.removeEventListener(WAITING_EVENT, look); }, [posting, finishedScore?.id]);
@@ -574,7 +575,7 @@ export default function App() {
           tell(`${roundLabel}: ${fmtToPar(tp)}. ${res ? boardLine(res.b) : ""}`);
         } else if (away) {
           const st = vs ? versusState(vs, seed, nh, roundLayout()) : null;
-          if (!mixed) saveAway({ id: roundId.current, tee: teeIdx, diff: DIFFS.indexOf(diff), date, toPar: tp, total: nh.reduce((t, x) => t + (x.score ?? 0), 0), won: !!st?.won });
+          if (!mixed) saveAway({ id: roundId.current, tee: teeIdx, diff: DIFFS.indexOf(diff), date, toPar: tp, total: nh.reduce((t, x) => t + (x.score ?? 0), 0), won: !!st?.won, name: myName.trim() });
           tell(vs && st ? `${vs.title}: ${st.line}.` : `${roundLabel}: ${fmtToPar(tp)}.`);
         } else if (inv) {
           const st = inviteState(inv, seed, nh, roundLayout(), coursePar()); let msg = `${inv.title}: ${st.line}.`;
