@@ -6,6 +6,7 @@ import {bonus, routes, schools, schoolBag, standings} from "./bonus28";
 import {PROS, proBag, tourPro} from "./tour";
 import { tourBoard, tourEvent, tourLine, type TourBoard } from "./tourfield";
 import { TourStrip, TourTable } from "./TourBoard";
+import { backLine, HoleBoard, Tower, wordFor, type Between } from "./road/Boards";
 import { Award, Crest, EV_ART, ModeMark } from "./Emblems";
 import { MODES, modeById } from "./modes";
 import { PlayerLookup, Ramp, Sec, SwingPick, TeePick } from "./Pickers";
@@ -141,6 +142,7 @@ export default function App() {
   const roadEv = roadRound(roundId.current); // Road to the Tour: its own golfer, clubs, tees and swing
   const [road, setRoad] = useState<Road | undefined>(save0.road), [roadOpen, setRoadOpen] = useState(false), [roadLast, setRoadLast] = useState<RoadBoard | null>(null), [roadBusy, setRoadBusy] = useState("");
   const roadMe = useMemo(() => roadEv && road ? roadGolfer(road) : null, [roadEv?.id, road]);
+  const [between, setBetween] = useState<Between | null>(null), betweenGo = useRef<(() => void) | null>(null), [towerLeft, setTowerLeft] = useState(false); // Road to the Tour: the board between holes, and which side the small one sits on
   const roadHue = roadEv && road ? roadColors(road) : null;
   const vs = versus(roundId.current);
   const inv = invite(roundId.current);
@@ -519,7 +521,8 @@ export default function App() {
         setFinishedScore({ id: roundId.current, date, tee: teeIdx, diff, mixed: (full18 || awayPost) && mixed, eligible: (full18 || awayPost) && !mixed, again: roundId.current, ev: event && !daily ? event as Event : null, model: scorecard(nh, roundLayout(), roundLabel) });
         postingRound.current = null;
         setScoreName(myName.trim()); setPosting("idle");
-        if (roared.current > Date.now() - 2500) { const id = roundId.current; setTimeout(() => { if (roundId.current === id) setSheet((c) => c ?? "scorecard"); }, 1900); } // let the crowd have its moment
+        if (roadEv) { const id = roundId.current; setTimeout(() => { if (roundId.current === id) roadHome(); }, roared.current > Date.now() - 2500 ? 2300 : 1300); }
+        else if (roared.current > Date.now() - 2500) { const id = roundId.current; setTimeout(() => { if (roundId.current === id) setSheet((c) => c ?? "scorecard"); }, 1900); } // let the crowd have its moment
         else setSheet("scorecard");
         const tp = toRoundPar(nh); let place = 0, stand: Standing | null = null, said = "", openedNow = "";
         const roadPars = getGeos().map((g) => g.hole.par), roadEnd = roadEv && road ? roadBoard(road, roadEv, nh, roadPars) : null;
@@ -599,7 +602,11 @@ export default function App() {
         const nextBall = freshBall(nextHole), nextCond = getConditions(nextHole, nextCourse);
         checkpoint(next, nh, nextBall, autoSetup(nextHole, nextBall, clubs, nextCond.wind, diff), nextHole, nextCond);
         const advancingRound = roundId.current;
-        setTimeout(() => { if (roundId.current === advancingRound) setHoleIdx((cur) => cur === holeIdx ? next : cur); }, 2600); // unless the player already picked another hole
+        const advance = () => { if (roundId.current === advancingRound) setHoleIdx((cur) => cur === holeIdx ? next : cur); };
+        if (roadEv && road) { // Road to the Tour shows the whole board first, then moves on
+          const pars = getGeos().map((g) => g.hole.par), score = out.holeRec.score ?? 0, won = score - h.par, x: Between = { prev: asTour(roadBoard(road, roadEv, holes, pars)), now: asTour(roadBoard(road, roadEv, nh, pars)), word: wordFor(score, h.par), bits: score === 1 ? 44 : won <= -2 ? 28 : won === -1 ? 14 : 0, course: roadEv.course, next: nextGeo.hole.n, left: nh.filter((q) => q.score === null).length };
+          betweenGo.current = advance; setTimeout(() => { if (roundId.current === advancingRound && betweenGo.current === advance) setBetween(x); }, roared.current > Date.now() - 2500 ? 2000 : 950);
+        } else setTimeout(advance, 2600); // unless the player already picked another hole
         if (trial && !night && !event && holeIdx === 8 && next === 9) setTimeout(() => { if (roundId.current === advancingRound) setSheet("turn"); }, 2700);
       }
     } else {
@@ -620,6 +627,7 @@ export default function App() {
   const leaveNight = () => { if (!night && !tiger) return; setCourseMode(false); setNight(false); setFrozen(false); setChip(null); };
   const startQuick = (n: 9 | 18, back: boolean) => {
     clearResume();
+    betweenGo.current = null; setBetween(null);
     if (event) endEvent(); leaveNight(); setChip(null); setFinishedScore(null); setCourseMode(false); setBackNine(back); setTrial(false); setHomeMenu("main");
     setHoles(n === 9 ? emptyHoles().slice(0, 9) : emptyHoles()); setTempoRead(""); roundId.current = (n === 9 ? (back ? "back9-" : "front9-") : "") + Math.random().toString(36).slice(2);
     setHoleIdx(0); setBall(freshBall(holeCtx(back ? 9 : 0, teeIdx))); setSheet(null);
@@ -664,6 +672,7 @@ export default function App() {
     roundId.current = id + Math.random().toString(36).slice(2, 9); setSeed(set.seed); setBall(freshBall(holeCtx(0, set.tee, majorPin(round, 0, getGeos()[0].hole.pins.length))));
     setChip({ text: `Round ${round + 1} of 4. ${round === 1 ? "The cut comes after this one." : round === 3 ? "Final round." : `${TEES[set.tee]} tees, ${DIFFS[set.diff]}.`}`, key: Date.now() });
   };
+  const roadHome = () => { setSheet(null); setHomeMenu("main"); setHome(true); setRoadOpen(true); };
   const keepRoad = (r: Road | undefined) => { const gone = !r || r.fresh; if (gone && roadEv && !finishedScore) { clearResume(); setHoles(emptyHoles()); roundId.current = Math.random().toString(36).slice(2); setHoleIdx(0); setCourseMode(false); } if (gone) setRoadLast(null); save.road = r; setRoad(r); persist(save); };
   const startRoad = async (ev: RoadEvent) => {
     if (!road || roadBusy || !canRoad(road, ev)) return; const id = roadId(ev), r = awayRound(id); if (!r) return;
@@ -835,12 +844,12 @@ export default function App() {
   useEffect(() => { if (!chip || inCard) return; const t = setTimeout(() => setChip(null), chip.why || chip.call ? 6500 : 4500); return () => clearTimeout(t); }, [chip, inCard]);
   if (islandOpen) return <Suspense fallback={<div className="app" role="status" />}><IslandGreen clubs={bagToClubs(prof.bag)} tee={teeIdx} diff={diff} swingMode={swingMode} sfx={sfx} haptics={haptics} golfer={golfer} name={myName} ballColor={ballColor} close={() => setIslandOpen(false)} /></Suspense>;
   return (
-    <div className={(home && !setupOpen ? "app is-home" : "app") + (away && !home ? " away-on" : "") + (hudOpen ? " hud-open" : "") + (meterActive ? " map-lock" : "") + (crowdUp.level ? ` crowd-${crowdUp.level}` : "") + (burst && burst.kind === "roar" && !home ? ` roar-${burst.key % 2}` : "") + (finishedScore && (sheet === "scorecard" || sheet === "awards") ? " is-done" : "")} style={away && !home ? { "--c1": roadHue?.c1 ?? away.course.c1, "--c2": roadHue ? shade(roadHue.c1, 1.45) : away.course.c2, "--ink": roadHue ? "#ffffff" : away.course.ink, "--hi": away.course.hi, "--bf": away.course.font } as CSSProperties : undefined}>
+    <div className={(home && !setupOpen ? "app is-home" : "app") + (away && !home ? " away-on" : "") + (roadEv && !home && !setupOpen ? " road-on" : "") + (hudOpen ? " hud-open" : "") + (meterActive ? " map-lock" : "") + (crowdUp.level ? ` crowd-${crowdUp.level}` : "") + (burst && burst.kind === "roar" && !home ? ` roar-${burst.key % 2}` : "") + (finishedScore && (sheet === "scorecard" || sheet === "awards") ? " is-done" : "")} style={away && !home ? { "--c1": roadHue?.c1 ?? away.course.c1, "--c2": roadHue ? shade(roadHue.c1, 1.45) : away.course.c2, "--ink": roadHue ? "#ffffff" : away.course.ink, "--hi": away.course.hi, "--bf": away.course.font } as CSSProperties : undefined}>
       {rangeOpen && <Suspense fallback={<div role="status">Loading range…</div>}><SmashRange close={()=>setRangeOpen(false)}/></Suspense>}
       {intro && !flight && !night && !away && <Heritage hole={courseHoleIdx} tee={teeIdx} cup={h.cup} onDone={()=>setIntro(false)}/>}
       {fly !== null && !flight && <Heritage hole={fly} tee={teeIdx} cup={dayGeos()[fly].center} geos={dayGeos()} onDone={() => setFly(null)} />}
       <MapCanvas h={h} ball={ball} clubs={clubs} s={s} wind={wind} diff={diff} shape={shape} boost={boost}
-        flight={flight} onImpact={onImpact} onFlightDone={onFlightDone} onAim={onAim} onPuttPreview={setDragPace} showRead={showRead} puttReadMode={puttReadMode} ballColor={ballColor} night={night} frozen={frozen} zoom={putt ? puttZoom : 1} meter={swingMode === "Meter"} />
+        flight={flight} onImpact={onImpact} onFlightDone={onFlightDone} onAim={onAim} onPuttPreview={setDragPace} showRead={showRead} puttReadMode={puttReadMode} ballColor={ballColor} onSide={roadEv ? setTowerLeft : undefined} night={night} frozen={frozen} zoom={putt ? puttZoom : 1} meter={swingMode === "Meter"} />
 
       {crowdOn && !home && (pro >= 0 || maj || inv || roadEv?.big) && <Crowd m={crowdUp} burst={burst} sound={sfx} />}
       {/* Stack the result below the actual HUD height, even when expanded. */}
@@ -849,7 +858,7 @@ export default function App() {
         <div className="hud-row">
           <span className="hud-hole"><b><i>{night ? (frozen ? "Frozen " : "Night ") : "Hole "}</i>{h.g.hole.n}</b><small>Par {h.par}</small></span>
           <span className={elevation ? "hud-dist has-putt-read" : "hud-dist"}><b>{fmtDist(toPin, onGreen)}</b><small>{putt ? (slopeLabel ? `${slopeLabel}${guideFt !== null ? ` · ~${guideFt} ft (est.)` : ""}` : "to the cup") : `Aim ${Math.round(pl.raw)} · plays ${Math.round(pl.pl)}`}</small></span>
-          <span className="hud-right"><b className="hud-score">{fmtToPar(scoreTP)}</b>{turfNote && <small>{turfNote}</small>}</span>
+          <span className="hud-right"><b className="hud-score">{roadEv && tourNow ? backLine(tourNow) : fmtToPar(scoreTP)}</b>{turfNote && <small>{turfNote}</small>}</span>
         </div>
         <div className="hud-bar" aria-hidden="true"><i style={{ width: `${Math.max(2, Math.min(100, 100 * (1 - dist(ball.pos, h.cup) / Math.max(1, dist(h.tee, h.cup)))))}%` }} /></div>
         {!event && <div className={footCls}>{sayEl}<span>{inv && crowd.level ? <CrowdLine m={crowd} /> : night ? (frozen ? FROZEN_NAMES[h.g.hole.n - 1] : NIGHT_ROUTE[h.g.hole.n - 1]?.name) ?? "" : `${h.g.hole.yd[teeIdx]} yd · ${pro >= 0 ? "Black" : teeLabel(teeIdx, ladies)} tees`}</span><span>{ball.strokes ? `Shot ${ball.strokes + 1}` : "On the tee"}</span></div>}
@@ -878,7 +887,8 @@ export default function App() {
         )}
       </button>}
       {!setupOpen && !home && majNow && !finishedScore && <MajorStrip b={majNow} open={() => { setHudOpen(false); setSheet("leaders"); }} />}
-      {!setupOpen && !home && tourNow && <TourStrip b={tourNow} open={() => { setHudOpen(false); setSheet("leaders"); }} />}
+      {!setupOpen && !home && tourNow && roadEv && <Tower b={tourNow} left={towerLeft} away={meterActive || !!flight || ball.holed} open={() => { setHudOpen(false); setSheet("leaders"); }} />}
+      {!setupOpen && !home && tourNow && !roadEv && <TourStrip b={tourNow} open={() => { setHudOpen(false); setSheet("leaders"); }} />}
       {!setupOpen && invState && inv && <InviteStrip v={inv} st={invState} open={() => { setHudOpen(false); setSheet("leaders"); }} />}
       {!setupOpen && hudOpen && <button type="button" className="hud-scorecard" onClick={openScorecard}>Scorecard</button>}
 
@@ -886,7 +896,7 @@ export default function App() {
       {inCard && sayKind === "call" && firstHole && <button type="button" className="say-hide" style={{ top: footTop }} aria-label="Hide commentary" onClick={() => { pickCalls(false); pickQuip(false); setChip({ text: "Commentary is off. You can turn it back on in Options.", key: Date.now(), shotHole: h }); }}>Hide</button>}
       </div>
 
-      {!setupOpen && !putt && !ball.holed && <WindDial deg={windArrowDeg(wind, norm(ball.pos, target))} range={cond.windRangeLabel} meter={swingMode === "Meter"} />}
+      {!setupOpen && !putt && !ball.holed && <WindDial deg={windArrowDeg(wind, norm(ball.pos, target))} range={cond.windRangeLabel} from={cond.fromDeg} meter={swingMode === "Meter"} />}
 
       {/* side buttons */}
       {!setupOpen && <div className={"side" + (meterActive ? " side-locked" : "")} aria-hidden={meterActive || undefined}>
@@ -951,6 +961,8 @@ export default function App() {
         </button>
       </div>}
 
+      {between && !home && <HoleBoard x={between} done={() => { setBetween(null); const go = betweenGo.current; betweenGo.current = null; go?.(); }} />}
+
       {/* one sheet at a time */}
       {sheet && <div className="scrim" onClick={() => setSheet(null)} />}
       {sheet === "install" && (
@@ -1010,7 +1022,7 @@ export default function App() {
               </>}
             </div>
           )}
-          {finishedScore && <div className="next-bar"><button type="button" className="primary next-btn" onClick={() => { if (roadRound(finishedScore.again)) { setSheet(null); setHomeMenu("main"); setHome(true); setRoadOpen(true); } else setSheet("awards"); }}>Next ›</button></div>}
+          {finishedScore && <div className="next-bar"><button type="button" className="primary next-btn" onClick={() => { if (roadRound(finishedScore.again)) roadHome(); else setSheet("awards"); }}>Next ›</button></div>}
         </div>
       )}
       {sheet === "awards" && finishedScore && (() => {
@@ -1386,7 +1398,7 @@ export default function App() {
           </div>
         );
       })()}
-      {roadOpen && !setupOpen && <Suspense fallback={<div className="road" role="status" />}><RoadPage road={road} keep={keepRoad} start={(e) => { void startRoad(e); }} busy={roadBusy} playing={!!roadEv && !finishedScore && home} resume={() => { setRoadOpen(false); setHome(false); setSheet(null); }} last={roadLast} name={myName} close={() => setRoadOpen(false)} /></Suspense>}
+      {roadOpen && !setupOpen && <Suspense fallback={<div className="road" role="status" />}><RoadPage road={road} keep={keepRoad} start={(e) => { void startRoad(e); }} busy={roadBusy} playing={!!roadEv && !finishedScore && home} resume={() => { setRoadOpen(false); setHome(false); setSheet(null); }} last={roadLast} card={finishedScore && roadRound(finishedScore.again) ? () => { setRoadOpen(false); setHome(false); setSheet("scorecard"); } : undefined} name={myName} close={() => setRoadOpen(false)} /></Suspense>}
       {setupOpen && (
         <div className="setup setup-a">
           <small className="sa-kicker">Player setup</small>

@@ -16,6 +16,7 @@ export type PuttReadMode = "beads" | "contours" | "off";
 export interface Flight { r: ShotResult; t0: number; d1: number; d2: number; }
 interface Props {
   h: HoleCtx; ball: BallState; clubs: Club[]; s: Setup; wind: Wind; diff: Diff; shape: string; boost: boolean;
+  /** True when the small leaderboard should sit on the left, because the pin, ball or aim is up in the right corner. */ onSide?: (left: boolean) => void;
   onImpact?: (stage: "land" | "cup", lie: Lie) => void;
   flight: Flight | null; onFlightDone: () => void; onAim: (p: Pt, ft?: number) => void; onPuttPreview?: (ft: number | null) => void; showRead: boolean; puttReadMode: PuttReadMode; ballColor?: string; night?: boolean; frozen?: boolean; zoom?: number; meter?: boolean; still?: boolean;
 }
@@ -140,7 +141,7 @@ function drawCourse(ctx: CanvasRenderingContext2D, g: Geo, holeIdx: number, X: (
 
 export default function MapCanvas(p: Props) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
-  const cvRef = useRef<HTMLCanvasElement | null>(null);
+  const cvRef = useRef<HTMLCanvasElement | null>(null), sideRef = useRef<boolean | null>(null);
   const baseRef = useRef<{ key: string; cv: HTMLCanvasElement | null }>({ key: "", cv: null });
   const sizeRef = useRef({ w: 390, h: 700, dpr: 2, safeB: 0, safeT: 0 });
   const aimRef = useRef<Pt | null>(null); // live aim while dragging
@@ -280,6 +281,10 @@ export default function MapCanvas(p: Props) {
       else { ctx.moveTo(X(from), Y(from)); ctx.lineTo(X(land), Y(land)); }
       if (impact) ctx.lineTo(X(land), Y(land));
       ctx.lineTo(X(end), Y(end)); ctx.stroke();
+    }
+    if (P.onSide && !P.flight) { // keep the leaderboard off the pin, the ball and the aim point
+      const near = [P.h.cup, ball.pos, aimRef.current || P.s.aim].map((q) => [X(q), Y(q)]).filter((q) => q[1] < 240), left = near.some((q) => q[0] > W - 172) && !near.some((q) => q[0] < 172) || (putt && dist(ball.pos, P.h.cup) < 32);
+      if (sideRef.current !== left) { sideRef.current = left; setTimeout(() => propsRef.current.onSide?.(left), 0); }
     }
     // pin
     const cx = X(P.h.cup), cy = Y(P.h.cup), CUP = green ? 8 : 3, F = P.flight, line = F && isPuttRoll(F.r) ? rollLine(F.r.path!, F.r.holed) : null;
