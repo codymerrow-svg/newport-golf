@@ -76,7 +76,7 @@ export type Lie = "tee" | "fairway" | "rough" | "sand" | "water" | "green" | "fr
 export const LIE_LABEL: Record<Lie, string> = { tee: "Tee box", fairway: "Fairway", rough: "Rough", sand: "Bunker", water: "Water", green: "Green", fringe: "Fringe", trees: "Trees", ob: "Out of bounds" };
 export const B62 = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
-export interface Club { sandFactor?: number; id: string; short: string; name: string; carry: number; roll: number; disp: number; apex: number; lr: number; sb: number; sp: number; }
+export interface Club { sandFactor?: number; /** share of the extra spread kept in rough, sand and trees; under 1 helps */ trouble?: number; id: string; short: string; name: string; carry: number; roll: number; disp: number; apex: number; lr: number; sb: number; sp: number; }
 export const BASE_CLUBS: [string, string, string, number, number, number, number][] = [
   ["D", "Dr", "Driver", 230, 0.11, 0.068, 32], ["3W", "3w", "3 Wood", 210, 0.09, 0.064, 30], ["5W", "5w", "5 Wood", 195, 0.08, 0.06, 30],
   ["4H", "4h", "4 Hybrid", 180, 0.065, 0.058, 29], ["5i", "5i", "5 Iron", 170, 0.055, 0.056, 28], ["6i", "6i", "6 Iron", 160, 0.05, 0.054, 28],
@@ -217,7 +217,7 @@ export function carryMult(lie: Lie, c: Club): number {
   if (lie === "trees") return 0.55;
   return 1;
 }
-export function dispMult(lie: Lie, c: Club): number { const base: Record<Lie, number> = { tee: 0.9, fairway: 1, fringe: 1, green: 1, rough: 1.45, sand: 1.9, trees: 2.4, water: 1, ob: 1 }; let m = base[lie]; if (lie === "sand" && WEDGES.indexOf(c.id) >= 0) m = 1.45; if (c.id === "D" && lie !== "tee") m *= 1.25; return m * c.sp * (lie === "sand" ? c.sandFactor ?? 1 : 1); }
+export function dispMult(lie: Lie, c: Club): number { const base: Record<Lie, number> = { tee: 0.9, fairway: 1, fringe: 1, green: 1, rough: 1.45, sand: 1.9, trees: 2.4, water: 1, ob: 1 }; let m = base[lie]; if (lie === "sand" && WEDGES.indexOf(c.id) >= 0) m = 1.45; if (c.trouble && m > 1) m = 1 + (m - 1) * c.trouble; if (c.id === "D" && lie !== "tee") m *= 1.25; return m * c.sp * (lie === "sand" ? c.sandFactor ?? 1 : 1); }
 export function rollMult(lie: Lie): number { const m: Record<Lie, number> = { tee: 1, fairway: 1, fringe: 0.8, green: 0.55, rough: 0.3, sand: 0, water: 0, trees: 0.15, ob: 0 }; return m[lie]; }
 
 export interface Wind { mph: number; v: Pt; tempF: number; fairwayRollMult?: number; roughCarryMult?: number; greenFrictionMult?: number; }

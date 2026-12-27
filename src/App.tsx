@@ -53,7 +53,7 @@ import { emptySave, storage } from "./engine/save";
 import { EVENTS, Event, unlocked, wonKey, roundPrefix, pinFor, bestIn, DailyEvent, dailyLoop, localDateKey, dailyKey, dailyRoundId, dailyResult, dailyStreak, dailyAward, dailyResultText , fmtDate } from "./season";
 import { bagFromDriver, tidyBag, DRIVER_MIN, DRIVER_MAX } from "./bag";
 import { BagEntry } from "./engine/save";
-import { asTour, finish as finishRoad, golfer as roadGolfer, nextEvent as nextRoad, roadBoard, roadDiff, roadId, roadRound, type Board as RoadBoard, type Road, type RoadEvent } from "./road/rules";
+import { asTour, finish as finishRoad, golfer as roadGolfer, canPlay as canRoad, roadBoard, roadDiff, roadId, roadRound, type Board as RoadBoard, type Road, type RoadEvent } from "./road/rules";
 import { colorsOf as roadColors, shade } from "./road/colors";
 import { finishMajorRound, keepMajor, loadMajor, majorBoard, majorId, majorPin, majorRound, newTag, setupOf, MAJOR } from "./major";
 import { boardLine, MajorPage, MajorResult, MajorStrip, MajorTable } from "./MajorPage";
@@ -377,6 +377,7 @@ export default function App() {
   };
   const onMeter = (pPos: number, acc: number, tempo: string) => {
     setTempoRead(tempo);
+    acc *= roadMe?.calm ?? 1; // a shirt in Road to the Tour makes the meter more forgiving
     const miss = pPos > 1 || Math.abs(acc) > (METER_TOL[diff] ?? 0.03);
     setMeterActive(false); setMeterMiss(miss); hit(meterOutcome(pPos, acc, diff, putt), !miss);
   };
@@ -665,7 +666,7 @@ export default function App() {
   };
   const keepRoad = (r: Road | undefined) => { if (!r && roadEv && !finishedScore) { clearResume(); setHoles(emptyHoles()); roundId.current = Math.random().toString(36).slice(2); setHoleIdx(0); setCourseMode(false); } if (!r) setRoadLast(null); save.road = r; setRoad(r); persist(save); };
   const startRoad = async (ev: RoadEvent) => {
-    if (!road || roadBusy || nextRoad(road)?.id !== ev.id) return; const id = roadId(ev), r = awayRound(id); if (!r) return;
+    if (!road || roadBusy || !canRoad(road, ev)) return; const id = roadId(ev), r = awayRound(id); if (!r) return;
     if (ev.course !== "newport") { setRoadBusy("Getting the course ready"); try { await loadAway(ev.course); } catch { setRoadBusy(""); setChip({ text: "That course didn't load. Check your signal and try again.", key: Date.now() }); return; } setRoadBusy(""); }
     startQuick(18, false); if (!teeOffAway(r)) return; setRoadOpen(false); setRoadLast(null); setHome(false);
     setIntro(false); setHoles(emptyHoles().slice(0, r.order.length)); roundId.current = id + Math.random().toString(36).slice(2); setSeed(Math.floor(Math.random() * 1e9)); setBall(freshBall(holeCtx(0, ev.tee)));
