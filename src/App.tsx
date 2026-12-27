@@ -237,6 +237,8 @@ export default function App() {
   const [backNine, setBackNine] = useState(resume?.backNine ?? false);
   const [trial, setTrial] = useState(!!resume?.id.startsWith("trial27-")); // 2027 Trial: back nine first, then the front // Quick round: holes 10-18
   const [rangeOpen,setRangeOpen]=useState(false);
+  const [teeSheet,setTeeSheet]=useState(false); // course managers' pricing simulator, its own page behind a code
+  useEffect(()=>{if(!teeSheet)return;const on=(e:MessageEvent)=>{if(e.origin===location.origin&&e.data==='teesheet-close')setTeeSheet(false)};window.addEventListener('message',on);return()=>window.removeEventListener('message',on)},[teeSheet]);
   const [islandOpen, setIslandOpen] = useState(false);
   const [homeMenu, setHomeMenu] = useState<string>("main"); // Frozen Open rides on the Night Nine flow (9 fixed holes)
   const daily = event && "dateKey" in event ? event : null;
@@ -851,6 +853,7 @@ export default function App() {
   if (islandOpen) return <Suspense fallback={<div className="app" role="status" />}><IslandGreen clubs={bagToClubs(prof.bag)} tee={teeIdx} diff={diff} swingMode={swingMode} sfx={sfx} haptics={haptics} golfer={golfer} name={myName} ballColor={ballColor} close={() => setIslandOpen(false)} /></Suspense>;
   return (
     <div className={(home && !setupOpen ? "app is-home" : "app") + (away && !home ? " away-on" : "") + (roadEv && !home && !setupOpen ? " road-on" : "") + (hudOpen ? " hud-open" : "") + (meterActive ? " map-lock" : "") + (crowdUp.level ? ` crowd-${crowdUp.level}` : "") + (burst && burst.kind === "roar" && !home ? ` roar-${burst.key % 2}` : "") + (finishedScore && (sheet === "scorecard" || sheet === "awards") ? " is-done" : "")} style={away && !home ? { "--c1": roadHue?.c1 ?? away.course.c1, "--c2": roadHue ? shade(roadHue.c1, 1.45) : away.course.c2, "--ink": roadHue ? "#ffffff" : away.course.ink, "--hi": away.course.hi, "--bf": away.course.font } as CSSProperties : undefined}>
+      {teeSheet && <iframe className="tee-sheet" src="./teesheet.html" title="Newport Tee Sheet Simulator"/>}
       {rangeOpen && <Suspense fallback={<div role="status">Loading range…</div>}><SmashRange close={()=>setRangeOpen(false)}/></Suspense>}
       {intro && !flight && !night && !away && <Heritage hole={courseHoleIdx} tee={teeIdx} cup={h.cup} onDone={(ended)=>{setIntro(false);if(!ended && holeIdx<holesInRound-1)setFlyAsk(true)}}/>}
       {foul && !home && !setupOpen && !sheet && <div key={foul.key} className="foul" role="alert"><small>{foul.why}</small><b>Penalty</b><strong>+{foul.n} {foul.n === 1 ? "stroke" : "strokes"}</strong><span>{foul.next}</span></div>}
@@ -1342,6 +1345,7 @@ export default function App() {
           ] : homeMenu==="horizon" ? [
             {label:"2027",tip:"All 18, back nine first. Grab and go at the turn.",mark:"trial",act:go(startTrial)},
             {label:"2028",tip:"The redesigned course. Three setups to pick from.",mark:"horizon",act:()=>setHomeMenu("routes")},
+            {label:"Tee sheet simulator",tip:"Prices, tee times and carts. For course managers, code needed.",mark:"boards",act:()=>setTeeSheet(true)},
             {label:"‹ Back",tip:"Bonus",act:()=>setHomeMenu("bonus")},
           ] : homeMenu==="schools" || homeMenu==="routes" ? [
             ...(homeMenu==="schools" ? schools.map((s,i)=>({label:s[0],tip:s[3],act:go(()=>startSpecial("sugar",i))}))
