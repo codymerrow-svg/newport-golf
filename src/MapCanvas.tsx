@@ -18,8 +18,10 @@ interface Props {
   h: HoleCtx; ball: BallState; clubs: Club[]; s: Setup; wind: Wind; diff: Diff; shape: string; boost: boolean;
   /** True when the small leaderboard should sit on the left, because the pin, ball or aim is up in the right corner. */ onSide?: (left: boolean) => void;
   onImpact?: (stage: "land" | "cup", lie: Lie) => void;
+  celebration?: { tier: CelebrationTier; key: number } | null;
   flight: Flight | null; onFlightDone: () => void; onAim: (p: Pt, ft?: number) => void; onPuttPreview?: (ft: number | null) => void; showRead: boolean; puttReadMode: PuttReadMode; ballColor?: string; night?: boolean; frozen?: boolean; zoom?: number; meter?: boolean; still?: boolean;
 }
+export type CelebrationTier = "birdie" | "eagle" | "ace";
 type Impact = { stage: "land" | "cup"; lie: Lie; pos: Pt; at: number };
 const IMPACT_MS = 320;
 function drawImpact(ctx: CanvasRenderingContext2D, impact: Impact, x: number, y: number, elapsed: number, reduced: boolean) {
@@ -45,7 +47,7 @@ function drawImpact(ctx: CanvasRenderingContext2D, impact: Impact, x: number, y:
   ctx.restore();
 }
 interface BurstParticle { active: boolean; x: number; y: number; vx: number; vy: number; r: number; at: number; life: number; color: string; gravity: number; grow: number; }
-const BURST_POOL = 32;
+const BURST_POOL = 80;
 function createBurstPool(): BurstParticle[] {
   return Array.from({ length: BURST_POOL }, () => ({ active: false, x: 0, y: 0, vx: 0, vy: 0, r: 2, at: 0, life: 300, color: "#fff", gravity: 0, grow: 0 }));
 }
@@ -84,6 +86,29 @@ function spawnBurst(pool: BurstParticle[], stage: Impact["stage"], lie: Lie, x: 
     spawned++;
   }
 }
+function spawnCelebrationBurst(pool: BurstParticle[], tier: CelebrationTier, x: number, y: number, now: number) {
+  const count = tier === "ace" ? 80 : tier === "eagle" ? 44 : 26;
+  const speedMin = tier === "birdie" ? 40 : 60;
+  const speedMax = tier === "birdie" ? 125 : tier === "eagle" ? 155 : 190;
+  const lifeMin = tier === "birdie" ? 750 : 1100;
+  const lifeMax = tier === "ace" ? 2000 : tier === "eagle" ? 1600 : 1150;
+  const colors = ["#ffd21f", "#e3262e", "#ffffff", "#1d5fd1", "#0b3d2a"]; // strong enough to show on a green
+  let spawned = 0;
+  for (let i = 0; i < pool.length && spawned < count; i++) {
+    const p = pool[i];
+    if (p.active && tier !== "ace") continue;
+    const angle = (spawned / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
+    const spd = speedMin + Math.random() * (speedMax - speedMin);
+    p.active = true; p.x = x; p.y = y;
+    p.vx = Math.cos(angle) * spd;
+    p.vy = Math.sin(angle) * spd - 38;
+    p.r = 2.6 + Math.random() * 2.2;
+    p.at = now; p.life = lifeMin + Math.random() * (lifeMax - lifeMin);
+    p.color = colors[spawned % colors.length];
+    p.gravity = 95; p.grow = 0;
+    spawned++;
+  }
+}
 function drawBursts(ctx: CanvasRenderingContext2D, pool: BurstParticle[], now: number): boolean {
   let any = false;
   ctx.save();
@@ -96,7 +121,7 @@ function drawBursts(ctx: CanvasRenderingContext2D, pool: BurstParticle[], now: n
     const dt = elapsed / 1000, u = elapsed / p.life;
     const px = p.x + p.vx * dt;
     const py = p.y + p.vy * dt + 0.5 * p.gravity * dt * dt;
-    ctx.globalAlpha = Math.max(0, (1 - u) * 0.92);
+    ctx.globalAlpha = p.grow === 0 ? Math.min(1, (1 - u) * 2.5) : Math.max(0, (1 - u) * 0.92);
     ctx.fillStyle = p.color;
     ctx.beginPath();
     ctx.arc(px, py, p.r + p.grow * u, 0, Math.PI * 2);
@@ -216,6 +241,7 @@ export default function MapCanvas(p: Props) {
   const doneRef = useRef<ShotResult | null>(null);
   const impacts = useRef<{ result: ShotResult | null; seen: Set<string>; rings: Impact[] }>({ result: null, seen: new Set(), rings: [] });
   const burstPool = useRef<BurstParticle[]>(createBurstPool());
+  const celebSeenRef = useRef<number>(0);
   const puttSmoothRef = useRef<{ sx: number; sy: number; tx: number; ty: number; t: number } | null>(null);
   const propsRef = useRef(p); propsRef.current = p;
 
@@ -432,6 +458,14 @@ export default function MapCanvas(p: Props) {
     const now = performance.now(), reduceImpact = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const fx = impacts.current;
     if (F && fx.result !== F.r) { fx.result = F.r; fx.seen.clear(); fx.rings = []; }
+    if (P.celebration && celebSeenRef.current !== P.celebration.key) {
+      celebSeenRef.current = P.celebration.key;
+      fx.rings.push({ stage: "cup", lie: "green", pos: P.h.cup, at: now });
+      if (!reduceImpact) spawnCelebrationBurst(burstPool.current, P.celebration.tier, cx, cy, now);
+    } else if (!P.celebration && celebSeenRef.current !== 0) {
+      celebSeenRef.current = 0;
+      for (let i = 0; i < burstPool.current.length; i++) burstPool.current[i].active = false;
+    }
     const impact = (stage: Impact["stage"], lie: Lie, pos: Pt) => {
       if (fx.seen.has(stage)) return;
       fx.seen.add(stage); fx.rings.push({ stage, lie, pos, at: now });

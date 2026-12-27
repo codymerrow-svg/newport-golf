@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { fetchTop, fetchTopSince, fetchEarlier, rankEntries, type Score } from "./leaderboard";
+import { fetchTop, fetchTopSince, fetchEarlier, rankEntries, WAITING_EVENT, waitingScores, type Score } from "./leaderboard";
+import { wasSent } from "./away";
 import { fetchAces, fetchBoardFull, fetchRecords, inches, isHighBoard, LD_HOLES, mine, PAR3S, playerKey, sync, type Feat } from "./feats";
 import { TEES, dayGeos } from "./engine/engine";
 import { DIFFS, fmtToPar } from "./game";
@@ -13,8 +14,21 @@ function SetupPick({ tee, diff, set }: { tee: number; diff: number; set: (t: num
   return <div className="setup-pick"><TeePick value={tee} set={(t) => set(t, diff)} /><Ramp small value={diff} set={(d) => set(tee, d)} /></div>;
 }
 
+/** Shown while a finished round is saved on this phone and hasn't reached the online board yet. */
+export function WaitingNote({ id, away = false, send }: { id?: string; away?: boolean; send: () => Promise<void> }) {
+  const count = () => away && id ? (wasSent(id) ? 0 : 1) : id ? waitingScores().filter((x) => x.id === id).length : waitingScores().length;
+  const [n, setN] = useState(count), [up, setUp] = useState(() => navigator.onLine !== false), [busy, setBusy] = useState(false);
+  useEffect(() => {
+    const look = () => { setN(count()); setUp(navigator.onLine !== false); }, on = [WAITING_EVENT, "online", "offline"];
+    look(); on.forEach((e) => window.addEventListener(e, look)); return () => on.forEach((e) => window.removeEventListener(e, look));
+  }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!n) return id ? <p role="status">Saved on this phone. The online board turned this round down.</p> : null;
+  return <div className="waiting" role="status"><span><b>{n > 1 ? `${n} rounds saved on this phone` : "Saved on this phone"}</b><small>{n > 1 ? "They post" : "Your round posts"} by {n > 1 ? "themselves" : "itself"} once you have signal and the game is open.</small></span>
+    {up && <button type="button" disabled={busy} onClick={async () => { setBusy(true); try { await send(); } finally { setBusy(false); } }}>{busy ? "Sending…" : "Send now"}</button>}</div>;
+}
+
 type LbTab = "all" | "month" | "players" | "old";
-export function MainBoard({ tee: t0, diff: d0, refresh }: { tee: number; diff: number; refresh: string }) {
+export function MainBoard({ tee: t0, diff: d0, refresh, send }: { tee: number; diff: number; refresh: string; send: () => Promise<void> }) {
   const [[tee, diff], setup] = useState<[number, number]>([t0, d0]); const [tab, setTab] = useState<LbTab>("all");
   const [rows, setRows] = useState<Score[] | null | "err">(null);
   const [sampledFallback, setSampledFallback] = useState(false);
@@ -64,6 +78,7 @@ export function MainBoard({ tee: t0, diff: d0, refresh }: { tee: number; diff: n
     }
   }
   return <>
+    <WaitingNote send={send} />
     {!old && <SetupPick tee={tee} diff={diff} set={(t, d) => setup([t, d])} />}
     <div className="seg lb-tabs">{([["all", "All-time"], ["month", "30 days"], ["players", "Players"], ["old", "Earlier"]] as const).map(([k, l]) => <button key={k} className={tab === k ? "on" : ""} aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}</div>
     {rows === null ? <p className="muted small">Loading…</p> : rows === "err" ? <p className="muted small">Couldn't load the leaderboard (offline?).</p> : list}

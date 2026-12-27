@@ -820,3 +820,12 @@ html.ios-app :is(.setup, .home) { bottom: calc(-1 * var(--cut)); }
 }
 /* Six holes a row keeps every hole button on screen, zoomed phones included. */
 @media (max-width: 480px) { .info-holes:not(.feat-holes) { grid-template-columns: repeat(6, minmax(0, 1fr)); } .info-holes:not(.feat-holes) button { min-width: 0; } }
+/* Rounds waiting for a signal, and the eagle and hole-in-one badge */
+.waiting { display: flex; align-items: center; gap: 12px; margin: 10px 0; padding: 12px 14px; border-radius: 12px; background: #2a2a14; border: 1px solid #ffd23f; color: #fff; text-align: left; } .waiting span { flex: 1; min-width: 0; } .waiting b { display: block; font-size: 16px; line-height: 1.25; } .waiting small { display: block; margin-top: 3px; font-size: 14px; line-height: 1.35; color: #f0ead0; } .waiting button { flex: none; min-height: 46px; padding: 0 14px; border-radius: 10px; background: #ffd23f; color: #1a1a08; font-size: 15px; font-weight: 700; }
+.cheer { position: absolute; left: 50%; top: calc(var(--hud-b, 92px) + 12px); transform: translateX(-50%); z-index: 16; display: flex; align-items: center; gap: 12px; max-width: calc(100% - 28px); padding: 10px 20px; border-radius: 14px; background: #0b1e16; border: 2px solid #f2cf66; color: #fff; text-align: left; animation: cheer-in .25s ease-out both; } .cheer svg { flex: none; } .cheer b { display: block; font-size: 24px; font-weight: 900; line-height: 1.1; color: #ffe17d; white-space: nowrap; } .cheer small { display: block; font-size: 15px; color: #dcebe2; }
+@keyframes cheer-in { from { opacity: 0; transform: translate(-50%, -8px) scale(.94); } } @media (prefers-reduced-motion: reduce) { .cheer { animation: none; } }
+.score-png-wrap { margin-block: 12px; display: flex; flex-direction: column; gap: 10px; }
+.score-png-toggle { width: 100%; min-height: 48px; }
+.score-png-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.score-png-actions button, .score-png-actions a { padding: 0 6px; white-space: nowrap; text-align: center; }
+.score-png-img { width: 100%; height: auto; user-select: auto; display: block; border-radius: 12px; border: 1px solid rgba(255,255,255,.16); }

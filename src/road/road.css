@@ -53,3 +53,5 @@
 .road-table li { height: 36px !important; font-size: 18px !important; } .road-table li b { height: 36px !important; line-height: 35px !important; font-size: 19px !important; } .road-table .cut { margin-bottom: 9px; } .tv-board .me { background: #d81f46; color: #fff; }
 .road-result { overflow-x: clip; margin: 0 -16px; padding: 0 16px; } .road .tv-verdict { background: #1a2342; color: #fff; font-weight: 600; } .tv-tabs button { min-height: 60px; }
 @media (prefers-reduced-motion: reduce) { .road-result .tv-tower li { animation: none; } }
+/* What the skill point you just spent did. Takes the driver line's place, so nothing moves. */
+.road-skills p.road-gain { color: var(--y); font-weight: 700; }

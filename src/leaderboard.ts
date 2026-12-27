@@ -60,8 +60,59 @@ export async function fetchTopSince(tee: number, diff: number, days = 30, n = 20
   }
 }
 
+/** Road to the Tour rounds use an upgraded golfer, so they never reach a shared board. */
+export const isPublicRoundId = (id: string): boolean => !id.startsWith("road-");
+
 /** The round's own id is the entry id, so one round can only ever post once. */
-export const postScore = (id: string, s: Score, diff: number): Promise<void> => postEntry(roundBoard(s.tee, diff), id, { name: s.name, value: s.toPar, note: "", date: s.date });
+export const postScore = (id: string, s: Score, diff: number): Promise<void> =>
+  isPublicRoundId(id) ? postEntry(roundBoard(s.tee, diff), id, { name: s.name, value: s.toPar, note: "", date: s.date }) : Promise.reject(new Error("not a shared round"));
+
+// ---------- finished rounds waiting for a signal ----------
+export interface PendingScore { id: string; score: Score; diff: number; no?: number; }
+const PENDING_KEY = "newport-lb-pending-v1", GIVE_UP = 6;
+export const WAITING_EVENT = "newport-waiting";
+/** Tell the "waiting to upload" note to count again. */
+export const waitingChanged = (): void => { try { window.dispatchEvent(new Event(WAITING_EVENT)); } catch { /* no window in tests */ } };
+
+export function pendingScores(): PendingScore[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(PENDING_KEY) || "[]");
+    return Array.isArray(raw) ? raw.filter((x) => x && typeof x.id === "string" && x.score && isPublicRoundId(x.id)) : [];
+  } catch { return []; }
+}
+/** Still worth sending: the board hasn't turned it down again and again. */
+export const waitingScores = (): PendingScore[] => pendingScores().filter((x) => (x.no ?? 0) < GIVE_UP);
+const savePending = (list: PendingScore[]) => {
+  try { localStorage.setItem(PENDING_KEY, JSON.stringify(list.slice(-25))); } catch { /* storage is optional */ }
+  waitingChanged();
+};
+export function queuePendingScore(id: string, score: Score, diff: number): void {
+  if (!isPublicRoundId(id)) return;
+  const list = pendingScores(), had = list.find((x) => x.id === id);
+  savePending([...list.filter((x) => x.id !== id), { id, score, diff, no: had?.no ?? 0 }]);
+}
+export function clearPendingScore(id: string): void {
+  const list = pendingScores();
+  if (list.some((x) => x.id === id)) savePending(list.filter((x) => x.id !== id));
+}
+let flushing = false;
+/** Send every waiting round under the name it was played with. No signal stops the pass; a refusal only skips that round. */
+export async function flushPendingScores(): Promise<number> {
+  if (flushing) return 0;
+  flushing = true; let sent = 0;
+  try {
+    for (const item of waitingScores()) {
+      try { await postScore(item.id, item.score, item.diff); clearPendingScore(item.id); sent++; }
+      catch (e) {
+        const code = Number(/post (\d{3})/.exec(String(e))?.[1] ?? 0);
+        if (code === 409) { clearPendingScore(item.id); sent++; }
+        else if (code >= 400 && code < 500 && code !== 429) savePending(pendingScores().map((x) => x.id === item.id ? { ...x, no: (x.no ?? 0) + 1 } : x));
+        else break;
+      }
+    }
+  } finally { flushing = false; }
+  return sent;
+}
 
 export async function fetchEarlier(): Promise<Score[]> {
   const body = { structuredQuery: { from: [{ collectionId: "scores" }], orderBy: [{ field: { fieldPath: "toPar" }, direction: "ASCENDING" }], limit: 50 } };

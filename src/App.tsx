@@ -12,9 +12,9 @@ import { MODES, modeById } from "./modes";
 import { PlayerLookup, Ramp, Sec, SwingPick, TeePick } from "./Pickers";
 import { FIELD_SIZE, medalFor, doneWithMedals, medalKey, medalScores, METALS, nth, placeOf, standing, type Place, type Standing } from "./field";
 import {SchoolMark} from "./SchoolMark";
-import { Boards, MainBoard, VersusCard } from "./Compete";
+import { Boards, MainBoard, VersusCard, WaitingNote } from "./Compete";
 import { BadgeWall, EventCard, TourList, TrophyCase, useCareer } from "./CareerTours";
-import { loadAway, AWAY, awayId, awayRound, hasBoard, layoutName, postAway, saveAway, teeOffAway, type AwayCourse, type AwayGame, type AwayLayout, awayTip, markSent, resendAway } from "./away";
+import { loadAway, AWAY, awayId, awayRound, hasBoard, layoutName, postAway, saveAway, teeOffAway, type AwayCourse, type AwayGame, type AwayLayout, awayTip, markSent, resendAway, wasSent } from "./away";
 import { AwayBoard, AwayPage } from "./AwayPage";
 import { GUESTS, currentSeason, guestScore, invite, inviteId, inviteSeed, inviteState, seasonState, shortNames, teamScore, type Invite, type InviteKind } from "./invitational";
 import { InviteCard, InvitePicker, InviteStrip, SeasonCard } from "./InvitePicker";
@@ -42,7 +42,8 @@ import SwingMeter from "./SwingMeter";
 import { meterOutcome, METER_TOL, LIE_LABEL, styledAim, teeReason, type AimStyle } from "./engine/engine";
 import { ScorecardView, SGStrip } from "./ScorecardView";
 import { scorecard, recordHole, teesText } from "./scorecard";
-import { postScore } from "./leaderboard";
+import { clearPendingScore, flushPendingScores, pendingScores, postScore, queuePendingScore, WAITING_EVENT } from "./leaderboard";
+import { CheerBadge, cheerFor, type Cheer } from "./Cheer";
 import { ShareButton, scoreText } from "./Share";
 import { whyShot } from "./why";
 import { callHole, callShot, warmBooth } from "./announcer";
@@ -295,6 +296,7 @@ export default function App() {
   const [infoAt, setInfoAt] = useState<{ tab: InfoTab; n: number }>({ tab: "modes", n: 1 });
   const [fly, setFly] = useState<number | null>(null);
   const [recap, setRecap] = useState<Recap | null>(null);
+  const [bravo, setBravo] = useState<Cheer | null>(null);
   const [puttReadMode, setPuttReadMode] = useState<PuttReadMode>("beads");
   const [hudOpen, setHudOpen] = useState(false);
   const [advice, setAdvice] = useState<{ key: string; a: Advice | null } | null>(null);
@@ -467,10 +469,12 @@ export default function App() {
     postingRound.current = entry.id; setPosting("busy");
     try {
       if (aw) await postAway(aw, entry.id, { name, value: entry.model.toPar, note: "", date: entry.date }, entry.tee, DIFFS.indexOf(entry.diff)), markSent(entry.id);
-      else await postScore(entry.id, { name, toPar: entry.model.toPar, total: entry.model.total, tee: entry.tee, date: entry.date }, DIFFS.indexOf(entry.diff));
+      else { await postScore(entry.id, { name, toPar: entry.model.toPar, total: entry.model.total, tee: entry.tee, date: entry.date }, DIFFS.indexOf(entry.diff)); clearPendingScore(entry.id); }
       if (postingRound.current === entry.id) { setMyName(name); setPosting("done"); }
     } catch (e) {
-      const there = / 409/.test(String(e)); if (there && aw) markSent(entry.id); // an earlier try did get through
+      const there = / 409/.test(String(e)); // an earlier try did get through
+      if (aw) { if (there) markSent(entry.id); } else if (there) clearPendingScore(entry.id);
+      else queuePendingScore(entry.id, { name, toPar: entry.model.toPar, total: entry.model.total, tee: entry.tee, date: entry.date }, DIFFS.indexOf(entry.diff));
       if (postingRound.current === entry.id) setPosting(there ? "done" : "error");
     } finally {
       if (postingRound.current === entry.id) postingRound.current = null;
@@ -478,7 +482,12 @@ export default function App() {
   };
 
   // Scores the boards missed earlier go up when the game opens and after each round. Not on every name change: the box fires per letter.
-  useEffect(() => { if (myName.trim()) { void resendAway(myName, finishedScore?.id); void sync(myName); } }, [finishedScore?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const nameNow = useRef(myName); nameNow.current = myName;
+  const sendWaiting = async () => { const nm = nameNow.current; await flushPendingScores(); if (nm.trim()) { await resendAway(nm, postingRound.current ?? ""); await sync(nm); } };
+  useEffect(() => { void flushPendingScores(); if (myName.trim()) { void resendAway(myName, finishedScore?.id); void sync(myName); } }, [finishedScore?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Signal came back, or the player came back to the game.
+  useEffect(() => { const go = () => { if (document.visibilityState !== "hidden" && navigator.onLine !== false) void sendWaiting(); }; window.addEventListener("online", go); document.addEventListener("visibilitychange", go); return () => { window.removeEventListener("online", go); document.removeEventListener("visibilitychange", go); }; }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const id = finishedScore?.id; if (posting !== "error" || !id) return; const look = () => { if (awayRound(id) ? wasSent(id) : !pendingScores().some((x) => x.id === id)) setPosting("done"); }; window.addEventListener(WAITING_EVENT, look); look(); return () => window.removeEventListener(WAITING_EVENT, look); }, [posting, finishedScore?.id]);
 
   // Auto-post: a finished, eligible round goes straight to the leaderboard when the player has a name.
   useEffect(() => { if (finishedScore?.eligible && myName.trim()) submitFinished(); }, [finishedScore?.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -509,7 +518,7 @@ export default function App() {
     for (let k = 0; k < 8 && call && widthOf(call, "call") > room; k++) { const c2 = callOf(); if (c2 && c2.length < call.length) call = c2; }
     setChip({ text: out.chip + " · " + out.note + foeSaid + (said && !calls && quip ? ` ${CADDIES.find((c) => c.id === caddie)!.name}: “${said}”` : ""), why, call, key: Date.now(), shotHole: h });
     // Shared boards: only the regular course with the player's own bag.
-    if (pro < 0 && !tiger && team < 0 && !night && !challenge && !scr && !away) {
+    if (pro < 0 && !tiger && team < 0 && !night && !challenge && !scr && !away && !roadEv) {
       const n = h.g.hole.n, day = localDateKey(), month = day.slice(0, 7), by = { name: myName.trim(), date: day }, note = "";
       if (ball.strokes === 0 && !out.r.penalty) {
         if (h.par === 3 && (out.r.holed || out.r.lie === "green")) claim(`ctp-${n}-${teeIdx}-${DIFFS.indexOf(diff)}-${month}`, { ...by, value: out.r.holed ? 0 : Math.max(1, Math.round(dist(out.r.final, h.cup) * 36)), note });
@@ -521,6 +530,7 @@ export default function App() {
     const p2 = profileByName(save, PLAYER); p2.golfer = out.golfer;
     let completedRound = false;
     if (out.holeRec) {
+      if (!roadEv) setBravo(cheerFor(out.holeRec.score, h.par, h.g.hole.n)); // Road to the Tour has its own screen between holes
       const nh = recordHole(holes, holeIdx, out.holeRec); setHoles(nh);
       const done = nh.slice(0, holesInRound).every((x) => x.score !== null);
       if (done) {
@@ -528,7 +538,7 @@ export default function App() {
         const date = daily?.dateKey ?? localDateKey();
         if (!away) addRound(save, { id: daily ? dailyRoundId(date) : roundId.current, date, player: PLAYER, tee: teeIdx, holes: nh.slice(0, holesInRound) });
         const mixed = roundSetups(roundId.current).length > 1;
-        const full18 = !away && pro < 0 && !scr && !challenge && !special.title && !daily && !night && nh.length === 18 && nh.every((x) => x.score !== null);
+        const full18 = !away && !roadEv && pro < 0 && !scr && !challenge && !special.title && !daily && !night && nh.length === 18 && nh.every((x) => x.score !== null);
         const awayPost = !!away && away.game === "stroke" && hasBoard(away.layout);
         setFinishedScore({ id: roundId.current, date, tee: teeIdx, diff, mixed: (full18 || awayPost) && mixed, eligible: (full18 || awayPost) && !mixed, again: roundId.current, ev: event && !daily ? event as Event : null, model: scorecard(nh, roundLayout(), roundLabel) });
         postingRound.current = null;
@@ -866,7 +876,8 @@ export default function App() {
       {flyAsk && !home && !flight && <SkipAsk yes={()=>{flyOff.current=roundId.current;try{localStorage.setItem('newport-fly-off',roundId.current)}catch{/* this visit only */}setFlyAsk(false)}} no={()=>setFlyAsk(false)}/>}
       {fly !== null && !flight && <Heritage hole={fly} tee={teeIdx} cup={dayGeos()[fly].center} geos={dayGeos()} onDone={() => setFly(null)} />}
       <MapCanvas h={h} ball={ball} clubs={clubs} s={s} wind={wind} diff={diff} shape={shape} boost={boost}
-        flight={flight} onImpact={onImpact} onFlightDone={onFlightDone} onAim={onAim} onPuttPreview={setDragPace} showRead={showRead} puttReadMode={puttReadMode} ballColor={ballColor} onSide={roadEv ? setTowerLeft : undefined} night={night} frozen={frozen} zoom={putt ? puttZoom : 1} meter={swingMode === "Meter"} />
+        flight={flight} onImpact={onImpact} onFlightDone={onFlightDone} onAim={onAim} onPuttPreview={setDragPace} showRead={showRead} puttReadMode={puttReadMode} ballColor={ballColor} onSide={roadEv ? setTowerLeft : undefined} night={night} frozen={frozen} zoom={putt ? puttZoom : 1} meter={swingMode === "Meter"} celebration={bravo} />
+      {bravo && !home && <CheerBadge c={bravo} done={() => setBravo(null)} />}
 
       {crowdOn && !home && (pro >= 0 || maj || inv || roadEv?.big) && <Crowd m={crowdUp} burst={burst} sound={sfx} />}
       {/* Stack the result below the actual HUD height, even when expanded. */}
@@ -1032,10 +1043,9 @@ export default function App() {
           {finishedScore && away && away.game === "stroke" && hasBoard(away.layout) && <Sec title={`${away.course.name} board`} color="#4aa8ff"><AwayBoard course={away.course} layout={away.layout} tee={finishedScore.tee} diff={DIFFS.indexOf(finishedScore.diff)} refresh={posting} /></Sec>}
           {finishedScore?.eligible && (
             <div className="scorecard-submit">
-              {posting === "done" ? <p role="status">On the {TEES[finishedScore.tee]} · {finishedScore.diff} {away ? away.course.name + " board" : "leaderboard"} as {(scoreName.trim() || myName.trim())}.</p> : posting === "busy" ? <p role="status">Posting to the leaderboard…</p> : <>
+              {posting === "done" ? <p role="status">On the {TEES[finishedScore.tee]} · {finishedScore.diff} {away ? away.course.name + " board" : "leaderboard"} as {(scoreName.trim() || myName.trim())}.</p> : posting === "busy" ? <p role="status">Posting to the leaderboard…</p> : posting === "error" ? <WaitingNote id={finishedScore.id} away={!!away} send={sendWaiting} /> : <>
                 <label className="small">Leaderboard name <input value={scoreName} maxLength={20} onChange={(e) => setScoreName(e.target.value)} /></label>
                 <button type="button" className="primary" onClick={submitFinished} disabled={!(scoreName.trim() || myName.trim())}>Post to leaderboard</button>
-                {posting === "error" && <p role="status">{away ? "Saved on this phone. The online board didn’t take it, so you can try again." : "Couldn’t confirm the post. You can try again."}</p>}
               </>}
             </div>
           )}
@@ -1142,7 +1152,7 @@ export default function App() {
         <div className="sheet tall ranks">
           <SheetHeader title="Leaderboard" onClose={() => setSheet(null)} />
           <div className="tiles">{([["week", "This week", "weekly", "#b3243a"], ["skill", "Closest & longest", "pinhunt", "#1c7fb8"], ["aces", "Holes in one", "sunday", "#b07a00"], ["records", "Hole records", "boards", "#6b45c9"]] as const).map(([k, l, m, c]) => <button key={k} type="button" style={{ "--tile": c } as CSSProperties} onClick={() => { setBoardTab(k); setSheet("boards"); }}><ModeMark id={m} size={26} /><span>{l}</span></button>)}</div>
-          <Sec title="Best 18-hole rounds" color="#ffd23f"><MainBoard tee={finishedScore?.tee ?? teeIdx} diff={DIFFS.indexOf(finishedScore?.diff ?? diff)} refresh={posting} />
+          <Sec title="Best 18-hole rounds" color="#ffd23f"><MainBoard tee={finishedScore?.tee ?? teeIdx} diff={DIFFS.indexOf(finishedScore?.diff ?? diff)} refresh={posting} send={sendWaiting} />
             {(() => {
               const pars = dayGeos().map((g) => g.hole.par);
               const best = save.rounds.filter((r) => !bonus(r.id).title && tourPro(r.id) < 0 && arcadeId(r.id) < 0 && !/^(night|frozen)-/.test(r.id) && r.holes.length === 18 && r.holes.every((x) => x.score !== null)).map((r) => r.holes.reduce((t, x, k) => t + (x.score as number) - pars[k], 0)).sort((a, b) => a - b)[0];

@@ -2,6 +2,7 @@
 // own online boards. They never reach Newport's rounds, leaderboard, career, hole records or handicap.
 import { addAway, awayGeos, setAwayCourse, type AwayRaw } from "./engine/engine";
 import { fetchBoard, postEntry, type Feat } from "./feats";
+import { waitingChanged } from "./leaderboard";
 
 export interface AwayCourse { id: string; name: string; place: string; line: string; holes: 9 | 18; par: number; yards: [number, number, number]; c1: string; c2: string; ink: string; hi: string; font: string; about: string; credit: string; short: string; /** The real course it is modeled on, named in menus only. Not affiliated: see AWAY_NOTE. */ like?: string; }
 const OSM = "© OpenStreetMap contributors (ODbL)";
@@ -112,7 +113,8 @@ export const postAway = (r: AwayRound, id: string, f: Feat, tee: number, diff: n
 
 const SENT = "newport-away-sent-v1";
 const sentIds = (): string[] => { try { const x = JSON.parse(localStorage.getItem(SENT) || "[]"); return Array.isArray(x) ? x : []; } catch { return []; } };
-export const markSent = (id: string): void => { try { localStorage.setItem(SENT, JSON.stringify([...new Set([...sentIds(), id])].slice(-KEEP))); } catch { /* storage is optional */ } };
+export const markSent = (id: string): void => { try { localStorage.setItem(SENT, JSON.stringify([...new Set([...sentIds(), id])].slice(-KEEP))); } catch { /* storage is optional */ } waitingChanged(); };
+export const wasSent = (id: string): boolean => sentIds().includes(id);
 let sending = false;
 /** Stroke rounds the online board never took (no signal, or it refused them) go up on their own next time. A round's id is its
  *  entry id, so a second try can never double it: "already there" (409) counts as sent. One refusal stops the pass until later. */
