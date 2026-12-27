@@ -44,7 +44,7 @@ export function openTour(host,geos,index=0,tee=1,onDone=null,cup=null){
  let mode='tour',m,frame=0,t=1,closed=false,started=0
  function stop(){cancelAnimationFrame(frame)}
  function close(){if(closed)return;closed=true;stop();gpu?.dispose();obs.disconnect();document.removeEventListener('keydown',keys);s.replaceChildren()}
- function done(){close();onDone?.()}
+ function done(ended){close();onDone?.(ended===true)}
  function keys(e){if(e.key==='Escape'){e.preventDefault();skip()}}
  function paint(){
  const w=cv.clientWidth,h=cv.clientHeight,d=Math.min(2,devicePixelRatio||1)
@@ -68,7 +68,7 @@ export function openTour(host,geos,index=0,tee=1,onDone=null,cup=null){
  t=Math.max(0,Math.min(1,(now-started)/8000)) // flyover length: 8 s (was 5 s)
  paint()
  if(t<1)frame=requestAnimationFrame(tick)
- else if(onDone)done()
+ else if(onDone)done(true)
  else $('#skip').style.visibility='hidden'
  }
  function show(next='tour',animate=false){

@@ -29,7 +29,7 @@ import { Crowd, CrowdLine } from "./CrowdPulse";
 import { inviteStakes, majorStakes, moment as crowdMoment, reaction, tourStakes, type Moment, type Reaction } from "./crowd";
 import type { Lie } from "./engine/engine";
 import { checkpointEvent, moveCheckpoint, readCheckpoint, writeCheckpoint, type RoundCheckpoint, type SavedShot } from "./resume";
-import {Heritage} from './Heritage'
+import {Heritage,SkipAsk} from './Heritage'
 import { useLayoutEffect, Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
 import {
@@ -778,6 +778,8 @@ export default function App() {
 
   // ---- My Bag: first-run setup + editing ----
   const [intro,setIntro]=useState(false)
+  const [flyAsk,setFlyAsk]=useState(false) // "skip the rest?" after a skipped flyover
+  const flyOff=useRef<string|null>((()=>{try{return localStorage.getItem('newport-fly-off')}catch{return null}})()) // the round whose flyovers are off
   const [autoIntro,setAutoIntro]=useState(()=>{try{return localStorage.getItem('newport-heritage-auto')!=='off'}catch{return true}})
   const visited=useRef(new Set<number>(resume ? [courseHoleIdx] : []))
   const [setupOpen, setSetupOpen] = useState<boolean>(false); // bag setup waits until the player leaves the main menu
@@ -828,7 +830,7 @@ export default function App() {
   useEffect(()=>{
     if(setupOpen || !prof.bag.length || home || sheet || flight || ball.strokes || night || away || visited.current.has(courseHoleIdx))return
     visited.current.add(courseHoleIdx)
-    if(autoIntro && !window.matchMedia('(prefers-reduced-motion: reduce)').matches)setIntro(true)
+    if(autoIntro && flyOff.current!==roundId.current && !window.matchMedia('(prefers-reduced-motion: reduce)').matches)setIntro(true)
   },[courseHoleIdx,setupOpen,autoIntro,flight,ball.strokes,night,home,sheet])
   const look = { putt, tee: ball.strokes === 0, feet: dist(ball.pos, h.cup) * 3, strokes: ball.strokes, par: h.par };
   const quiet: Moment = { level: 0, why: "" }, crowd = stakes && crowdOn && !setupOpen && !home && !intro ? crowdMoment(stakes, look) : quiet, crowdUp = sheet || hudOpen ? quiet : crowd;
@@ -846,7 +848,8 @@ export default function App() {
   return (
     <div className={(home && !setupOpen ? "app is-home" : "app") + (away && !home ? " away-on" : "") + (roadEv && !home && !setupOpen ? " road-on" : "") + (hudOpen ? " hud-open" : "") + (meterActive ? " map-lock" : "") + (crowdUp.level ? ` crowd-${crowdUp.level}` : "") + (burst && burst.kind === "roar" && !home ? ` roar-${burst.key % 2}` : "") + (finishedScore && (sheet === "scorecard" || sheet === "awards") ? " is-done" : "")} style={away && !home ? { "--c1": roadHue?.c1 ?? away.course.c1, "--c2": roadHue ? shade(roadHue.c1, 1.45) : away.course.c2, "--ink": roadHue ? "#ffffff" : away.course.ink, "--hi": away.course.hi, "--bf": away.course.font } as CSSProperties : undefined}>
       {rangeOpen && <Suspense fallback={<div role="status">Loading range…</div>}><SmashRange close={()=>setRangeOpen(false)}/></Suspense>}
-      {intro && !flight && !night && !away && <Heritage hole={courseHoleIdx} tee={teeIdx} cup={h.cup} onDone={()=>setIntro(false)}/>}
+      {intro && !flight && !night && !away && <Heritage hole={courseHoleIdx} tee={teeIdx} cup={h.cup} onDone={(ended)=>{setIntro(false);if(!ended && holeIdx<holesInRound-1)setFlyAsk(true)}}/>}
+      {flyAsk && !home && !flight && <SkipAsk yes={()=>{flyOff.current=roundId.current;try{localStorage.setItem('newport-fly-off',roundId.current)}catch{/* this visit only */}setFlyAsk(false)}} no={()=>setFlyAsk(false)}/>}
       {fly !== null && !flight && <Heritage hole={fly} tee={teeIdx} cup={dayGeos()[fly].center} geos={dayGeos()} onDone={() => setFly(null)} />}
       <MapCanvas h={h} ball={ball} clubs={clubs} s={s} wind={wind} diff={diff} shape={shape} boost={boost}
         flight={flight} onImpact={onImpact} onFlightDone={onFlightDone} onAim={onAim} onPuttPreview={setDragPace} showRead={showRead} puttReadMode={puttReadMode} ballColor={ballColor} onSide={roadEv ? setTowerLeft : undefined} night={night} frozen={frozen} zoom={putt ? puttZoom : 1} meter={swingMode === "Meter"} />

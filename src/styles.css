@@ -767,3 +767,9 @@ html.ios-app :is(.setup, .home) { bottom: calc(-1 * var(--cut)); }
   .pacebar { right: calc(var(--safe-r) + 5px); width: 48px; padding: 6px 0; gap: 3px; bottom: calc(var(--safe-b) + 244px) !important; top: calc(var(--hud-b, 0px) + 5px) !important; }
 }
 @media (max-width: 319px) and (orientation: portrait) { .dock { grid-template-columns: 48px minmax(0, 1fr) 48px; } .dock-hit { grid-template-columns: 34px minmax(0, 1fr) 34px; gap: 4px; } .hit span { font-size: 17px; } .dock-side b { font-size: 11px; } }
+
+/* Asked once a flyover is skipped */
+.fly-ask { position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(4,14,9,.62); }
+.fly-ask > div { width: 100%; max-width: 340px; padding: 22px 18px 18px; border-radius: 18px; background: #12241a; color: #fff; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 18px 50px rgba(0,0,0,.5); text-align: center; }
+.fly-ask b { font-size: 21px; line-height: 1.25; } .fly-ask p { margin: 0 0 4px; color: #c8d8cc; font-size: 16px; }
+.fly-ask button { min-height: 54px; border-radius: 13px; background: #25402f; font-size: 17px; font-weight: 700; } .fly-ask .yes { background: var(--hit); color: #06210f; }
