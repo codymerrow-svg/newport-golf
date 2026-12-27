@@ -21,3 +21,5 @@
 @media (prefers-reduced-motion: reduce) { .skill u { transition: none; } }
 .road-goals { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; } .road-goals li { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 10px; align-items: baseline; } .road-goals b { color: #8a2f1d; }
 .road-text { background: #fff; border-radius: 6px; padding: 8px 12px 10px; font-size: 15px; } .road-text b { display: block; font-size: 14px; color: #6a5348; } .road-scene { color: #4d382d; }
+
+.road-stage { font-weight: 700; } .road-table { list-style: none; margin: 0; padding: 0; } .road-table li { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; min-height: 38px; align-items: center; border-bottom: 1px solid #d8cbb0; } .road-table i { font-style: normal; color: #6a5348; } .road-table .me { background: #ffc531; font-weight: 800; margin: 0 -10px; padding: 0 10px; } .road-table .cut { border-bottom: 3px solid #8a2f1d; }

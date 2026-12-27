@@ -5,14 +5,17 @@ import type { TourBoard } from "../tourfield";
 import { schools } from "../bonus28";
 import { BRANDS, type Brand, type Lean, type Slot } from "./brands";
 import { COLLEGES, college, type College } from "./colleges";
+import { drawNames } from "../tournames";
 
 export const SKILLS = ["Power", "Accuracy", "Short game", "Putting"] as const;
 export const STEPS = 10;
-export interface Result { ev: string; toPar: number; place: number; of: number; team: number; pts: number; date: string; goal?: 1; }
+export interface Result { ev: string; toPar: number; place: number; of: number; team: number; pts: number; date: string; goal?: 1; ord?: string; }
 export interface Road { v: 1; name: string; school: number; seed: number; ranks: [number, number, number, number]; results: Result[]; gear: Partial<Record<Slot, string>>; owned: string[]; picked: number; college: string; }
 
 // ---------- events ----------
-export interface RoadEvent { id: string; name: string; course: string; layout: string; tee: number; field: number; about: string; year?: 1 | 2 | 3 | 4; big?: true; }
+/** After college: the amateur circuit, Q-School, a comeback season if you miss, and the PGA Tour. */
+export type Stage = "am" | "q" | "back" | "tour";
+export interface RoadEvent { id: string; name: string; course: string; layout: string; tee: number; field: number; about: string; year?: 1 | 2 | 3 | 4; big?: true; stage?: Stage; cut?: number; }
 export const HIGH_SCHOOL: RoadEvent[] = [
   { id: "hs1", name: "Team tryout", course: "newport", layout: "tryout", tee: 2, field: 10, about: "Three holes to show Coach you belong" },
   { id: "hs2", name: "Season opener", course: "newport", layout: "front", tee: 2, field: 24, about: "Eight schools at your home course" },
@@ -37,21 +40,78 @@ export const COLLEGE: RoadEvent[] = [
   { id: "c13", year: 4, name: "Senior Championship", course: "kettlecrown", layout: "all", tee: 1, field: 40, about: "Your last conference title, on open rolling hills", big: true },
   { id: "c14", year: 4, name: "National Championship", course: "blackthorn", layout: "all", tee: 1, field: 40, about: "The best teams in the country on the meanest course", big: true },
 ];
+const pro = (stage: Stage, id: string, name: string, course: string, tee: number, about: string, more: Partial<RoadEvent> = {}): RoadEvent => ({ id, name, course, layout: "all", tee, field: 40, about, stage, ...more });
+export const AMATEUR: RoadEvent[] = [
+  pro("am", "a1", "Suncook Amateur", "suncook", 1, "Your first event without a team behind you"),
+  pro("am", "a2", "Cape Gullbreak Amateur", "gullbreak", 0, "Dunes, wind and a cliff above the beach"),
+  pro("am", "a3", "All-America Amateur", "emberhollow", 1, "The best amateurs in the country, among the sand pits", { big: true }),
+];
+/** Three stages. Miss a cut and you play a comeback season, then get another try at that same stage. */
+export const QSCHOOL: RoadEvent[] = [
+  pro("q", "q1", "Q-School, first stage", "heronbell", 1, "Hillside lies and a lot of nervous people", { cut: 20 }),
+  pro("q", "q2", "Q-School, second stage", "mossveil", 1, "Short holes, old oaks and a lot of water", { cut: 16 }),
+  pro("q", "q3", "Q-School, final stage", "blastrock", 0, "Played in an old mine, for a PGA Tour card", { cut: 12, big: true }),
+];
+export const COMEBACK: RoadEvent[] = [
+  pro("back", "b1", "Newport Comeback Open", "newport", 1, "All 18 back at your home course"),
+  pro("back", "b2", "Grantham Open", "grantham", 1, "Every hole alone in the woods"),
+  pro("back", "b3", "Hilltop Open", "springfield", 1, "Farmland, tall pines and five holes near the ponds"),
+];
+/** One PGA Tour season. The top KEEP players in points keep their card. */
+export const TOUR: RoadEvent[] = [
+  pro("tour", "t1", "Desert Mirage Open", "sundial", 1, "The season starts under red rock"),
+  pro("tour", "t2", "Neon City Classic", "neonorbit", 0, "Six par 3s and a waterfall in the middle of a city"),
+  pro("tour", "t3", "Harbor Lights Classic", "lanternsound", 1, "Tight tree tunnels, then a finish on the sound"),
+  pro("tour", "t4", "Rosinwood Invitational", "rosinwood", 1, "Tall pines, very fast greens, and it counts double", { big: true }),
+  pro("tour", "t5", "Steel City Championship", "blackthorn", 1, "Long, steep and mean"),
+  pro("tour", "t6", "Golden Coast Open", "granitewake", 0, "Cliffs, tiny greens and the open ocean"),
+  pro("tour", "t7", "Old Links Open", "greyfriar", 0, "Shared greens, pot bunkers and sea wind"),
+  pro("tour", "t8", "Kettle Crown Championship", "kettlecrown", 0, "Last event of the season, and the last chance at your card", { big: true }),
+];
+export const KEEP = 20;
 /** The swing meter gets less forgiving when you become a junior. */
-export const roadDiff = (e: RoadEvent): "Amateur" | "Pro" => (e.year ?? 0) >= 3 ? "Pro" : "Amateur";
+export const roadDiff = (e: RoadEvent): "Amateur" | "Pro" => e.stage || (e.year ?? 0) >= 3 ? "Pro" : "Amateur";
 export const YEARS = ["", "Freshman", "Sophomore", "Junior", "Senior"] as const;
-export const EVENTS = [...HIGH_SCHOOL, ...COLLEGE];
+export const EVENTS = [...HIGH_SCHOOL, ...COLLEGE, ...AMATEUR, ...QSCHOOL, ...COMEBACK, ...TOUR], byId = (id: string): RoadEvent => EVENTS.find((e) => e.id === id)!;
+const SCHOOL = HIGH_SCHOOL.length + COLLEGE.length, FIXED = SCHOOL + AMATEUR.length;
 export const TOP = 5; // finish this high for a bonus point
 export const LONG = 25; // events before the PGA Tour, across every stage
 const at = (e: RoadEvent, course: string): RoadEvent => e.course === "home" ? { ...e, course } : e;
-export const nextEvent = (r: Road): RoadEvent | null => { const e = EVENTS[r.results.length], c = college(r.college); return !e || (e.year && !c) ? null : at(e, c?.course ?? "newport"); };
+/** Where a career stands. Everything up to Q-School is one fixed list. After that the results decide where you go next. */
+export interface Spot { next: string; season: number; from: number; n: number; of: number; backs: number; kept: number; lost: boolean; }
+export function spotOf(xs: Result[]): Spot {
+  const at0 = (next: string, n: number, of: number): Spot => ({ next, season: 0, from: 0, n, of, backs: 0, kept: 0, lost: false }), k0 = xs.length;
+  if (k0 < SCHOOL) return at0(EVENTS[k0].id, k0, SCHOOL); if (k0 < FIXED) return at0(EVENTS[k0].id, k0 - SCHOOL, AMATEUR.length);
+  let i = FIXED, stage = 0, back = -1, season = 0, from = 0, backs = 0, kept = 0, lost = false;
+  for (;;) {
+    if (back >= 0) { if (i >= k0) return { next: COMEBACK[back].id, season, from, n: back, of: COMEBACK.length, backs, kept, lost }; i++; if (++back >= COMEBACK.length) back = -1; continue; }
+    if (stage < QSCHOOL.length) { const e = QSCHOOL[stage]; if (i >= k0) return { next: e.id, season, from, n: stage, of: QSCHOOL.length, backs, kept, lost }; if (xs[i++].place <= e.cut!) stage++; else { back = 0; backs++; lost = false; } continue; }
+    if (i + TOUR.length > k0) return { next: TOUR[k0 - i].id, season: season + 1, from: i, n: k0 - i, of: TOUR.length, backs, kept, lost: false };
+    season++; from = i; i += TOUR.length; if (standings(xs.slice(from, i))[0].place <= KEEP) kept++; else { stage = QSCHOOL.length - 1; back = 0; backs++; lost = true; } // lose your card: a comeback season, then the final stage again
+  }
+}
+export const nextEvent = (r: Road): RoadEvent | null => { const e = byId(spotOf(r.results).next), c = college(r.college); return e.id.startsWith("hs") || c ? at(e, c?.course ?? "newport") : null; };
+// ---------- a PGA Tour season ----------
+const ORD = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+/** Points by place: 500 for a win, 250 for second, down to a few for last. Rosinwood counts double. */
+export const tourPoints = (place: number, ev = ""): number => Math.round((ev === "t4" ? 2 : 1) * 500 / place);
+/** Pretend prize money, in dollars. */
+export const cash = (place: number, ev = ""): number => Math.round((ev === "t4" ? 3.2e6 : 1.6e6) / place ** 1.15 / 500) * 500;
+/** The points table. You come first in the list; every row has its own place. i is the player's number in the field. */
+export function standings(xs: Result[]): { i: number; pts: number; place: number }[] {
+  const t = Array.from({ length: 40 }, (_, i) => ({ i, pts: 0, place: 0 }));
+  for (const x of xs) { t[0].pts += tourPoints(x.place, x.ev); [...(x.ord ?? "")].forEach((c, k) => { const i = ORD.indexOf(c) + 1; if (t[i]) t[i].pts += tourPoints(k + 1 + (k + 1 >= x.place ? 1 : 0), x.ev); }); }
+  for (const a of t) a.place = 1 + t.filter((b) => b.pts > a.pts).length; return t;
+}
+export function seasonTable(r: Road, xs: Result[]): { name: string; you: boolean; pts: number; place: number }[] { const who = people(r, "tour"); return standings(xs).map((x) => ({ name: x.i ? who[x.i] : "You", you: !x.i, pts: x.pts, place: x.place })).sort((a, b) => a.place - b.place || Number(b.you) - Number(a.you)); }
+export const earnings = (r: Road): number => r.results.reduce((t, x) => t + (x.ev[0] === "t" ? cash(x.place, x.ev) : 0), 0);
 export const roadId = (e: RoadEvent): string => `away-${e.course}-road0-${e.layout}-${e.id}-`;
 export function roadRound(id = ""): RoadEvent | null { const m = /^away-([a-z0-9]+)-road0-[a-z0-9]+-([a-z0-9]+)-/.exec(id), e = m && EVENTS.find((x) => x.id === m[2]); return e ? at(e, m![1]) : null; }
 
 // ---------- points and skills ----------
 export const earned = (r: Road): number => r.results.reduce((t, x) => t + x.pts, 0) + (college(r.college)?.stars ?? 0);
 export const spent = (r: Road): number => r.ranks.reduce((a, b) => a + b, 0);
-export const toSpend = (r: Road): number => earned(r) - spent(r);
+export const toSpend = (r: Road): number => Math.min(earned(r), STEPS * SKILLS.length) - spent(r);
 export function train(r: Road, i: number): Road { if (toSpend(r) < 1 || !(r.ranks[i] < STEPS)) return r; const ranks = [...r.ranks] as Road["ranks"]; ranks[i]++; return { ...r, ranks }; }
 
 // ---------- gear ----------
@@ -114,7 +174,7 @@ export const stat = (k: Stat, holes: HoleRec[], pars: number[]): number => holes
 export interface Goal { stat: Stat; n: number; text: string; brand: Brand; met: (holes: HoleRec[], pars: number[]) => boolean; }
 /** From college on, a sponsor wants one small thing from you at every event. */
 export function goalOf(r: Road, ev: RoadEvent): Goal | null {
-  if (!ev.year) return null; const h = hash(`${r.seed}:goal:${ev.id}`), k = (Object.keys(GOALS) as Stat[])[h % 6], n = ev.layout === "all" ? GOALS[k][1][ev.year - 1] : GOALS[k][0], pool = BRANDS.filter((b) => b.key !== PRIZE.split(".")[0]);
+  if (!ev.year && !ev.stage) return null; const again = played(r, ev), h = hash(`${r.seed}:goal:${ev.id}${again || ""}`), k = (Object.keys(GOALS) as Stat[])[h % 6], n = ev.layout === "all" ? GOALS[k][1][(ev.year ?? 4) - 1] : GOALS[k][0], pool = BRANDS.filter((b) => b.key !== PRIZE.split(".")[0]);
   return { stat: k, n, text: SAY[k](n), brand: pool[(h >>> 6) % pool.length], met: (holes, pars) => LOW.includes(k) ? stat(k, holes, pars) <= n : stat(k, holes, pars) >= n };
 }
 
@@ -122,11 +182,20 @@ export function goalOf(r: Road, ev: RoadEvent): Goal | null {
 const FIRST = ["Mason", "Eli", "Owen", "Caleb", "Wyatt", "Lucas", "Henry", "Sawyer", "Nolan", "Colby", "Brady", "Tucker", "Emma", "Hannah", "Maddie", "Riley", "Quinn", "Avery", "Dylan", "Gavin", "Trevor", "Parker", "Jonah", "Silas", "Reed", "Cooper", "Grady", "Tessa", "Paige", "Logan", "Wes", "Theo"];
 const LAST = ["Bouchard", "Whitlock", "Pelletier", "Sargent", "Hodgdon", "Cutter", "Thibault", "Lovering", "Stark", "Fifield", "Colburn", "Gagnon", "Perley", "Tilton", "Marsh", "Beaulieu", "Hadley", "Kimball", "Wentworth", "Ouellette", "Sanborn", "Dow", "Prescott", "Leavitt", "Morrill", "Rollins", "Tasker", "Emery", "Nutting", "Hale", "Cota", "Philbrick"];
 const draw = (seed: number, a: number, b: number): number => mulberry((Math.imul(seed ^ 0x51ed270b, 31) + a * 104729 + b * 7919) >>> 0)();
+const played = (r: Road, ev: RoadEvent): number => r.results.filter((x) => x.ev === ev.id).length;
+/** The 40 people you meet after college. Number 0 is you and number 1 is your old college teammate, who turned pro too. */
+function people(r: Road, stage: Stage): string[] {
+  const me = COLLEGES.findIndex((c) => c.key === r.college), w = hash(`${r.seed}:c${me}:1`), mate = `${FIRST[w % FIRST.length]} ${LAST[(w >>> 8) % LAST.length]}`, out = ["You", mate];
+  if (stage === "tour") for (const n of drawNames(hash(`${r.seed}:tour`), 38)) out.push(n);
+  else for (let i = 2, k = 0; i < 40; k++) { const h = hash(`${r.seed}:${stage === "back" ? "am" : stage}:${k}`), n = `${FIRST[h % FIRST.length]} ${LAST[(h >>> 8) % LAST.length]}`; if (!out.includes(n)) { out.push(n); i++; } }
+  return out;
+}
 export interface Row { name: string; you: boolean; school: number; toPar: number; place: number; tied: boolean; }
-export interface Board { ev: RoadEvent; rows: Row[]; you: Row; thru: number; over: boolean; teams: { school: number; toPar: number; place: number }[]; mine: number; mate: Row; }
+export interface Board { ev: RoadEvent; rows: Row[]; you: Row; thru: number; over: boolean; teams: { school: number; toPar: number; place: number }[]; mine: number; mate: Row; ord?: string; }
 /** How far over par an average player in the field is, per hole. Set from simulated careers with the swing meter. */
 export const KIDS = { hs1: .55, hs2: .42, hs3: .72, hs4: .58, hs5: .82,
-  c1: .15, c2: .15, c3: .82, c4: .32, c5: .62, c6: .62, c7: .98, c8: .98, c9: .62, c10: .8, c11: .75, c12: .1, c13: .1, c14: .7 } as Record<string, number>;
+  c1: .15, c2: .15, c3: .82, c4: .32, c5: .62, c6: .62, c7: .98, c8: .98, c9: .62, c10: .8, c11: .75, c12: .1, c13: .1, c14: .7,
+  a1: .5, a2: .15, a3: .2, q1: .27, q2: .4, q3: .28, b1: .2, b2: .1, b3: .42, t1: .05, t2: .25, t3: .9, t4: .72, t5: .2, t6: .1, t7: -.2, t8: 0 } as Record<string, number>;
 function kid(seed: number, i: number, hole: number, level: number, par: number): number {
   const form = (draw(seed, i, 71) + draw(seed, i, 72) + draw(seed, i, 73) - 1.5) * .42, m = level + form + (par === 5 ? -.08 : par === 3 ? -.05 : .05), z = Math.sqrt(-2 * Math.log(Math.max(1e-9, draw(seed, i, hole * 2 + 200)))) * Math.cos(2 * Math.PI * draw(seed, i, hole * 2 + 201));
   return Math.max(-1, Math.min(5, Math.round(m + z * .85)));
@@ -139,6 +208,7 @@ export function teamsAt(r: Road, ev: RoadEvent): number[] {
 export const teamName = (ev: RoadEvent, i: number): string => ev.year ? COLLEGES[i]?.nick ?? "" : schools[i]?.[0] ?? "";
 /** Everybody through the holes you've finished. Drawn once from the career's own seed, so a reload never rerolls it. */
 export function roadBoard(r: Road, ev: RoadEvent, holes: HoleRec[], pars: number[]): Board {
+  if (ev.stage) return proBoard(r, ev, holes, pars);
   const seed = hash(r.seed + ev.id), done = pars.map((_, k) => k).filter((k) => holes[k]?.score != null), solo = ev.field === 10, used = new Set<string>(), squads = teamsAt(r, ev), size = ev.year ? 5 : 3, mine = ev.year ? squads[0] : r.school;
   const row = (i: number): Row => { const school = solo ? r.school : squads[Math.floor(i / size)], who = hash(ev.year ? `${r.seed}:c${school}:${i % size}` : `${r.seed}:${solo ? r.school * 3 + i + 100 : i}`), level = (KIDS[ev.id] ?? .6) - (ev.year ? (COLLEGES[school].stars - 2) * .05 : 0); let n = `${FIRST[who % FIRST.length]} ${LAST[(who >>> 8) % LAST.length]}`; for (let k = 1; used.has(n); k++) n = `${FIRST[(who + k) % FIRST.length]} ${LAST[(who >>> 8) % LAST.length]}`; used.add(n);
     return { name: n, you: false, school, toPar: done.reduce((t, k) => t + kid(seed, i, k, level, pars[k]), 0), place: 0, tied: false }; };
@@ -149,10 +219,18 @@ export function roadBoard(r: Road, ev: RoadEvent, holes: HoleRec[], pars: number
   rows.sort((a, b) => a.toPar - b.toPar || Number(b.you) - Number(a.you)); teams.sort((a, b) => a.toPar - b.toPar || Number(b.school === mine) - Number(a.school === mine));
   return { ev, rows, you: rows.find((x) => x.you)!, thru: done.length, over: done.length === pars.length, teams, mine, mate };
 }
+/** No teams any more: 40 players, each about as good every week, plus how they feel that day. */
+function proBoard(r: Road, ev: RoadEvent, holes: HoleRec[], pars: number[]): Board {
+  const seed = hash(`${r.seed}${ev.id}:${played(r, ev)}`), done = pars.map((_, k) => k).filter((k) => holes[k]?.score != null), names = people(r, ev.stage!), life = hash(`${r.seed}:${ev.stage === "tour" ? "tour" : "am"}`), base = { place: 0, tied: false, school: -1 };
+  const rows = names.map((name, i): Row & { i: number } => i ? { ...base, i, name, you: false, toPar: done.reduce((t, k) => t + kid(seed, i, k, (KIDS[ev.id] ?? .4) + (i === 1 ? -.08 : (draw(life, i, 9) - .5) * .36), pars[k]), 0) } : { ...base, i, name, you: true, toPar: done.reduce((t, k) => t + (holes[k].score as number) - pars[k], 0) }), mate = rows[1];
+  for (const x of rows) { x.place = 1 + rows.filter((y) => y.toPar < x.toPar).length; x.tied = rows.some((y) => y !== x && y.toPar === x.toPar); }
+  rows.sort((a, b) => a.toPar - b.toPar || Number(b.you) - Number(a.you));
+  return { ev, rows, you: rows.find((x) => x.you)!, thru: done.length, over: done.length === pars.length, teams: [], mine: -1, mate, ord: rows.filter((x) => !x.you).map((x) => ORD[x.i - 1]).join("") };
+}
 export function finish(r: Road, ev: RoadEvent, holes: HoleRec[], pars: number[], date: string): Road {
   if (nextEvent(r)?.id !== ev.id) return r; const b = roadBoard(r, ev, holes, pars); if (b.thru !== pars.length) return r;
   const prize = !!ev.year && b.you.place === 1 && !r.owned.includes(PRIZE);
-  const x: Result = { ev: ev.id, toPar: b.you.toPar, place: b.you.place, of: ev.field, team: b.teams.find((t) => t.school === b.mine)?.place ?? 0, pts: b.you.place <= TOP ? 2 : 1, date }; if (goalOf(r, ev)?.met(holes, pars)) x.goal = 1;
+  const x: Result = { ev: ev.id, toPar: b.you.toPar, place: b.you.place, of: ev.field, team: b.teams.find((t) => t.school === b.mine)?.place ?? 0, pts: b.you.place <= TOP ? 2 : 1, date }; if (goalOf(r, ev)?.met(holes, pars)) x.goal = 1; if (ev.stage === "tour") x.ord = b.ord;
   return { ...r, results: [...r.results, x], ...(prize ? { owned: [...r.owned, PRIZE], gear: { ...r.gear, shirt: PRIZE } } : {}) };
 }
 
@@ -175,7 +253,7 @@ const int = (n: unknown, lo: number, hi: number): n is number => Number.isIntege
 /** Never trust stored or pasted data. Gear or a college that no longer exists is dropped, and the rest of the career is kept. */
 export function cleanRoad(x: unknown): Road | undefined {
   const r = x as Road; if (!r || r.v !== 1 || typeof r.name !== "string" || !int(r.school, 0, schools.length - 1) || !int(r.seed, 0, 2 ** 32) || !Array.isArray(r.ranks) || r.ranks.length !== 4 || !r.ranks.every((n) => int(n, 0, STEPS)) || !Array.isArray(r.results) || r.results.length > 200) return undefined;
-  const results: Result[] = []; for (const [i, e] of r.results.entries()) { if (!e || e.ev !== EVENTS[i]?.id || (EVENTS[i].year && !college(r.college)) || !int(e.toPar, -40, 200) || !int(e.place, 1, 200) || !int(e.of, 1, 200) || !int(e.team, 0, 50) || !int(e.pts, 0, 5)) break; results.push({ ev: e.ev, toPar: e.toPar, place: e.place, of: e.of, team: e.team, pts: e.pts, date: String(e.date ?? "").slice(0, 10), ...(e.goal === 1 && EVENTS[i].year ? { goal: 1 as const } : {}) }); }
+  const results: Result[] = []; for (const [i, e] of r.results.entries()) { const want = byId(spotOf(results).next); if (!e || e.ev !== want.id || (i >= HIGH_SCHOOL.length && !college(r.college)) || (want.stage === "tour" && (typeof e.ord !== "string" || e.ord.length !== 39 || new Set(e.ord).size !== 39 || !/^[0-9A-Za-c]+$/.test(e.ord))) || !int(e.toPar, -40, 200) || !int(e.place, 1, 200) || !int(e.of, 1, 200) || !int(e.team, 0, 50) || !int(e.pts, 0, 5)) break; results.push({ ev: e.ev, toPar: e.toPar, place: e.place, of: e.of, team: e.team, pts: e.pts, date: String(e.date ?? "").slice(0, 10), ...(e.goal === 1 && (want.year || want.stage) ? { goal: 1 as const } : {}), ...(want.stage === "tour" ? { ord: e.ord } : {}) }); }
   const owned = Array.isArray(r.owned) ? [...new Set(r.owned.filter((s) => typeof s === "string" && item(s)))] : [], gear: Road["gear"] = {}; for (const [s, id] of Object.entries(r.gear ?? {})) if (typeof id === "string" && owned.includes(id) && id.endsWith("." + s)) gear[s as Slot] = id;
   const out: Road = { v: 1, name: r.name.slice(0, 20), school: r.school, seed: r.seed, ranks: [...r.ranks] as Road["ranks"], results, gear, owned, picked: 0, college: results.length >= HIGH_SCHOOL.length && college(r.college) ? r.college : "" };
   out.picked = int(r.picked, 0, picks(out)) ? r.picked : picks(out);

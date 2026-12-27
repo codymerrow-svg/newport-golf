@@ -263,8 +263,29 @@
   "c11": "You walk through the college locker room and notice the small changes that have accumulated since your first year.",
   "c12": "Senior day approaches. Your teammates start telling stories about their earliest practice sessions.",
   "c13": "The team gathers to talk about its final conference event. Every player has a different story about how the season began.",
-  "c14": "The last team bus ride of the semester feels unusually short. There are a lot of memories between each mile."
+  "c14": "The last team bus ride of the semester feels unusually short. There are a lot of memories between each mile.",
+  "a1": "No van, no matching shirts, no coach. Just you, your clubs and a tank of gas you paid for yourself.",
+  "a2": "The wind takes your hat before you reach the first tee. A stranger returns it and wishes you luck, mostly.",
+  "a3": "The names on the board are ones you used to read about. Yours is up there too, spelled right and everything.",
+  "q1": "Nobody on the range is talking. Everyone here has one good season left in the bank, or thinks so.",
+  "q2": "Half the field from the first stage is gone. You eat lunch alone and it's the best sandwich of your life.",
+  "q3": "One round for a card. Your phone is off, your shoes are double-knotted, and the old mine is dead quiet.",
+  "b1": "Home. The starter still has your high school picture taped up in the shed, and he's not taking it down.",
+  "b2": "Every hole here sits alone in the woods. It's a good place to get your swing back without anyone watching.",
+  "b3": "The last stop of the comeback. You can feel it again, that thing where the hole looks bigger than it is.",
+  "t1": "There's a parking spot with your name on it. You take a picture, then move the car so you don't block anyone.",
+  "t2": "The waterfall is louder than the crowd. You decide that's helpful.",
+  "t3": "Trees on both sides, water at the end. You played holes this tight as a kid, just for less money.",
+  "t4": "The big one. The greens look polished and even the birds seem to have been asked to keep it down.",
+  "t5": "There's a sign on the first tee telling people not to play here. You read it twice and tee it up.",
+  "t6": "The ocean is right there. Your ball has never seen it, and you'd like to keep it that way.",
+  "t7": "Seven hundred years of golf on this ground. A dog walks across the first fairway and nobody minds.",
+  "t8": "Last event of the season. You know exactly how many points you need, and so does everybody else."
  },
  "home": "Between classes, you squeeze in a short visit to the range. A dozen focused swings feel like a good use of the afternoon.",
- "grad": "At graduation, the cap feels unfamiliar after so many years of golf hats. Your teammates gather for one more picture."
+ "grad": "At graduation, the cap feels unfamiliar after so many years of golf hats. Your teammates gather for one more picture.",
+ "card": "They hand you a small plastic card. It weighs nothing. You check your wallet for it four times on the way home.",
+ "missed": "You sit in the car for a while. Then you call your coach, who already has a plan and three events booked.",
+ "kept": "Your card is good for another year. Your old high school coach sends a thumbs up, and then eleven more.",
+ "lost": "The card is gone for now. It hurts, and it's allowed to. You know the road back because you've driven it."
 }
