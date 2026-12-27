@@ -664,7 +664,7 @@ export default function App() {
     roundId.current = id + Math.random().toString(36).slice(2, 9); setSeed(set.seed); setBall(freshBall(holeCtx(0, set.tee, majorPin(round, 0, getGeos()[0].hole.pins.length))));
     setChip({ text: `Round ${round + 1} of 4. ${round === 1 ? "The cut comes after this one." : round === 3 ? "Final round." : `${TEES[set.tee]} tees, ${DIFFS[set.diff]}.`}`, key: Date.now() });
   };
-  const keepRoad = (r: Road | undefined) => { if (!r && roadEv && !finishedScore) { clearResume(); setHoles(emptyHoles()); roundId.current = Math.random().toString(36).slice(2); setHoleIdx(0); setCourseMode(false); } if (!r) setRoadLast(null); save.road = r; setRoad(r); persist(save); };
+  const keepRoad = (r: Road | undefined) => { const gone = !r || r.fresh; if (gone && roadEv && !finishedScore) { clearResume(); setHoles(emptyHoles()); roundId.current = Math.random().toString(36).slice(2); setHoleIdx(0); setCourseMode(false); } if (gone) setRoadLast(null); save.road = r; setRoad(r); persist(save); };
   const startRoad = async (ev: RoadEvent) => {
     if (!road || roadBusy || !canRoad(road, ev)) return; const id = roadId(ev), r = awayRound(id); if (!r) return;
     if (ev.course !== "newport") { setRoadBusy("Getting the course ready"); try { await loadAway(ev.course); } catch { setRoadBusy(""); setChip({ text: "That course didn't load. Check your signal and try again.", key: Date.now() }); return; } setRoadBusy(""); }
