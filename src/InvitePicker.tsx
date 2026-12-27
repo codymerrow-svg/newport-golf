@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { TEES } from "./engine/engine";
 import { fmtToPar } from "./game";
-import { CELEBS, GUESTS, SEASON_POINTS, SEASON_ROUNDS, expected, hcpText, type Invite, type InviteKind, type InviteState, type SeasonState } from "./invitational";
+import { GUESTS, isCeleb, SEASON_POINTS, SEASON_ROUNDS, expected, hcpText, type Invite, type InviteKind, type InviteState, type SeasonState } from "./invitational";
 
-const NOTE = "Scores are simulated from the handicaps on this list. These players aren't involved with or endorsing this game.";
+const NOTE = "Scores are simulated from the handicaps on this list. \"About\" is our guess, because no public handicap turned up. These players aren't involved with or endorsing this game.";
 const KINDS: [InviteKind, string, string][] = [
   ["stroke", "One round", "You against three players. Lowest score wins."],
   ["season", "Season", `The same four players over ${SEASON_ROUNDS} rounds. ${SEASON_POINTS.join(", ")} points for 1st to 4th; most points is champion.`],
@@ -15,7 +15,7 @@ export function InvitePicker({ tee, diff, season, start, next, end }: { tee: num
   const [kind, setKind] = useState<InviteKind>(season ? "season" : "stroke");
   const [ids, setIds] = useState<number[]>([]); const [q, setQ] = useState(""); const [tab, setTab] = useState(0); const [n, setN] = useState<9 | 18>(18);
   const find = q.trim().toLowerCase(), slots = kind === "scramble" ? ["Your partner", "Opponent", "Opponent"] : ["Player 1", "Player 2", "Player 3"];
-  const list = GUESTS.map((p, i) => ({ p, i })).filter(({ p, i }) => find ? (p.name + " " + p.from).toLowerCase().includes(find) : (i < CELEBS) === (tab === 0));
+  const list = GUESTS.map((p, i) => ({ p, i })).filter(({ p, i }) => find ? (p.name + " " + p.from).toLowerCase().includes(find) : isCeleb(i) === (tab === 0)).sort((a, b) => a.p.hcp - b.p.hcp);
   const flip = (i: number) => setIds((c) => c.includes(i) ? c.filter((x) => x !== i) : c.length < 3 ? [...c, i] : c);
   const random = () => { const pool = GUESTS.map((_, i) => i), out: number[] = []; while (out.length < 3) out.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]); setIds(out); };
   const tabs = <div className="seg invite-kinds">{KINDS.map(([k, l]) => <button key={k} className={kind === k ? "on" : ""} aria-pressed={kind === k} onClick={() => setKind(k)}>{l}</button>)}</div>;
@@ -36,7 +36,7 @@ export function InvitePicker({ tee, diff, season, start, next, end }: { tee: num
     <p className="muted small">You play {TEES[tee]} tees on {diff}, and so do they. Change yours in Options.</p>
     <input value={q} maxLength={30} onChange={(e) => setQ(e.target.value)} placeholder="Search players" aria-label="Search players" />
     {!find && <div className="seg">{["Celebrities & athletes", "YouTube golf"].map((l, i) => <button key={l} className={tab === i ? "on" : ""} onClick={() => setTab(i)}>{l}</button>)}</div>}
-    <ul className="invite-list">{list.map(({ p, i }) => { const on = ids.includes(i); return <li key={i}><button className={on ? "on" : ""} aria-pressed={on} disabled={!on && ids.length === 3} onClick={() => flip(i)}><span><b>{p.name}</b><small>{p.from}</small></span><span><b>{hcpText(p.hcp)}</b><small>avg {Math.round(expected(p, tee))}</small></span></button></li>; })}</ul>
+    <ul className="invite-list">{list.map(({ p, i }) => { const on = ids.includes(i); return <li key={i}><button className={on ? "on" : ""} aria-pressed={on} disabled={!on && ids.length === 3} onClick={() => flip(i)}><span><b>{p.name}</b><small>{p.from}</small></span><span><b>{p.guess ? "about " + Math.round(p.hcp) : hcpText(p.hcp)}</b><small>avg {Math.round(expected(p, tee))}</small></span></button></li>; })}</ul>
     {!list.length && <p className="muted small">Nobody by that name on the list.</p>}
     <p className="muted small">{NOTE}</p>
   </div>;

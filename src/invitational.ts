@@ -3,7 +3,7 @@ import { mulberry, type HoleRec, type RoundRec } from "./engine/engine";
 // Internet Invitational: 18 (or 9) holes of stroke play against three players from Cody's list. Their scores are
 // estimates from the listed handicap and the Newport ratings, drawn once per seed, hole and player, so a reload can
 // never reroll them. The order of the list is part of saved round ids: add to the end, never reorder.
-export interface Guest { name: string; from: string; hcp: number; women?: true; } // hcp below zero = better than scratch
+export interface Guest { name: string; from: string; hcp: number; women?: true; celeb?: true; guess?: true; } // guess = no public handicap, so ours is an estimate; hcp below zero = better than scratch
 const g = (name: string, from: string, hcp: number, women?: true): Guest => ({ name, from, hcp, ...(women ? { women } : {}) });
 export const CELEBS = 50; // the first 50 are celebrities and athletes, the rest are golf creators
 export const GUESTS: Guest[] = [
@@ -107,7 +107,11 @@ export const GUESTS: Guest[] = [
   g("Frankie Borrelli", "Fore Play Golf", 5.3),
   g("Joey Cold Cuts", "Bob Does Sports", 10.5),
   g("Robby Berger", "Bob Does Sports", 12.9),
+  { ...g("Ian Machado Garry", "UFC Welterweight", 4), celeb: true }, // his own team's site and a 2025 interview both say 4
+  { ...g("Jon Anik", "UFC Play-by-Play / Anik & Florian", 15), celeb: true, guess: true },
+  { ...g("Daniel Cormier", "UFC Hall of Famer / Commentator", 22), celeb: true, guess: true },
 ];
+export const isCeleb = (i: number): boolean => i < CELEBS || !!GUESTS[i].celeb;
 /** Course rating and slope for Blue, White, Gold. */
 const MEN: [number, number][] = [[71.9, 127], [70, 125], [63.3, 105]], WOMEN: [number, number][] = [[76, 134], [73.9, 126], [69.1, 117]];
 export const hcpText = (h: number): string => h < 0 ? "+" + (-h).toFixed(1) : h.toFixed(1);
@@ -122,7 +126,7 @@ export const TITLES: Record<InviteKind, string> = { stroke: "Internet Invitation
 /** Id prefix. A season adds its tag and the round number; its scores are seeded from those, so a round can't be rerolled. */
 export const inviteId = (ids: number[], holes: 9 | 18, tee: number, kind: InviteKind = "stroke", tag = "", round = 1): string => `${CODE[kind]}${holes === 9 ? "9" : ""}-${tee}-${ids.join("-")}-${kind === "season" ? `${tag}-${round}-` : ""}`;
 export function invite(id = ""): Invite | null {
-  const m = /^(inv|ivs|scr)(9?)-([0-2])-(\d{1,2})-(\d{1,2})-(\d{1,2})-(?:([a-z0-9]{4,12})-([1-4])-)?/.exec(id); if (!m) return null;
+  const m = /^(inv|ivs|scr)(9?)-([0-2])-(\d{1,3})-(\d{1,3})-(\d{1,3})-(?:([a-z0-9]{4,12})-([1-4])-)?/.exec(id); if (!m) return null;
   const kind: InviteKind = m[1] === "ivs" ? "season" : m[1] === "scr" ? "scramble" : "stroke", ids = [+m[4], +m[5], +m[6]] as [number, number, number];
   if (!ids.every((i) => GUESTS[i]) || new Set(ids).size !== 3 || (kind === "season" && !m[7])) return null;
   return { kind, tee: +m[3], ids, holes: m[2] ? 9 : 18, title: kind === "season" ? `Invitational Season, round ${m[8]}` : TITLES[kind], ...(kind === "season" ? { season: { tag: m[7], round: +m[8] } } : {}) };
