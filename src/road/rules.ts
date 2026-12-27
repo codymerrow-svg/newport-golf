@@ -9,7 +9,7 @@ import { drawNames } from "../tournames";
 
 export const SKILLS = ["Power", "Accuracy", "Short game", "Putting"] as const;
 export const STEPS = 10;
-export interface Result { ev: string; toPar: number; place: number; of: number; team: number; pts: number; date: string; goal?: 1; ord?: string; }
+export interface Result { ev: string; toPar: number; place: number; of: number; team: number; pts: number; date: string; goal?: 1; ord?: string; /** strokes you beat your rival by */ gap?: number; }
 export interface Road { v: 1; name: string; school: number; seed: number; ranks: [number, number, number, number]; results: Result[]; gear: Partial<Record<Slot, string>>; owned: string[]; picked: number; college: string; }
 
 // ---------- events ----------
@@ -104,6 +104,11 @@ export function standings(xs: Result[]): { i: number; pts: number; place: number
   for (const a of t) a.place = 1 + t.filter((b) => b.pts > a.pts).length; return t;
 }
 export function seasonTable(r: Road, xs: Result[]): { name: string; you: boolean; pts: number; place: number }[] { const who = people(r, "tour"); return standings(xs).map((x) => ({ name: x.i ? who[x.i] : "You", you: !x.i, pts: x.pts, place: x.place })).sort((a, b) => a.place - b.place || Number(b.you) - Number(a.you)); }
+/** You against your rival, in events. The high school one and the college one are different people. */
+export function versus(r: Road): [number, number] { const hs = r.results.length < HIGH_SCHOOL.length, xs = r.results.filter((x) => x.gap != null && x.ev.startsWith("hs") === hs); return [xs.filter((x) => x.gap! > 0).length, xs.filter((x) => x.gap! < 0).length]; }
+/** One number for each skill and one overall, like a player card. Skill points move them most and gear adds a little. */
+export const rating = (rank: number): number => 50 + Math.round(rank * 4.5);
+export const overall = (r: Road): number => Math.min(99, Math.round(r.ranks.reduce((t, x) => t + rating(x), 0) / r.ranks.length + Object.keys(r.gear).length * .4));
 export const earnings = (r: Road): number => r.results.reduce((t, x) => t + (x.ev[0] === "t" ? cash(x.place, x.ev) : 0), 0);
 export const roadId = (e: RoadEvent): string => `away-${e.course}-road0-${e.layout}-${e.id}-`;
 export function roadRound(id = ""): RoadEvent | null { const m = /^away-([a-z0-9]+)-road0-[a-z0-9]+-([a-z0-9]+)-/.exec(id), e = m && EVENTS.find((x) => x.id === m[2]); return e ? at(e, m![1]) : null; }
@@ -230,7 +235,7 @@ function proBoard(r: Road, ev: RoadEvent, holes: HoleRec[], pars: number[]): Boa
 export function finish(r: Road, ev: RoadEvent, holes: HoleRec[], pars: number[], date: string): Road {
   if (nextEvent(r)?.id !== ev.id) return r; const b = roadBoard(r, ev, holes, pars); if (b.thru !== pars.length) return r;
   const prize = !!ev.year && b.you.place === 1 && !r.owned.includes(PRIZE);
-  const x: Result = { ev: ev.id, toPar: b.you.toPar, place: b.you.place, of: ev.field, team: b.teams.find((t) => t.school === b.mine)?.place ?? 0, pts: b.you.place <= TOP ? 2 : 1, date }; if (goalOf(r, ev)?.met(holes, pars)) x.goal = 1; if (ev.stage === "tour") x.ord = b.ord;
+  const x: Result = { ev: ev.id, toPar: b.you.toPar, place: b.you.place, of: ev.field, team: b.teams.find((t) => t.school === b.mine)?.place ?? 0, pts: b.you.place <= TOP ? 2 : 1, date }; if (goalOf(r, ev)?.met(holes, pars)) x.goal = 1; if (ev.stage === "tour") x.ord = b.ord; x.gap = b.mate.toPar - b.you.toPar;
   return { ...r, results: [...r.results, x], ...(prize ? { owned: [...r.owned, PRIZE], gear: { ...r.gear, shirt: PRIZE } } : {}) };
 }
 
@@ -253,7 +258,7 @@ const int = (n: unknown, lo: number, hi: number): n is number => Number.isIntege
 /** Never trust stored or pasted data. Gear or a college that no longer exists is dropped, and the rest of the career is kept. */
 export function cleanRoad(x: unknown): Road | undefined {
   const r = x as Road; if (!r || r.v !== 1 || typeof r.name !== "string" || !int(r.school, 0, schools.length - 1) || !int(r.seed, 0, 2 ** 32) || !Array.isArray(r.ranks) || r.ranks.length !== 4 || !r.ranks.every((n) => int(n, 0, STEPS)) || !Array.isArray(r.results) || r.results.length > 200) return undefined;
-  const results: Result[] = []; for (const [i, e] of r.results.entries()) { const want = byId(spotOf(results).next); if (!e || e.ev !== want.id || (i >= HIGH_SCHOOL.length && !college(r.college)) || (want.stage === "tour" && (typeof e.ord !== "string" || e.ord.length !== 39 || new Set(e.ord).size !== 39 || !/^[0-9A-Za-c]+$/.test(e.ord))) || !int(e.toPar, -40, 200) || !int(e.place, 1, 200) || !int(e.of, 1, 200) || !int(e.team, 0, 50) || !int(e.pts, 0, 5)) break; results.push({ ev: e.ev, toPar: e.toPar, place: e.place, of: e.of, team: e.team, pts: e.pts, date: String(e.date ?? "").slice(0, 10), ...(e.goal === 1 && (want.year || want.stage) ? { goal: 1 as const } : {}), ...(want.stage === "tour" ? { ord: e.ord } : {}) }); }
+  const results: Result[] = []; for (const [i, e] of r.results.entries()) { const want = byId(spotOf(results).next); if (!e || e.ev !== want.id || (i >= HIGH_SCHOOL.length && !college(r.college)) || (want.stage === "tour" && (typeof e.ord !== "string" || e.ord.length !== 39 || new Set(e.ord).size !== 39 || !/^[0-9A-Za-c]+$/.test(e.ord))) || !int(e.toPar, -40, 200) || !int(e.place, 1, 200) || !int(e.of, 1, 200) || !int(e.team, 0, 50) || !int(e.pts, 0, 5)) break; results.push({ ev: e.ev, toPar: e.toPar, place: e.place, of: e.of, team: e.team, pts: e.pts, date: String(e.date ?? "").slice(0, 10), ...(e.goal === 1 && (want.year || want.stage) ? { goal: 1 as const } : {}), ...(want.stage === "tour" ? { ord: e.ord } : {}), ...(Number.isInteger(e.gap) && Math.abs(e.gap as number) < 200 ? { gap: e.gap } : {}) }); }
   const owned = Array.isArray(r.owned) ? [...new Set(r.owned.filter((s) => typeof s === "string" && item(s)))] : [], gear: Road["gear"] = {}; for (const [s, id] of Object.entries(r.gear ?? {})) if (typeof id === "string" && owned.includes(id) && id.endsWith("." + s)) gear[s as Slot] = id;
   const out: Road = { v: 1, name: r.name.slice(0, 20), school: r.school, seed: r.seed, ranks: [...r.ranks] as Road["ranks"], results, gear, owned, picked: 0, college: results.length >= HIGH_SCHOOL.length && college(r.college) ? r.college : "" };
   out.picked = int(r.picked, 0, picks(out)) ? r.picked : picks(out);
