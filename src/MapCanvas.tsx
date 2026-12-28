@@ -5,14 +5,15 @@ import { drawLandscape } from "./landscape-draw";
 import { useEffect, useRef } from "react";
 import {
   Club, BallState, Pt, Wind, ShotResult, View, Geo, Lie, lieAt,
-  airPoint, treeAt, inFlight, computeView, decodeTrees, dispersionInfo, rolloutInfo, treeRisk, rollPutt, dist, PUTT_CAP, greenZ, greenGrad, dayGeos, toWorld, toFrame,
+  airPoint, treeAt, inFlight, computeView, decodeTrees, dispersionInfo, rolloutInfo, treeRisk, rollPutt, dist, PUTT_CAP, dayGeos, toWorld, toFrame,
 } from "./engine/engine";
 import { HoleCtx, Setup, lieForShot, puttTarget, Diff } from "./game";
+import { drawFlow } from "./flow";
 import { DROP, isPuttRoll, rollAt, rollLine } from "./roll";
 
 import { drawRead } from "./greenRead";
 
-export type PuttReadMode = "beads" | "contours" | "off";
+export type PuttReadMode = "flow" | "contours" | "off";
 export interface Flight { r: ShotResult; t0: number; d1: number; d2: number; }
 interface Props {
   h: HoleCtx; ball: BallState; clubs: Club[]; s: Setup; wind: Wind; diff: Diff; shape: string; boost: boolean;
@@ -143,36 +144,6 @@ function treesCanvas(g: Geo, holeIdx: number): HTMLCanvasElement {
   treeCache.set(holeIdx, c); return c;
 }
 
-// ---- 3D putting read (from v9): elevation-warped wireframe over the green + beads drifting downhill ----
-type Proj = { X: (p: Pt) => number; SY: (p: Pt) => number; gs: number; x0: number; y0: number };
-function gridProj(g: Geo, cup: Pt, X: (p: Pt) => number, Y: (p: Pt) => number, vs: number): Proj {
-  const q = g.green; const gs = vs > 14 ? 1 : 2; const zc = greenZ(g, cup); const E = Math.min(10, vs * 0.5);
-  return { X, SY: (p: Pt) => Y(p) - (greenZ(g, p) - zc) * E, gs, x0: Math.floor(q.bb[0] / gs) * gs, y0: Math.floor(q.bb[1] / gs) * gs };
-}
-function clipGreen(ctx: CanvasRenderingContext2D, g: Geo, X: (p: Pt) => number, Y: (p: Pt) => number) {
-  ctx.beginPath(); for (const ring of g.green.rings) ring.forEach((p, i) => (i ? ctx.lineTo(X(p), Y(p)) : ctx.moveTo(X(p), Y(p)))); ctx.clip("evenodd");
-}
-function drawGrid3D(ctx: CanvasRenderingContext2D, g: Geo, pr: Proj, Y: (p: Pt) => number) {
-  const q = g.green; const { X, SY, gs, x0, y0 } = pr;
-  ctx.save(); clipGreen(ctx, g, X, Y); ctx.strokeStyle = "rgba(255,255,255,0.28)"; ctx.lineWidth = 0.8;
-  for (let x = x0; x <= q.bb[2] + gs; x += gs) { ctx.beginPath(); for (let y = y0; y <= q.bb[3] + gs; y += gs * 0.5) { const p: Pt = [x, y]; if (y === y0) ctx.moveTo(X(p), SY(p)); else ctx.lineTo(X(p), SY(p)); } ctx.stroke(); }
-  for (let y = y0; y <= q.bb[3] + gs; y += gs) { ctx.beginPath(); for (let x = x0; x <= q.bb[2] + gs; x += gs * 0.5) { const p: Pt = [x, y]; if (x === x0) ctx.moveTo(X(p), SY(p)); else ctx.lineTo(X(p), SY(p)); } ctx.stroke(); }
-  ctx.restore();
-}
-function drawBeads(ctx: CanvasRenderingContext2D, g: Geo, pr: Proj, Y: (p: Pt) => number, ph: number) {
-  const q = g.green; const { X, SY, gs, x0, y0 } = pr;
-  ctx.save(); clipGreen(ctx, g, X, Y);
-  for (let x = x0; x <= q.bb[2]; x += gs) for (let y = y0; y <= q.bb[3]; y += gs) {
-    const gr = greenGrad(g, [x, y]); const m = Math.hypot(gr[0], gr[1]); if (m < 0.003) continue;
-    const off = ((ph + (((x * 7 + y * 13) % 10) + 10) % 10 / 10) % 1) * gs * Math.min(1, m * 60);
-    const p: Pt = [x - (gr[0] / m) * off, y - (gr[1] / m) * off];
-    // Night-frame numeric greenGrad is feet per yard, unlike the daytime grade.
-    const grade = g.hole.src === undefined ? m : m / 3;
-    ctx.fillStyle = grade < 0.015 ? "rgba(255,255,255,0.78)" : grade < 0.032 ? "rgba(255,214,102,0.88)" : "rgba(255,112,96,0.92)";
-    ctx.beginPath(); ctx.arc(X(p), SY(p), grade < 0.015 ? 1.5 : grade < 0.032 ? 1.8 : 2, 0, 6.283); ctx.fill();
-  }
-  ctx.globalAlpha = 1; ctx.restore();
-}
 // Frozen Open: flat, cartoon winter look (big simple shapes, soft blue shading, snowy pines).
 function drawFrozen(ctx: CanvasRenderingContext2D, g: Geo, X: (p: Pt) => number, Y: (p: Pt) => number, vs: number, W: number, H: number) {
   ctx.fillStyle = "#f2f7fc"; ctx.fillRect(0, 0, W, H);
@@ -237,7 +208,7 @@ export default function MapCanvas(p: Props) {
     putt: PuttDrag | null;
   } | null>(null);
   const rafRef = useRef(0);
-  const beadTimer = useRef(0);
+  const flowTimer = useRef(0);
   const doneRef = useRef<ShotResult | null>(null);
   const impacts = useRef<{ result: ShotResult | null; seen: Set<string>; rings: Impact[] }>({ result: null, seen: new Set(), rings: [] });
   const burstPool = useRef<BurstParticle[]>(createBurstPool());
@@ -322,10 +293,9 @@ export default function MapCanvas(p: Props) {
     cv.dataset.flagY = Y(P.h.cup).toFixed(0); cv.dataset.ballY = Y(P.ball.pos).toFixed(0); cv.dataset.aimY = Y(P.s.aim).toFixed(0); cv.dataset.flagX = X(P.h.cup).toFixed(0); cv.dataset.ballX = X(P.ball.pos).toFixed(0); cv.dataset.aimX = X(P.s.aim).toFixed(0); cv.dataset.mode = dist(P.ball.pos, P.h.cup) < 32 ? "green" : "hole"; // read by test/chip-ui.mjs and test/putt-ui.mjs
     const dial = document.querySelector<HTMLElement>(".wind-dial"); // let the ball, target and flag show through the wind dial
     if (dial) { const R = dial.offsetWidth / 2 + 8, x0 = dial.offsetLeft + R - 8, y0 = dial.offsetTop + R - 8; dial.toggleAttribute("data-under", !P.ball.holed && [P.ball.pos, P.s.aim, P.h.cup].some((q) => Math.hypot(X(q) - x0, Y(q) - y0) < R)); }
-    // 3D read: putting, not on Tour, within 45 yds, ball at rest
+    // green read: putting, not on Tour, within 45 yds, ball at rest
     const readOn = P.diff !== "Tour" && P.clubs[P.s.clubIdx].id === "P" && !P.flight && !P.ball.holed && dist(P.ball.pos, P.h.cup) < 45;
     const readMode = readOn ? P.puttReadMode : "off";
-    const pr = readMode === "beads" ? gridProj(P.h.g, P.h.cup, X, Y, v.s) : null;
     // static course layer, cached per hole + view
     const key = `${P.frozen ? "f" : P.night ? "n" : P.h.g.hole.tour28 ? "28" : "d"}${P.h.g.w.id}|${readMode}|${dpr}|${P.h.holeIdx}|${W}x${H}|${v.cx.toFixed(1)},${v.cy.toFixed(1)},${v.s.toFixed(3)},${ta.toFixed(3)}`;
     if (baseRef.current.key !== key) {
@@ -344,14 +314,13 @@ export default function MapCanvas(p: Props) {
           const lg = bx.createRadialGradient(gx, gy, 0, gx, gy, rr); lg.addColorStop(0, "rgba(255,244,214,0.38)"); lg.addColorStop(1, "rgba(255,244,214,0)");
           bx.globalCompositeOperation = "lighter"; bx.fillStyle = lg; bx.fillRect(gx - rr, gy - rr, rr * 2, rr * 2); bx.globalCompositeOperation = "source-over";
         }
-        if (pr) drawGrid3D(bx, P.h.g, pr, Y);
-        else if (readMode === "contours") drawRead(bx, P.h.g, X, Y); }
+        if (readMode === "contours") drawRead(bx, P.h.g, X, Y); }
       baseRef.current = { key, cv: b };
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(baseRef.current.cv as HTMLCanvasElement, 0, 0);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    let beadsLive = false;
-    if (pr) { const still = reduceMotion(); drawBeads(ctx, P.h.g, pr, Y, still ? 0 : (performance.now() / 1800) % 1); beadsLive = !still && !document.hidden; }
+    let flowLive = false;
+    if (readMode === "flow") { const still = reduceMotion(); drawFlow(ctx, P.h.g, X, Y, v.s, W, H, still ? null : performance.now(), [P.ball.pos, P.h.cup], !!P.frozen); flowLive = !still && !document.hidden; }
 
     const club = P.clubs[P.s.clubIdx]; const putt = club.id === "P"; const ball = P.ball;
     // past shots this hole
@@ -552,7 +521,7 @@ export default function MapCanvas(p: Props) {
       ctx.strokeStyle = "rgba(0,0,0,0.6)"; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(bx, by, R, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
     }
     if (animating || fx.rings.length || burstLive || puttSmoothing) request();
-    else if (beadsLive) { if (!beadTimer.current) beadTimer.current = window.setTimeout(() => { beadTimer.current = 0; request(); }, 33); } // ~30 fps, only while putting
+    else if (flowLive) { if (!flowTimer.current) flowTimer.current = window.setTimeout(() => { flowTimer.current = 0; request(); }, 33); } // ~30 fps, only while putting
   };
   const request = () => { if (!rafRef.current) rafRef.current = requestAnimationFrame(draw); };
 
@@ -573,7 +542,7 @@ export default function MapCanvas(p: Props) {
     if (!dragRef.current) { aimRef.current = null; paceRef.current = null; }
     request();
   }, [p.h, p.ball, p.s, p.wind, p.diff, p.shape, p.boost, p.flight, p.clubs, p.showRead, p.puttReadMode, p.zoom, p.meter]);
-  useEffect(() => () => { if (beadTimer.current) clearTimeout(beadTimer.current); if (rafRef.current) cancelAnimationFrame(rafRef.current); }, []);
+  useEffect(() => () => { if (flowTimer.current) clearTimeout(flowTimer.current); if (rafRef.current) cancelAnimationFrame(rafRef.current); }, []);
 
   const toWorld = (sx: number, sy: number): Pt => { const v = viewOf(); const { w, h } = sizeRef.current; return turn([v.cx + (sx - w / 2) / v.s, v.cy - (sy - h / 2) / v.s], turnOf(), -1); };
   const local = (e: React.PointerEvent): [number, number] => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };

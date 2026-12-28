@@ -279,7 +279,7 @@ export default function App() {
   const [fly, setFly] = useState<number | null>(null);
   const [recap, setRecap] = useState<Recap | null>(null);
   const [bravo, setBravo] = useState<Cheer | null>(null);
-  const [puttReadMode, setPuttReadMode] = useState<PuttReadMode>("beads");
+  const [puttReadMode, setPuttReadMode] = useState<PuttReadMode>("flow");
   const [hudOpen, setHudOpen] = useState(false);
   const [advice, setAdvice] = useState<{ key: string; a: Advice | null } | null>(null);
   const firing = useRef(false);
@@ -968,7 +968,7 @@ export default function App() {
           <button className="nudge" onClick={() => nudge(1)} aria-label={putt ? "Longer putt" : "More power"}>+</button>
         </div>
         <button className="dock-side" onClick={() => putt
-          ? setPuttReadMode((mode) => mode === "beads" ? "contours" : mode === "contours" ? "off" : "beads")
+          ? setPuttReadMode((mode) => mode === "flow" ? "contours" : mode === "contours" ? "off" : "flow")
           : setSheet(sheet === "shot" ? null : "shot")} disabled={putt && diff === "Tour"}
           aria-label={putt ? `Green read: ${diff === "Tour" ? "unavailable on Tour" : puttReadMode}` : undefined}>
           <b>{putt ? "Read" : shape}</b><small>{putt ? (diff === "Tour" ? "Tour off" : puttReadMode) : boost ? "boost on" : "shot"}</small>
