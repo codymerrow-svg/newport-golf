@@ -615,7 +615,7 @@ html.ios-app :is(.setup, .home) { bottom: calc(-1 * var(--cut)); }
 .brand-head.b-glow strong { font-size: 44px; text-shadow: 0 0 8px #ff3df2, 0 0 22px #ff3df2; }
 .home.branded .home-btn:not(.pro) { background: linear-gradient(100deg, color-mix(in srgb, var(--c2) 80%, #fff 0%), color-mix(in srgb, var(--c2) 45%, var(--c1))); border-color: color-mix(in srgb, var(--ink) 55%, transparent); color: var(--ink); } .home.branded .home-btn:not(.pro) span { color: var(--ink) !important; }
 .home.branded .home-btn.first:not(.special-item) { background: var(--ink); } .home.branded .home-btn.first:not(.special-item) span { color: color-mix(in srgb, var(--c1) 80%, #000) !important; }
-.home .home-btn.back-btn { background: rgba(0,0,0,.35) !important; } .home .home-btn.back-btn span { color: #fff !important; }
+.home .home-btn.back-btn { background: rgba(0,0,0,.35) !important; white-space: nowrap; } .home .home-btn.back-btn span { color: #fff !important; }
 
 /* ===== Career: crests, medals, trophy case ===== */
 .crest, .award { flex: none; display: block; }
