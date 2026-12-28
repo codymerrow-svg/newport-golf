@@ -60,6 +60,7 @@ import { colorsOf as roadColors, shade } from "./road/colors";
 import { finishMajorRound, keepMajor, loadMajor, majorBoard, majorId, majorPin, majorRound, newTag, setupOf, MAJOR } from "./major";
 import { boardLine, MajorPage, MajorResult, MajorStrip, MajorTable } from "./MajorPage";
 import { WindDial } from "./WindDial";
+import { GreenDial } from "./GreenDial";
 import { rollLine, rollTime } from "./roll";
 import { conditionsFor, springConditions, frozenConditions, windArrowDeg, caddieWeatherCacheKey, WeatherMode } from "./weather";
 import { dropBall, DROP_LIES,
@@ -926,6 +927,7 @@ export default function App() {
       </div>
 
       {!setupOpen && !putt && !ball.holed && <WindDial deg={windArrowDeg(wind, norm(ball.pos, target))} range={cond.windRangeLabel} from={cond.fromDeg} meter={swingMode === "Meter"} />}
+      {!setupOpen && putt && !ball.holed && <GreenDial g={h.g} ball={ball.pos} cup={h.cup} meter={swingMode === "Meter"} />}
 
       {/* side buttons */}
       {!setupOpen && <div className={"side" + (meterActive ? " side-locked" : "")} aria-hidden={meterActive || undefined}>

@@ -829,3 +829,7 @@ html.ios-app :is(.setup, .home) { bottom: calc(-1 * var(--cut)); }
 .score-png-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; }
 .score-png-actions button, .score-png-actions a { padding: 0 6px; white-space: nowrap; text-align: center; }
 .score-png-img { width: 100%; height: auto; user-select: auto; display: block; border-radius: 12px; border: 1px solid rgba(255,255,255,.16); }
+/* On the green: the same corner, the green's shape inside a compass. */
+.wind-dial.green-dial { width: 142px; height: 142px; border: 0; background: none; box-shadow: 0 5px 14px rgba(0,0,0,.38); font-family: Inter, system-ui, sans-serif; }
+@media (max-width: 360px) { .wind-dial.green-dial { width: 126px; height: 126px; } }
+@media (orientation: landscape) and (max-height: 500px) { .wind-dial.green-dial, .wind-dial.green-dial.over-meter { width: 112px; height: 112px; left: calc(var(--safe-l) + 80px); } }

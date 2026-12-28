@@ -1,4 +1,4 @@
-/** The wind, as a dial on the map: the arrow is where it pushes the ball (up is toward your target), the number is the speed. Wind does not move putts, so the green has no dial. */
+/** The wind, as a dial on the map: the arrow is where it pushes the ball (up is toward your target), the number is the speed. Wind does not move putts, so the green gets GreenDial instead. */
 const LEVEL = (top: number): string => top <= 0 ? "still" : top < 7 ? "light" : top < 13 ? "fair" : top < 19 ? "strong" : "wild";
 const TICKS = Array.from({ length: 24 }, (_, i) => i > 9 && i < 15 ? null : <path key={i} d={`M50 3v${i % 6 ? 4 : 8}`} strokeWidth={i % 6 ? 1.2 : 2.6} opacity={i % 6 ? .4 : .9} transform={`rotate(${i * 15} 50 50)`} />);
 const POINTS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"], LONG = ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"];
