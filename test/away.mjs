@@ -6,8 +6,8 @@ const mem = {}; globalThis.localStorage = { getItem: k => mem[k] ?? null, setIte
 const q = createRequire(import.meta.url), B = '../build-test/src/', E = q(B + 'engine/engine.js'), A = q(B + 'away.js'), V = q(B + 'versus.js'), G = q(B + 'game.js'), R = q(B + 'resume.js'), C = q(B + 'career.js'), S = q(B + 'scorecard.js'), W = q(B + 'weather.js')
 E.initEngine(JSON.parse(fs.readFileSync('public/course.json', 'utf8')))
 const day = JSON.stringify(E.dayGeos().map(g => [g.hole, E.elevHole(g, [0, 0]), E.treeTop(g, [40, 200])]))
-// ONLY=id,id checks just those courses. Two open courses have few mapped trees; Burr Meadow's 4th has no mapped Gold tee closer than 387 yards.
-const ONLY = (process.env.ONLY || '').split(',').filter(Boolean), OPEN = { juniperbench: 150, burrmeadow: 300 }, LONG = ['burrmeadow 4 Gold']
+// ONLY=id,id checks just those courses. Three courses have few mapped trees; Burr Meadow's 4th has no mapped Gold tee closer than 387 yards.
+const ONLY = (process.env.ONLY || '').split(',').filter(Boolean), OPEN = { juniperbench: 150, burrmeadow: 300, copperbackridge: 700 }, LONG = ['burrmeadow 4 Gold']
 for (const c of A.AWAY) { if (ONLY.length && !ONLY.includes(c.id)) continue
   const raw = JSON.parse(fs.readFileSync(`public/away/${c.id}.json`, 'utf8')), geos = E.addAway(raw)
   assert.equal(geos.length, c.holes); assert.equal(geos.reduce((t, g) => t + g.hole.par, 0), c.par); assert.deepEqual([0, 1, 2].map(t => geos.reduce((s, g) => s + g.hole.yd[t], 0)), c.yards)
