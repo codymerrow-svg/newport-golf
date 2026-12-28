@@ -1152,12 +1152,18 @@ export function build2030(): Geo[] {
   if (from2030 === DAY_GEOS && GEOS_2030.length) return GEOS_2030; from2030 = DAY_GEOS;
   const oval = (g: Geo, [x, y, rx, ry, a = 0]: Oval, seed: number): Pt[] => blob2028([x, y], rx, ry, 3 + (seed % 3), seed, a * Math.PI / 180).map((q) => toWorld(g, q));
   const grass = (g: Geo, [x, y, rx, ry]: Oval, seed: number): Pt[] => Array.from({ length: 40 }, (_, k): Pt => { const t = k / 40 * Math.PI * 2, m = 1 + .1 * Math.sin(3 * t + seed) + .06 * Math.sin(5 * t + seed * 2); return toWorld(g, [x + Math.cos(t) * rx * m, y + Math.sin(t) * ry * m]); }); // softer edge than a bunker
-  const add: [string, Pt[]][] = [], gone: Pt[] = [], big = new Map<number, number>(), look: Look30 = { tall: [], walls: [], rocks: [], bridges: [] }, plant: Pt[] = [], cut: [Pt, number][] = [];
+  const w27 = ground2027(), keep28: [string, Pt[][]][] = [], add: [string, Pt[]][] = [], dug: Pt[][] = [], gone: Pt[] = [...w27.gone], big = new Map<number, number>(), look: Look30 = { tall: [], walls: [], rocks: [], bridges: [] }, plant: Pt[] = [], cut: [Pt, number][] = [];
   const spots = new Map<number, { tf: (Pt | null)[]; yd: number[] }>(); let seed = 40;
   for (const g of DAY_GEOS) {
     const p = PLAN[g.hole.n], h = g.hole, at = (q: Pt) => toWorld(g, q); if (!p) continue;
     for (const o of p.tall ?? []) { const ring = grass(g, o, ++seed); look.tall.push(ring); add.push(["e", ring]); }
-    for (const o of p.b ?? []) { add.push(["b", oval(g, o, ++seed)]); cut.push([at([o[0], o[1]]), Math.max(o[2], o[3]) + 4]); }
+    const gc = mid2(g.green.rings[0]), ring = g.green.rings[0].map((q): Pt => [gc[0] + (q[0] - gc[0]) * (p.green ?? 1), gc[1] + (q[1] - gc[1]) * (p.green ?? 1)]);
+    const famous = (WORK28[h.n]?.b(ring) ?? []).map((rings) => rings.map((r) => r.map((q) => toWorld(g, q)))), atGreen = famous.some((r) => r[0].some((q) => distRing(toFrame(g, q), ring, true) < 12)); // 2030 keeps the famous bunkers from 2028
+    for (const r of famous) { keep28.push(["b", r]); dug.push(r[0]); cut.push(...r.flat().map((q): [Pt, number] => [q, 4])); } for (const q of WORK28[h.n]?.gone ?? []) gone.push(toWorld(g, q));
+    for (const o of p.b ?? []) { // greenside sand follows the green's edge; the rest is set in the ground where it lies
+      const c: Pt = [o[0], o[1]], ang = Math.atan2(c[1] - gc[1], c[0] - gc[0]) * 180 / Math.PI, near = distRing(c, ring, true) < 13,  half = Math.min(48, Math.max(o[2], o[3]) / dist(c, gc) * 57.3), r = near ? hug(ring, ang - half, ang + half, 2.4, Math.max(6, Math.min(o[2], o[3]) * 1.35), 2, ++seed).map((q) => toWorld(g, q)) : oval(g, o, ++seed);
+      if ((near && atGreen) || dug.some((d) => touching(d, r, 4))) continue;
+      add.push(["b", r]); dug.push(r); cut.push([at([o[0], o[1]]), Math.max(o[2], o[3]) + 4]); }
     for (const q of p.gone ?? []) gone.push(at(q));
     if (p.green) big.set(h.g, p.green);
     for (const w of p.wall ?? []) look.walls.push(w.map((q) => at(q as Pt))); for (const [x, y, r] of p.rock ?? []) look.rocks.push([at([x, y]), r]); for (const q of p.maple ?? []) plant.push(at(q)); for (const [x, y, r] of p.clear ?? []) cut.push([at([x, y]), r]);
@@ -1172,8 +1178,8 @@ export function build2030(): Geo[] {
   const g13 = DAY_GEOS[12];
   if (HOME.land && g13) for (const c of HOME.land.cart) for (let i = 1, on = false, a: Pt = c[0]; i < c.length; i++) { const L = dist(c[i - 1], c[i]); for (let k = 0; k < L; k++) { const q = addPt(c[i - 1], norm(c[i - 1], c[i]), k), f = toFrame(g13, q); if (Math.abs(f[0]) > 150 || f[1] < 260 || f[1] > 440) { on = false; continue; } const wet = lieAt(g13, f) === "water"; if (wet && !on) a = q; if (!wet && on && dist(a, q) > 6 && dist(a, q) < 40) look.bridges.push([a, q]); on = wet; } }
   const far = (r: Pt[]) => gone.every((q) => Math.hypot(r.reduce((t, x) => t + x[0], 0) / r.length - q[0], r.reduce((t, x) => t + x[1], 0) / r.length - q[1]) > 9);
-  const F: [string, Pt[][]][] = COURSE.F.map(([k, rings], i) => { const m = big.get(i); if (m) { const r = rings[0], c: Pt = [r.reduce((t, x) => t + x[0], 0) / r.length, r.reduce((t, x) => t + x[1], 0) / r.length]; return [k, [r.map((x): Pt => [c[0] + (x[0] - c[0]) * m, c[1] + (x[1] - c[1]) * m])]]; } return k === "b" && !far(rings[0]) ? ["gone", rings] : [k, rings]; });
-  F.push(...add.map(([k, r]): [string, Pt[][]] => [k, [r]]));
+  const F: [string, Pt[][]][] = COURSE.F.map(([k, rings], i) => { const m = big.get(i); if (m) { const r = rings[0], c: Pt = [r.reduce((t, x) => t + x[0], 0) / r.length, r.reduce((t, x) => t + x[1], 0) / r.length]; return [k, [r.map((x): Pt => [c[0] + (x[0] - c[0]) * m, c[1] + (x[1] - c[1]) * m])]]; } return k === "b" && (!far(rings[0]) || dug.some((d) => touching(d, rings[0], 2))) ? ["gone", rings] : [k, rings]; });
+  F.push(...w27.sand.filter(([, r]) => !dug.some((d) => touching(d, r[0], 2))), ...keep28, ...add.map(([k, r]): [string, Pt[][]] => [k, [r]]));
   let w = HOME;
   if (HOME.land) { // its own trees: cleared where the work is, maples planted, everything else shared
     const T = HOME.T, n = T.n + plant.length, wide = (a: Float32Array, v: number[]) => { const x = new Float32Array(n); x.set(a); x.set(v, T.n); return x; }, pine = new Uint8Array(n); pine.set(T.pine);

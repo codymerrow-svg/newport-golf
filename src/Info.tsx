@@ -120,7 +120,7 @@ export default function Info({ tab: t0 = "modes", hole = 1, onFly, play }: { tab
       <Canvas h={240} draw={(cv) => drawGreen3D(cv, g)} />
     </>}
     {tab === "2030" && (() => { const before = day[hn - 1], after = build2030()[hn - 1], box = holeBox(before), pic = (g: Geo) => (cv: HTMLCanvasElement) => plain(cv, g, box, () => again((k) => k + 1)); return <>
-      <p className="small"><b>Hole {hn}</b>: {PLAN[hn].note}</p>
+      <p className="small"><b>Hole {hn}</b>: {WORK28[hn] && `${WORK28[hn].like}, inspired by ${WORK28[hn].at}. `}{PLAN[hn].note}</p>
       <div className="info-ba"><div><small>Before (today)</small><Canvas h={330} draw={pic(before)} /></div><div><small>After (Horizon 2030)</small><Canvas h={330} draw={pic(after)} /></div></div>
       <div className="budget"><b>Where the $1 million goes</b>{BUDGET.map(([k, v]) => <p key={k}><span>{k}</span><span>${v},000</span></p>)}<small>A rough plan for fun, not a contractor's quote.</small></div>
     </>; })()}

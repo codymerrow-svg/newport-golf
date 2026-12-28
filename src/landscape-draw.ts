@@ -67,7 +67,7 @@ export function drawLandscape(ctx: CanvasRenderingContext2D, g: Geo, X: Fn, Y: F
   poly("w", "#3b77ab", "rgba(84,78,50,.7)", Math.max(2, 3.2 * vs));
   poly("g", null, "rgba(120,178,86,.95)", Math.max(2, 4.5 * vs)); poly("g", "#9ad676", "#9ad676", 1); stripes("g", 0.07, 2.5);
   poly("b", "#ecdfb6", "rgba(74,92,44,.8)", Math.max(1.2, 1.6 * vs));
-  if (g.hole.tour28) for (const q of g.polys) if (q.k === "b") { // Horizon bunkers: a grass lip that throws shade on the far side, and long grass on the islands
+  if (g.hole.tour28 || L.look) for (const q of g.polys) if (q.k === "b") { // Horizon bunkers: a grass lip that throws shade on the far side, and long grass on the islands
     if (X([q.bb[2], 0]) < -20 || X([q.bb[0], 0]) > W + 20) continue;
     const ring = (r: Pt[], dx: number, dy: number) => r.forEach((p, i) => (i ? ctx.lineTo(X(p) + dx, Y(p) + dy) : ctx.moveTo(X(p) + dx, Y(p) + dy))), all = () => { ctx.beginPath(); for (const r of q.rings) { ring(r, 0, 0); ctx.closePath(); } };
     ctx.save(); all(); ctx.clip("evenodd"); // light comes from the upper left, as it does for the trees
