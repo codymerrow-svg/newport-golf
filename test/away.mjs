@@ -7,7 +7,7 @@ const q = createRequire(import.meta.url), B = '../build-test/src/', E = q(B + 'e
 E.initEngine(JSON.parse(fs.readFileSync('public/course.json', 'utf8')))
 const day = JSON.stringify(E.dayGeos().map(g => [g.hole, E.elevHole(g, [0, 0]), E.treeTop(g, [40, 200])]))
 // ONLY=id,id checks just those courses. These courses are open, with few mapped trees; Burr Meadow's 4th has no mapped Gold tee closer than 387 yards.
-const ONLY = (process.env.ONLY || '').split(',').filter(Boolean), OPEN = { juniperbench: 150, burrmeadow: 300, copperbackridge: 700, aurorameadow: 130, milehighpark: 500, goldenmesatrace: 900, hobesoundpines: 1000 }, LONG = ['burrmeadow 4 Gold'], CARD = ['goldenmesatrace 5 White'] /* its card lists Blue 95, White 99 */
+const ONLY = (process.env.ONLY || '').split(',').filter(Boolean), OPEN = { juniperbench: 150, burrmeadow: 300, copperbackridge: 700, aurorameadow: 130, milehighpark: 500, goldenmesatrace: 900, hobesoundpines: 1000, barrierisland: 250, coosridge: 600, burlcoast: 400, driftlesslido: 100 }, LONG = ['burrmeadow 4 Gold'], CARD = ['goldenmesatrace 5 White'] /* its card lists Blue 95, White 99 */
 for (const c of A.AWAY) { if (ONLY.length && !ONLY.includes(c.id)) continue
   const raw = JSON.parse(fs.readFileSync(`public/away/${c.id}.json`, 'utf8')), geos = E.addAway(raw)
   assert.equal(geos.length, c.holes); assert.equal(geos.reduce((t, g) => t + g.hole.par, 0), c.par); assert.deepEqual([0, 1, 2].map(t => geos.reduce((s, g) => s + g.hole.yd[t], 0)), c.yards)
@@ -17,7 +17,7 @@ for (const c of A.AWAY) { if (ONLY.length && !ONLY.includes(c.id)) continue
     const tee = E.teeSpot(g, t), at = `${c.id} ${g.hole.n} ${E.TEES[t]}`, l = E.lieAt(g, tee); assert.ok(['tee', 'fairway', 'rough'].includes(l), at + ' tee is ' + l); assert.ok(!E.treeAt(g, tee), at + ' tee in a tree')
     if (t) assert.ok(CARD.includes(at) || g.hole.yd[t] <= g.hole.yd[t - 1], at + ' longer than the tee behind'); const d = E.dist(tee, g.center); assert.ok((LONG.includes(at) || d <= g.hole.yd[t] * 1.04 + 9) && d >= g.hole.yd[t] * .62, `${at} ${Math.round(d)} vs ${g.hole.yd[t]}`)
   }
-  for (const g of geos) { assert.ok(g.hole.pins.length >= 3, `${c.id} ${g.hole.n} pins ${g.hole.pins.length}`); for (const p of g.hole.pins) assert.ok(E.pinLegal(g, [p[1], p[2]]), `${c.id} ${g.hole.n} ${p[0]} pin ${E.pinSlope(g, [p[1], p[2]])}`) }
+  for (const g of geos) { assert.ok(g.hole.pins.length >= 3, `${c.id} ${g.hole.n} pins ${g.hole.pins.length}`); for (const p of g.hole.pins) assert.ok(E.inPoly([p[1], p[2]], g.green), `${c.id} ${g.hole.n} ${p[0]} pin is off the green`); for (const p of g.hole.pins) assert.ok(E.pinLegal(g, [p[1], p[2]]), `${c.id} ${g.hole.n} ${p[0]} pin ${E.pinSlope(g, [p[1], p[2]])}`) }
   // autopilot rounds: finish every hole from every tee without silly scores
   E.setRng(E.mulberry(7)); assert.ok(E.setAwayCourse(c.id, geos.map((_, i) => i)))
   const wind = { mph: 4, v: [2, 3], tempF: 60 }, golfer = { attrs: { pow: 70, acc: 70, sg: 70, putt: 70 }, xp: 0, done: [] }

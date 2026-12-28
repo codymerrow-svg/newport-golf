@@ -684,7 +684,7 @@ html.ios-app :is(.setup, .home) { bottom: calc(-1 * var(--cut)); }
 .away-on .sheet, .away-on .sheet-header { background: color-mix(in srgb, var(--c1) 46%, #10130f); } .away-on .sheet .podium { background: linear-gradient(145deg, var(--c2), var(--c1)); color: var(--ink); } .away-on .podium small { color: var(--ink); } .away-on .podium strong { font-family: var(--bf); }
 .branded-card .card-brand { display: flex; align-items: center; gap: 12px; margin: 2px 0 10px; padding: 11px 14px; border-radius: 14px; background: linear-gradient(110deg, var(--c2), var(--c1)); color: var(--ink); } .card-brand b { display: block; font: 700 22px/1.1 var(--bf); } .card-brand small { font-size: 12px; } .card-brand svg { flex: none; }
 .branded-card .round-total b { color: var(--hi); }
-.away { --accent: var(--hi); --hit: var(--hi); } .away header { position: relative; } .away header svg { position: absolute; right: 14px; top: 12px; opacity: .9; } .away header b { font-family: var(--bf); padding-right: 54px; }
+.away { --accent: var(--hi); --hit: var(--hi); } .away header { position: relative; } .away header svg { position: absolute; right: 14px; top: 12px; opacity: .9; } .away header b { font-family: var(--bf); padding-right: 54px; } .away header small { padding-right: 54px; }
 .app .sheet .away .seg button.on, .app .sheet .away .grid button.on { background: var(--hi); border-color: var(--hi); color: #10151a; font-weight: 700; } .away .away-go { background: var(--hi); }
 .app.island { --hit: #5fe0cf; --accent: #ffe07a; } .island .hud, .island .dock-side, .island .nudge { background: rgba(6,58,66,.86); }
 .branded-card section[aria-label="Scoring breakdown"] { background: rgba(0,0,0,.28) !important; }
