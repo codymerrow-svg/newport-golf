@@ -15,6 +15,7 @@ import {SchoolMark} from "./SchoolMark";
 import { Boards, MainBoard, VersusCard, WaitingNote } from "./Compete";
 import { BadgeWall, EventCard, TourList, TrophyCase, useCareer } from "./CareerTours";
 import { loadAway, awayCourse, AWAY, awayId, awayRound, hasBoard, layoutName, nameAway, postAway, saveAway, teeOffAway, type AwayCourse, type AwayGame, type AwayLayout, awayTip, markSent, resendAway, wasSent } from "./away";
+import { CourseMap, MapIcon } from "./CourseMap";
 import { AwayBoard, AwayPage } from "./AwayPage";
 import { GUESTS, celebRounds, saveCeleb, venueName, currentSeason, guestScore, invite, inviteId, inviteSeed, inviteState, seasonState, shortNames, teamScore, type Invite, type InviteKind } from "./invitational";
 import { InviteCard, InvitePicker, InviteStrip, SeasonCard } from "./InvitePicker";
@@ -73,7 +74,7 @@ const brief = (t: string): string => (t.match(/[^.!?]+[.!?]+/g) ?? [t]).map((x) 
 /** The swatch for a ball in the picker. */
 const ballLook = (color: string): CSSProperties => { const [a, p, b] = color.split("/"); return { background: p === "split" ? `linear-gradient(${a} 50%, ${b} 50%)` : p === "stripe" ? `linear-gradient(${a} 36%, ${b} 36% 64%, ${a} 64%)` : p === "dots" ? `radial-gradient(circle at 50% 50%, ${b} 14%, transparent 15%), radial-gradient(circle at 18% 24%, ${b} 13%, transparent 14%), radial-gradient(circle at 82% 24%, ${b} 13%, transparent 14%), radial-gradient(circle at 18% 78%, ${b} 13%, transparent 14%), radial-gradient(circle at 82% 78%, ${b} 13%, transparent 14%), ${a}` : p === "ring" ? `radial-gradient(circle, ${a} 30%, ${b} 31% 52%, ${a} 53%)` : a }; };
 const CREDITS = "Map data © OpenStreetMap contributors (ODbL) · Elevation: USGS 3DEP lidar · Weather: National Weather Service";
-type Sheet = null | "club" | "shot" | "menu" | "caddie" | "bag" | "career" | "scorecard" | "info" | "install" | "boards" | "invite" | "leaders" | "awards" | "ranks" | "away" | "major" | "friends";
+type Sheet = null | "club" | "shot" | "menu" | "caddie" | "bag" | "career" | "scorecard" | "info" | "install" | "boards" | "invite" | "leaders" | "awards" | "ranks" | "away" | "map" | "major" | "friends";
 const Info = lazy(() => import("./Info"));
 const FriendsPage = lazy(() => import("./FriendsPage"));
 const RoadPage = lazy(() => import("./road/Career"));
@@ -662,7 +663,8 @@ export default function App() {
     setSeed(Math.floor(Math.random() * 1e9)); setBall(freshBall(holeCtx(0, teeIdx)));
     setChip({ text: kind === "skins" ? "Skins against Brock, Scotty and Wes. Low score alone wins the hole. Ties carry over." : kind === "points" ? `Stableford. Bogey 1, par 2, birdie 3, eagle 4. Beat ${v.holes * 2}.` : kind === "nassau" ? `Nassau vs ${v.foe.name}. Front, back and all 18, a point each.` : kind === "cup" ? "Twin State Cup: four-ball on 1–4, singles on 5–9. New Hampshire needs more points than Vermont." : `${v.title}. ${v.foe.line}`, key: Date.now() });
   };
-  const [awayAt, setAwayAt] = useState<AwayCourse>(AWAY[0]), awayBack = useRef<"quick" | "bonus">("bonus"); // the menu Play Away was opened from
+  const [awayAt, setAwayAt] = useState<AwayCourse>(AWAY[0]), awayBack = useRef<"quick" | "bonus">("bonus"), fromMap = useRef(false), [mapBar, setMapBar] = useState(false); // the menu Play Away was opened from
+  useEffect(() => setMapBar(false), [homeMenu]);
   const startAway = (c: AwayCourse, game: AwayGame, foe: number, layout: AwayLayout) => {
     const id = awayId(c.id, game, foe, layout), r = awayRound(id); if (!r) return;
     startQuick(18, false); if (!teeOffAway(r)) { setChip({ text: "That course didn't load. Try again.", key: Date.now() }); return; }
@@ -1091,9 +1093,10 @@ export default function App() {
             next={(st) => { setHome(false); setHomeMenu("main"); void startInvite(st.v.ids, st.v.holes, "season", st.tag, st.next!, st.v.tee, st.v.venue); }} end={() => keepSeason("-")} />
         </div>
       )}
+      {sheet === "map" && <div className="sheet tall course-map"><SheetHeader title="Course map" onClose={() => setSheet(null)} /><CourseMap onPlay={(c) => { fromMap.current = true; setAwayAt(c); setSheet("away"); }} /></div>}
       {sheet === "away" && (
         <div className="sheet tall">
-          <SheetHeader title="Play Away" onClose={() => setSheet(null)} />
+          <SheetHeader title="Play Away" onClose={() => setSheet(fromMap.current ? "map" : null)} />
           <AwayPage key={awayAt.id} course={awayAt} tee={teeIdx} diff={DIFFS.indexOf(diff)} setTee={(t) => { setTeeIdx(t); setLadies(false); }} start={(g, f, l) => { setHome(false); setHomeMenu("main"); startAway(awayAt, g, f, l); }} />
         </div>
       )}
@@ -1306,7 +1309,7 @@ export default function App() {
             { label: homeMenu === "invite" ? "Pick your group" : homeMenu === "major" ? (loadMajor() ? "See the leaderboard" : "Enter the field") : homeMenu === "daily" && dailyDone ? "See today's result" : homeMenu === "smash" ? "Hit the range" : "Tee off", tip: modeById(homeMenu).tag, act: homeMenu === "glow" ? go(startNight) : homeMenu === "frozen" ? go(startFrozen) : homeMenu === "smash" ? () => setRangeOpen(true) : homeMenu === "invite" ? () => setSheet("invite") : homeMenu === "major" ? () => setSheet("major") : dailyDone ? () => setSheet("career") : go(() => startEvent(dailyLoop(localDateKey()))) },
             {label:"‹ Back",tip:"Bonus",act:()=>setHomeMenu("bonus")},
           ] : homeMenu==="away" ? [
-            ...AWAY.map((c)=>({label:c.name,tip:awayTip(c),mark:c.id,act:()=>{setAwayAt(c);setSheet("away");}})),
+            ...AWAY.map((c)=>({label:c.name,tip:awayTip(c),mark:c.id,act:()=>{fromMap.current=false;setAwayAt(c);setSheet("away");}})),
             {label:"Island Green Challenge",tip:"Ten balls, one green in the water, more wind every shot",mark:"island",act:()=>{ if (!prof.bag.length) { setHome(false); return; } setIslandOpen(true); }},
             {label:"‹ Back",tip:awayBack.current==="quick"?"Quick round":"Bonus modes",act:()=>setHomeMenu(awayBack.current)},
           ] : homeMenu==="compete" ? [
@@ -1362,7 +1365,9 @@ export default function App() {
           ]),
         ];
         return (
-          <div key={homeMenu} className={"home" + (brand ? " branded" : homeMenu === "bonus" ? " bonus-list" : "")} style={brand ? { "--c1": brand.c1, "--c2": brand.c2, "--ink": brand.ink, "--bf": brand.font } as CSSProperties : undefined} role="dialog" aria-label="Main menu">
+          <div key={homeMenu} className={"home" + (brand ? " branded" : homeMenu === "bonus" ? " bonus-list" : "")} style={brand ? { "--c1": brand.c1, "--c2": brand.c2, "--ink": brand.ink, "--bf": brand.font } as CSSProperties : undefined} role="dialog" aria-label="Main menu" onScroll={homeMenu === "away" ? (e) => setMapBar(e.currentTarget.scrollTop > 84) : undefined}>
+            {homeMenu === "away" && <button type="button" className="map-flag" aria-label="Course map" onClick={() => setSheet("map")}><MapIcon size={32} /><span>Map</span></button>}
+            {homeMenu === "away" && mapBar && <div className="map-bar"><span>Play Away</span><button type="button" onClick={() => setSheet("map")}><MapIcon size={24} />Map</button></div>}
             {homeMenu === "main" && !standalone && <button type="button" className="home-flag" onClick={() => { if (installEvt) { installEvt.prompt().catch(() => {}); setInstallEvt(null); } else setSheet("install"); }}>
               <img src="apple-touch-icon.png" alt="" width={34} height={34} /><span><b>Hey!</b> Add to your Home Screen</span></button>}
             {brand ? <div className={"special-title brand-head b-" + brand.id}>
