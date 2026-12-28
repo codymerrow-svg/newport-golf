@@ -13,5 +13,5 @@ const none = lay.map(() => ({ score: null })), full = lay.map(l => ({ score: l.p
 assert.equal(I.inviteState(v, 5, none, lay, par).line, 'Four players, stroke play')
 const st = I.inviteState(v, 5, full, lay, par); assert.ok(st.done && st.rows.length === 4 && st.you.toPar === 0); assert.deepEqual(st, I.inviteState(v, 5, full, lay, par)); console.log(st.line)
 const part = I.inviteState(v, 5, full.map((h, i) => i < 5 ? h : { score: null }), lay, par); assert.equal(part.played, 5); assert.ok(part.rows.every(r => r.cards.length === 5))
-const nine = I.inviteId([1, 2, 60], 9, 1) + 'z', done = C.completedRounds([{ id, holes: full, tee: 2, date: '2026-12-22' }, { id: nine, holes: full.slice(0, 9), tee: 1, date: '2026-12-22' }]); assert.deepEqual(done.map(d => [d.label, d.r.holes.length]), [['Internet Invitational', 18], ['Internet Invitational', 9]])
+const nine = I.inviteId([1, 2, 60], 9, 1) + 'z', done = C.completedRounds([{ id, holes: full, tee: 2, date: '2026-12-22' }, { id: nine, holes: full.slice(0, 9), tee: 1, date: '2026-12-22' }]); assert.deepEqual(done.map(d => [d.label, d.r.holes.length]), [['Celebrity Invitational', 18], ['Celebrity Invitational', 9]])
 console.log('invitational ok')

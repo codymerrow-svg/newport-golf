@@ -19,7 +19,7 @@ for(let i=0;i<5;i++)add('Rival '+i,['Local Legend'],{rival:i,n:9})
 for(let i=0;i<6;i++)add('Sugar '+i,['Bonus','Sugar River Championship','#'+i],{n:9})
 for(let i=0;i<3;i++)add('Horizon '+i,['Bonus','Horizon Golf','2028','#'+i],{n:18})
 for(const x of ['Weekly Tournament','Three-Club Week','Twin State Cup'])for(let i=0;i<2;i++)add(x+' '+i,['Bonus','Compete',x],{n:x.startsWith("Weekly")?18:9})
-for(const k of ['stroke','scramble','season'])for(let i=0;i<3;i++)add(`Invite ${k} ${i}`,['Bonus','Internet Invitational','Pick your group'],{inv:k,i,...(i===2?{t:'Gold',d:'Tour'}:{})})
+for(const k of ['stroke','scramble','season'])for(let i=0;i<3;i++)add(`Invite ${k} ${i}`,['Bonus','Celebrity Invitational','Pick your group'],{inv:k,i,...(i===2?{t:'Gold',d:'Tour'}:{})})
 for(const [m,n] of [['Skins',2],['Stableford',2],['Nassau',4]])for(let i=0;i<n;i++)add(m+' '+i,['Bonus','Compete',m,'#'+i],{n:m==='Nassau'||i===1?18:9});
 for(let i=0;i<4;i++)add('Smash '+i,['Bonus','Sugar River Smash','Hit the range'],{smash:1})
 for(const [a,b] of [['Claremont Nine',9],['Windsor Nine',9],['Brinecrest',18],['Grantham Eighteen',18],['Springfield Eighteen',18],['Granitewake',18],['Rosinwood',18],['Heronbell Lake',18],['Kettle Crown',18],['Gullbreak',18],['Neon Orbit',18],['Ember Hollow',18],['Lantern Sound',18],['Mossveil Oaks',18],['Spruce Notch',18],['Cathedral Meadow',18],['Suncook Pines',18],['Greyfriar',18],['Blackthorn Park',18],['Sundial Buttes',18],['Blast Rock',18]])for(const [j,q] of ['Stroke play','Match play','Skins','Stableford','Nassau'].entries())add(`Away ${a} ${q}`,['Bonus','Play Away',a],{away:q,n:q==='Nassau'?18:b,t:['Blue','White','Gold','White','Blue'][j],d:['Pro','Amateur','Tour','Beginner','Amateur'][j]})

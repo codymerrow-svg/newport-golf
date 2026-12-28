@@ -14,9 +14,9 @@ import { FIELD_SIZE, medalFor, doneWithMedals, medalKey, medalScores, METALS, nt
 import {SchoolMark} from "./SchoolMark";
 import { Boards, MainBoard, VersusCard, WaitingNote } from "./Compete";
 import { BadgeWall, EventCard, TourList, TrophyCase, useCareer } from "./CareerTours";
-import { loadAway, AWAY, awayId, awayRound, hasBoard, layoutName, nameAway, postAway, saveAway, teeOffAway, type AwayCourse, type AwayGame, type AwayLayout, awayTip, markSent, resendAway, wasSent } from "./away";
+import { loadAway, awayCourse, AWAY, awayId, awayRound, hasBoard, layoutName, nameAway, postAway, saveAway, teeOffAway, type AwayCourse, type AwayGame, type AwayLayout, awayTip, markSent, resendAway, wasSent } from "./away";
 import { AwayBoard, AwayPage } from "./AwayPage";
-import { GUESTS, currentSeason, guestScore, invite, inviteId, inviteSeed, inviteState, seasonState, shortNames, teamScore, type Invite, type InviteKind } from "./invitational";
+import { GUESTS, celebRounds, saveCeleb, venueName, currentSeason, guestScore, invite, inviteId, inviteSeed, inviteState, seasonState, shortNames, teamScore, type Invite, type InviteKind } from "./invitational";
 import { InviteCard, InvitePicker, InviteStrip, SeasonCard } from "./InvitePicker";
 import { mateBag, mateShot, worth } from "./scramble";
 import { versus, versusState, type VersusKind, proFoe, RIVAL, RIVAL_CHAPTERS, rivalKey, rivalNext } from "./versus";
@@ -73,30 +73,10 @@ const brief = (t: string): string => (t.match(/[^.!?]+[.!?]+/g) ?? [t]).map((x) 
 /** The swatch for a ball in the picker. */
 const ballLook = (color: string): CSSProperties => { const [a, p, b] = color.split("/"); return { background: p === "split" ? `linear-gradient(${a} 50%, ${b} 50%)` : p === "stripe" ? `linear-gradient(${a} 36%, ${b} 36% 64%, ${a} 64%)` : p === "dots" ? `radial-gradient(circle at 50% 50%, ${b} 14%, transparent 15%), radial-gradient(circle at 18% 24%, ${b} 13%, transparent 14%), radial-gradient(circle at 82% 24%, ${b} 13%, transparent 14%), radial-gradient(circle at 18% 78%, ${b} 13%, transparent 14%), radial-gradient(circle at 82% 78%, ${b} 13%, transparent 14%), ${a}` : p === "ring" ? `radial-gradient(circle, ${a} 30%, ${b} 31% 52%, ${a} 53%)` : a }; };
 const CREDITS = "Map data © OpenStreetMap contributors (ODbL) · Elevation: USGS 3DEP lidar · Weather: National Weather Service";
-type Sheet = null | "club" | "shot" | "menu" | "caddie" | "bag" | "career" | "scorecard" | "turn" | "info" | "install" | "boards" | "invite" | "leaders" | "awards" | "ranks" | "away" | "major" | "friends";
+type Sheet = null | "club" | "shot" | "menu" | "caddie" | "bag" | "career" | "scorecard" | "info" | "install" | "boards" | "invite" | "leaders" | "awards" | "ranks" | "away" | "major" | "friends";
 const Info = lazy(() => import("./Info"));
 const FriendsPage = lazy(() => import("./FriendsPage"));
 const RoadPage = lazy(() => import("./road/Career"));
-/** 2027 Trial "grab and go" at the turn: bulk-prepped, ready the moment you ask, nothing cooked to order. */
-const TURN_FOOD: [string, string][] = [
-  ["Hot dog in a foil wrap (held in the warmer)", "$3"], ["Breakfast burrito (warmer)", "$5"], ["Egg & cheese on an English muffin (warmer)", "$4"],
-  ["Turkey & cheddar wrap", "$6"], ["Ham & Swiss on a roll", "$6"], ["Italian sub, half", "$7"], ["Chicken Caesar wrap", "$7"],
-  ["PB&J, crustless and wrapped", "$3"], ["Soft pretzel (warmer)", "$3"], ["Pasta salad cup", "$4"], ["Fruit cup", "$3"],
-  ["Banana or apple", "$1"], ["Hard-boiled eggs, 2-pack", "$2"], ["Cheese & crackers pack", "$3"], ["Trail mix cup", "$3"],
-  ["Bag of chips", "$2"], ["Big wrapped cookie", "$2"], ["Bottled water", "$2"], ["Sports drink", "$3"], ["Hot coffee from the urn", "$2"],
-];
-const TURN_COMBOS: [string, string][] = [
-  ["The Turn Classic: hot dog + chips + drink", "$7"], ["Front Nine Fuel: turkey wrap + fruit cup + water", "$10"],
-  ["Early Tee Time: breakfast burrito + coffee", "$6"], ["Big Hitter: half Italian sub + chips + sports drink", "$11"],
-  ["Kids' Bag: PB&J + banana + cookie + water", "$7"], ["Light & Quick: Caesar wrap + water", "$8"],
-  ["Snack Attack: pretzel + trail mix + sports drink", "$8"], ["Stay Ready: sleeve of balls + candy bar + water", "$12"],
-];
-const TURN_EXTRAS: [string, string][] = [
-  ["Sleeve of 3 golf balls", "$9"], ["Candy bar", "$2"], ["Phone charging cable for the cart (USB-C / Lightning)", "$8"],
-  ["Pair of hand warmers", "$2"], ["Pack of tees + ball marker", "$3"], ["Sunscreen packet", "$2"], ["Rain poncho", "$3"],
-];
-
-
 // Which tee and difficulty combinations a round has been played on. More than one means it can't rank fairly.
 const SETUP_KEY = "newport-round-setups";
 function roundSetups(id: string): string[] { try { const x = JSON.parse(localStorage.getItem(SETUP_KEY) || "null"); return x?.id === id && Array.isArray(x.s) ? x.s : []; } catch { return []; } }
@@ -150,6 +130,7 @@ export default function App() {
   const vs = versus(roundId.current);
   const inv = invite(roundId.current);
   const scr = inv?.kind === "scramble";
+  const [inviteMsg, setInviteMsg] = useState("");
   const [seasonKey, setSeasonKey] = useState<string | null>(() => { try { return localStorage.getItem("newport-invite-season"); } catch { return null; } });
   const keepSeason = (k: string) => { setSeasonKey(k); try { localStorage.setItem("newport-invite-season", k); } catch { /* the saved rounds still hold it */ } };
   const weekGame = weeklyKind(roundId.current);
@@ -448,11 +429,11 @@ export default function App() {
   const teamTable = team < 0 ? [] : standings(seed, team, holes, dayGeos().map(g=>g.hole.par));
   const goal = challenge ? progress(gameId,holes,roundLayout().map(g=>g.par)) : "";
   const vsState = vs ? versusState(vs, seed, holes, roundLayout()) : null;
-  const coursePar = () => dayGeos().reduce((t, g) => t + g.hole.par, 0);
+  const coursePar = (venue = inv?.venue ?? "") => venue ? awayCourse(venue)!.par : dayGeos().reduce((t, g) => t + g.hole.par, 0);
   const tourNow = useMemo(() => roadEv && road && !finishedScore ? asTour(roadBoard(road, roadEv, holes, getGeos().map((g) => g.hole.par))) : pro >= 0 && !finishedScore ? tourBoard(roundId.current, pro, DIFFS.indexOf(diff), holes, getGeos().map((g) => g.hole.par)) : null, [holes, finishedScore, diff, pro, road, roundId.current]); // eslint-disable-line react-hooks/exhaustive-deps
   const majNow = useMemo(() => { const st = maj ? loadMajor() : null; return maj && st?.tag === maj.tag ? majorBoard(st, finishedScore ? undefined : { round: maj.round, holes }) : null; }, [holes, finishedScore, roundId.current]); // eslint-disable-line react-hooks/exhaustive-deps
   const invState = inv ? inviteState(inv, seed, holes, roundLayout(), coursePar()) : null;
-  // The stadium pulse: only in PGA Tour rounds, the Rosinwood Invitational and the Internet Invitational.
+  // The stadium pulse: only in PGA Tour rounds, the Rosinwood Invitational and the Celebrity Invitational.
   const stakes = useMemo(() => {
     if (ball.holed || finishedScore) return null; const par = holes.map((x, i) => i === holeIdx ? { ...x, score: h.par } : x);
     if (roadEv) return tourNow && road && roadEv.big ? tourStakes(tourNow, asTour(roadBoard(road, roadEv, par, getGeos().map((g) => g.hole.par))), holesInRound) : null;
@@ -508,7 +489,7 @@ export default function App() {
     if (out.r.penalty) { setFoul({ n: out.r.penalty, why: /out of bounds/i.test(out.r.note) ? "Out of bounds" : "In the water", next: out.holed ? "Hole over" : nextShot(out.ball.strokes + 1), key: Date.now() }); if (haptics) vibrate([60, 50, 60]); }
     const said = caddieLine(caddie, moment({ holed: out.holed, score: out.ball.strokes, par: h.par, lie: out.r.penalty && out.r.lie !== "water" && out.r.lie !== "ob" ? (/out of bounds|\bOB\b/i.test(out.r.note) ? "ob" : "water") : out.r.lie, toCupYd: dist(out.r.final, h.cup), putt: !!out.r.putt, penalty: out.r.penalty }));
     const said2 = out.holeRec && vs ? versusState(vs, seed, recordHole(holes, holeIdx, out.holeRec), roundLayout()).note[holeIdx] : null;
-    const foeSaid = said2 ? " " + said2 : out.holeRec && scr ? ` ${shortNames(inv!.ids).slice(1).join(" & ")} made ${teamScore(inv!.ids[1], inv!.ids[2], seed, holeIdx, h.par, inv!.tee, coursePar())}.` : out.holeRec && inv ? " " + inv.ids.map((k) => `${GUESTS[k].name} ${guestScore(k, seed, holeIdx, h.par, inv.tee, coursePar())}`).join(", ") + "." : "";
+    const foeSaid = said2 ? " " + said2 : out.holeRec && scr ? ` ${shortNames(inv!.ids).slice(1).join(" & ")} made ${teamScore(inv!.ids[1], inv!.ids[2], seed, holeIdx, h.par, inv!.tee, coursePar(), inv!.venue)}.` : out.holeRec && inv ? " " + inv.ids.map((k) => `${GUESTS[k].name} ${guestScore(k, seed, holeIdx, h.par, inv.tee, coursePar(), inv.venue)}`).join(", ") + "." : "";
     const usedClub = clubs.find((c) => out.chip.startsWith(c.short + " ")) ?? club, aimed: Pt = s.aim;
     if (out.r.fx && swung.current) out.r.fx.power = out.r.fx.carry * (1 - swung.current.planned / Math.max(1, swung.current.hit));
     const mine = !/'s ball\. /.test(out.note); // a scramble partner's ball says nothing about this player
@@ -564,7 +545,7 @@ export default function App() {
           const fin = "fin_" + event.id, first = !out.golfer.done.includes(fin);
           const best = claim((weekGame.kind === "weekly" ? "wk-" : "c3-") + weekGame.week, { name: myName.trim(), date, value: tp, note: "" });
           if (first) { const g2 = addXp(out.golfer, event.xp, fin); setGolfer(g2); p2.golfer = g2; }
-          const msg = `${event.name}: ${fmtToPar(tp)}${best ? ", your best this week" : ""}.${first ? ` +${event.xp} XP.` : ""} See Bonus → Compete → Boards.`;
+          const msg = `${event.name}: ${fmtToPar(tp)}${best ? ", your best this week" : ""}.${first ? ` +${event.xp} XP.` : ""} See Bonus modes → Compete → Boards.`;
           endEvent(); setHoleIdx(0); setHoles(emptyHoles()); visited.current.add(0);
           roundId.current = Math.random().toString(36).slice(2);
           tell(msg);
@@ -574,13 +555,14 @@ export default function App() {
         } else if (maj) {
           const res = finishMajorRound(maj.tag, maj.round, nh.map((x) => x.score ?? 0), date);
           tell(`${roundLabel}: ${fmtToPar(tp)}. ${res ? boardLine(res.b) : ""}`);
-        } else if (away) {
+        } else if (away && !inv) {
           const st = vs ? versusState(vs, seed, nh, roundLayout()) : null;
           if (!mixed) saveAway({ id: roundId.current, tee: teeIdx, diff: DIFFS.indexOf(diff), date, toPar: tp, total: nh.reduce((t, x) => t + (x.score ?? 0), 0), won: !!st?.won, name: myName.trim() });
           tell(vs && st ? `${vs.title}: ${st.line}.` : `${roundLabel}: ${fmtToPar(tp)}.`);
         } else if (inv) {
+          if (inv.venue) saveCeleb({ id: roundId.current, date, player: PLAYER, tee: teeIdx, holes: nh.slice(0, holesInRound), pars: roundLayout().map((l) => l.par) });
           const st = inviteState(inv, seed, nh, roundLayout(), coursePar()); let msg = `${inv.title}: ${st.line}.`;
-          const award = (key: string, xp: number) => { if (p2.golfer.done.includes(key)) return; const g2 = addXp(p2.golfer, xp, key); setGolfer(g2); p2.golfer = g2; msg += ` +${xp} XP.`; };
+          const award = (key: string, xp: number) => { if (inv.venue || p2.golfer.done.includes(key)) return; const g2 = addXp(p2.golfer, xp, key); setGolfer(g2); p2.golfer = g2; msg += ` +${xp} XP.`; };
           if (st.you.place === 1) award(scr ? "won_scramble" : "won_invite", 200);
           if (inv.season) { const sn = seasonOf(inv); msg += sn.champion ? ` ${sn.champion.you ? "You're the season champion!" : `${sn.champion.name} wins the season.`}` : ` Season: ${sn.rows.findIndex((r) => r.you) + 1} of 4 after ${sn.played}.`; if (sn.champion?.you) award("won_invite_season", 500); }
           tell(msg);
@@ -631,7 +613,6 @@ export default function App() {
           const pars = getGeos().map((g) => g.hole.par), score = out.holeRec.score ?? 0, won = score - h.par, x: Between = { prev: asTour(roadBoard(road, roadEv, holes, pars)), now: asTour(roadBoard(road, roadEv, nh, pars)), word: wordFor(score, h.par), bits: score === 1 ? 44 : won <= -2 ? 28 : won === -1 ? 14 : 0, course: roadEv.course, next: nextGeo.hole.n, left: nh.filter((q) => q.score === null).length };
           betweenGo.current = advance; setTimeout(() => { if (roundId.current === advancingRound && betweenGo.current === advance) setBetween(x); }, roared.current > Date.now() - 2500 ? 2000 : 950);
         } else setTimeout(advance, 2600); // unless the player already picked another hole
-        if (trial && !night && !event && holeIdx === 8 && next === 9) setTimeout(() => { if (roundId.current === advancingRound) setSheet("turn"); }, 2700);
       }
     } else {
       const nextSetup = autoSetup(h, out.ball, clubs, wind, diff, true);
@@ -681,7 +662,7 @@ export default function App() {
     setSeed(Math.floor(Math.random() * 1e9)); setBall(freshBall(holeCtx(0, teeIdx)));
     setChip({ text: kind === "skins" ? "Skins against Brock, Scotty and Wes. Low score alone wins the hole. Ties carry over." : kind === "points" ? `Stableford. Bogey 1, par 2, birdie 3, eagle 4. Beat ${v.holes * 2}.` : kind === "nassau" ? `Nassau vs ${v.foe.name}. Front, back and all 18, a point each.` : kind === "cup" ? "Twin State Cup: four-ball on 1–4, singles on 5–9. New Hampshire needs more points than Vermont." : `${v.title}. ${v.foe.line}`, key: Date.now() });
   };
-  const [awayAt, setAwayAt] = useState<AwayCourse>(AWAY[0]);
+  const [awayAt, setAwayAt] = useState<AwayCourse>(AWAY[0]), awayBack = useRef<"quick" | "bonus">("bonus"); // the menu Play Away was opened from
   const startAway = (c: AwayCourse, game: AwayGame, foe: number, layout: AwayLayout) => {
     const id = awayId(c.id, game, foe, layout), r = awayRound(id); if (!r) return;
     startQuick(18, false); if (!teeOffAway(r)) { setChip({ text: "That course didn't load. Try again.", key: Date.now() }); return; }
@@ -706,26 +687,28 @@ export default function App() {
     setChip({ text: `${ev.name}. ${ev.field} players, ${TEES[ev.tee]} tees. Every shot uses the swing meter.`, key: Date.now() });
   };
   const nextMajor = () => { const st = loadMajor(), b = st && majorBoard(st); if (st && b && b.next !== null) { setHome(false); setHomeMenu("main"); startMajor(st.tag, b.next); } else { setHome(true); setSheet("major"); } };
-  const seasonOf = (v: Invite) => seasonState(v, save.rounds, dayGeos().map((g) => ({ n: g.hole.n, par: g.hole.par })), coursePar());
-  const startInvite = (ids: number[], n: 9 | 18, kind: InviteKind = "stroke", tag = "", round = 1, tee = teePref) => {
-    startQuick(n, false); const code = inviteId(ids, n, tee, kind, tag, round), v = invite(code)!;
+  const seasonOf = (v: Invite) => { const far = v.venue ? celebRounds() : [], card = far.find((r) => invite(r.id)?.season?.tag === v.season?.tag); return seasonState(v, v.venue ? far : save.rounds, v.venue ? (card?.pars ?? []).map((par, k) => ({ n: k + 1, par })) : dayGeos().map((g) => ({ n: g.hole.n, par: g.hole.par })), coursePar(v.venue)); };
+  const startInvite = async (ids: number[], n: 9 | 18, kind: InviteKind = "stroke", tag = "", round = 1, tee = teePref, venue = "") => {
+    const code = inviteId(ids, n, tee, kind, tag, round, venue), v = invite(code)!, at = awayRound(code + "x");
+    if (at) { try { await loadAway(venue); } catch { setHome(true); setSheet("invite"); setInviteMsg("That course didn't load. Check your signal and try again."); return; } }
+    setInviteMsg(""); startQuick(at ? 18 : n, false); if (at) { if (!teeOffAway(at)) return; setIntro(false); setHoles(emptyHoles().slice(0, at.order.length)); setLadies(false); }
     if (kind === "season") { keepSeason(code); if (tee !== teeIdx) { setTeeIdx(tee); setLadies(false); } } // a season keeps the tees it started on
     roundId.current = code + Math.random().toString(36).slice(2);
     setSeed(inviteSeed(v) ?? Math.floor(Math.random() * 1e9)); setBall(freshBall(holeCtx(0, tee)));
     const nm = shortNames(ids);
-    setChip({ text: kind === "scramble" ? `Two-man scramble: you and ${GUESTS[ids[0]].name} against ${nm[1]} & ${nm[2]}. You both hit, the team plays the better ball.` : kind === "season" ? `Round ${round} of 4. 10 points for a win.` : `${n} holes, lowest score wins. Tap the scores for the leaderboard.`, key: Date.now() });
+    setChip({ text: kind === "scramble" ? `Two-man scramble: you and ${GUESTS[ids[0]].name} against ${nm[1]} & ${nm[2]}. You both hit, the team plays the better ball.` : kind === "season" ? `Round ${round} of 4. 10 points for a win.` : `${venueName(venue)}, ${n} holes. Lowest score wins. Tap the scores for the leaderboard.`, key: Date.now() });
   };
-  const newSeason = (ids: number[], n: 9 | 18) => startInvite(ids, n, "season", Date.now().toString(36).slice(-8), 1);
+  const newSeason = (ids: number[], n: 9 | 18, venue = "") => startInvite(ids, n, "season", Date.now().toString(36).slice(-8), 1, teePref, venue);
   /** Same mode, same settings, new round. */
   const playAgain = () => {
     const f = finishedScore; if (!f) return; const id = f.again, v = invite(id), m = /^(match|rival|cup|skins|nassau|points|nwp28|hz30|sugar|arcade|tour)-(\d+)-/.exec(id), i = m ? +m[2] : 0;
-    if (v?.season) { const st = seasonOf(v); if (st.next === null) { setHome(true); setSheet("invite"); return; } setHome(false); startInvite(v.ids, v.holes, "season", v.season.tag, st.next, v.tee); return; }
+    if (v?.season) { const st = seasonOf(v); if (st.next === null) { setHome(true); setSheet("invite"); return; } setHome(false); startInvite(v.ids, v.holes, "season", v.season.tag, st.next, v.tee, v.venue); return; }
     setHome(false);
     if (majorRound(id)) { nextMajor(); return; }
+    if (v) { void startInvite(v.ids, v.holes, v.kind, "", 1, teePref, v.venue); return; }
     const aw = awayRound(id);
     if (aw) startAway(aw.course, aw.game, aw.foe, aw.layout);
     else if (f.ev) startEvent(f.ev);
-    else if (v) startInvite(v.ids, v.holes, v.kind);
     else if (m) { if (m[1] === "nwp28" || m[1] === "hz30" || m[1] === "sugar") startSpecial(m[1], i); else if (m[1] === "arcade") startArcade(i); else if (m[1] === "tour") startTour(i); else startVersus(m[1] as VersusKind, i); }
     else if (id.startsWith("frozen-")) startFrozen(); else if (id.startsWith("night-")) startNight(); else if (id.startsWith("trial27-")) startTrial();
     else if (id.startsWith("front9-")) startQuick(9, false); else if (id.startsWith("back9-")) startQuick(9, true); else startQuick(18, false);
@@ -740,7 +723,7 @@ export default function App() {
   const startTrial = () => {
     startQuick(18, false); setTrial(true); roundId.current = "trial27-" + Math.random().toString(36).slice(2);
     setBall(freshBall(holeCtx(9, teeIdx)));
-    setChip({ text: "Horizon Golf 2027: the back nine plays first, then the front. Grab and go at the turn.", key: Date.now() });
+    setChip({ text: "Horizon Golf 2027: the back nine plays first, then the front.", key: Date.now() });
   };
   const startFrozen = () => {
     startNight(); setFrozen(true); setCourseMode("frozen");
@@ -1011,19 +994,6 @@ export default function App() {
           <Suspense fallback={<p className="small">Loading…</p>}><Info key={infoAt.tab + infoAt.n} tab={infoAt.tab} hole={infoAt.n} onFly={flight ? undefined : (n) => setFly(n - 1)} play={home || night || away ? undefined : (n) => { const i = Array.from({ length: holesInRound }, (_, k) => k).find((k) => getGeos()[cIdx(k)].hole.n === n); return i === undefined || i === holeIdx || (!finishedScore && (holeLive || holes[i].score !== null)) ? null : () => { setHoleIdx(i); setSheet(null); }; }} /></Suspense>
         </div>
       )}
-      {sheet === "turn" && (
-        <div className="sheet tall">
-          <SheetHeader title="Grab and go · at the turn" onClose={() => setSheet(null)} />
-          <p className="small muted">Ready now, no wait. Tap one to grab it and head to the next tee.</p>
-          <h4 className="turn-h">Combos</h4>
-          <div className="turn-menu">{TURN_COMBOS.map(([n, p]) => <button key={n} type="button" onClick={() => { setSheet(null); setChip({ text: `Grabbed: ${n} (${p}). On to the front nine.`, key: Date.now() }); }}><span>{n}</span><b>{p}</b></button>)}</div>
-          <h4 className="turn-h">À la carte</h4>
-          <div className="turn-menu">{TURN_FOOD.map(([n, p]) => <button key={n} type="button" onClick={() => { setSheet(null); setChip({ text: `Grabbed: ${n} (${p}). On to the front nine.`, key: Date.now() }); }}><span>{n}</span><b>{p}</b></button>)}</div>
-          <h4 className="turn-h">Also at the window</h4>
-          <div className="turn-menu">{TURN_EXTRAS.map(([n, p]) => <button key={n} type="button" onClick={() => { setSheet(null); setChip({ text: `Grabbed: ${n} (${p}). On to the front nine.`, key: Date.now() }); }}><span>{n}</span><b>{p}</b></button>)}</div>
-          <button type="button" className="primary" onClick={() => setSheet(null)}>No thanks, keep playing</button>
-        </div>
-      )}
       {sheet === "scorecard" && (
         <div className="sheet tall">
           <SheetHeader title={finishedScore ? "Round summary" : "Scorecard"} onClose={finishedScore ? undefined : () => setSheet(null)} />
@@ -1069,7 +1039,7 @@ export default function App() {
           {r?.stand && <><h3>Final standings</h3><ol className="field">{r.stand.rows.map((x, i) => ({ x, at: 1 + r.stand!.rows.filter((y) => y.score < x.score).length, i })).filter(({ x, i }) => i < 5 || x.you).map(({ x, at, i }) => <li key={i} className={x.you ? "you" : ""}><i>{at}</i><span>{x.name}</span><b>{fmtToPar(x.score)}</b></li>)}</ol><p className="muted small">Other players are simulated.</p></>}
           {majorRound(finishedScore.again) && loadMajor() && <MajorResult b={majorBoard(loadMajor()!)} />}
           {!r?.ev && !majorRound(finishedScore.again) && <section className="podium plain"><ModeMark id={/PGA|Pro Tour/.test(finishedScore.model.label) ? "tour" : /Frozen/.test(finishedScore.model.label) ? "frozen" : /Night|Glow/.test(finishedScore.model.label) ? "glow" : /^Horizon/.test(finishedScore.model.label) ? "horizon" : awayRound(finishedScore.again) ? awayRound(finishedScore.again)!.course.id : "weekly"} size={64} /><strong>{fmtToPar(finishedScore.model.toPar)}</strong><small>{r?.line || finishedScore.model.label}</small></section>}
-          {majorRound(finishedScore.again) ? <p className="muted small">Your Newport rounds, handicap and Local Legend progress are unchanged.</p> : awayRound(finishedScore.again) ? <p className="muted small">Saved in Play Away. Your Newport rounds, handicap and Local Legend progress are unchanged.</p> : <section className="xp-box"><div className="card-top"><b>{titleFor(c.level)} · Level {c.level}</b><span>{r && r.xp > 0 ? `+${r.xp} XP` : ""}</span></div>
+          {majorRound(finishedScore.again) ? <p className="muted small">Your Newport rounds, handicap and Local Legend progress are unchanged.</p> : invite(finishedScore.again)?.venue ? <p className="muted small">Saved in the Celebrity Invitational. Your Newport rounds, handicap and Local Legend progress are unchanged.</p> : awayRound(finishedScore.again) ? <p className="muted small">Saved in Play Away. Your Newport rounds, handicap and Local Legend progress are unchanged.</p> : <section className="xp-box"><div className="card-top"><b>{titleFor(c.level)} · Level {c.level}</b><span>{r && r.xp > 0 ? `+${r.xp} XP` : ""}</span></div>
             <div className="xpbar"><i style={{ width: `${(c.xpInto / c.xpNeed) * 100}%` }} /></div><small className="muted">{c.xpInto}/{c.xpNeed} XP to level {c.level + 1}</small></section>}
           {newBadges.length > 0 && <><h3>New badge{newBadges.length > 1 ? "s" : ""}</h3><div className="badges">{newBadges.slice(0, 8).map((id) => { const b = BADGES.find((x) => x.id === id)!; return <div key={id} className="badge got"><b>{b.name}</b><small>{b.how}</small></div>; })}</div>{newBadges.length > 8 && <p className="small">And {newBadges.length - 8} more. They are all in Local Legend, under Badges.</p>}</>}
           <ShareButton label="Send my score to friends" text={scoreText(finishedScore.model.total, finishedScore.model.toPar, finishedScore.model.label, !!awayRound(finishedScore.again))} />
@@ -1115,10 +1085,10 @@ export default function App() {
       )}
       {sheet === "invite" && (
         <div className="sheet tall">
-          <SheetHeader title="Internet Invitational" onClose={() => setSheet(null)} />
-          <InvitePicker tee={teeIdx} diff={diff} season={(() => { const v = currentSeason(seasonKey, save.rounds); return v ? seasonOf(v) : null; })()}
-            start={(ids, n, kind) => { setHome(false); setHomeMenu("main"); if (kind === "season") newSeason(ids, n); else startInvite(ids, n, kind); }}
-            next={(st) => { setHome(false); setHomeMenu("main"); startInvite(st.v.ids, st.v.holes, "season", st.tag, st.next!, st.v.tee); }} end={() => keepSeason("-")} />
+          <SheetHeader title="Celebrity Invitational" onClose={() => setSheet(null)} />{inviteMsg && <p role="alert">{inviteMsg}</p>}
+          <InvitePicker tee={teeIdx} diff={diff} season={(() => { const v = currentSeason(seasonKey, [...save.rounds, ...celebRounds()]); return v ? seasonOf(v) : null; })()}
+            start={(ids, n, kind, venue) => { setHome(false); setHomeMenu("main"); if (kind === "season") void newSeason(ids, n, venue); else void startInvite(ids, n, kind, "", 1, teePref, venue); }}
+            next={(st) => { setHome(false); setHomeMenu("main"); void startInvite(st.v.ids, st.v.holes, "season", st.tag, st.next!, st.v.tee, st.v.venue); }} end={() => keepSeason("-")} />
         </div>
       )}
       {sheet === "away" && (
@@ -1196,7 +1166,7 @@ export default function App() {
           <Sec title="Swing" color="#b98bff">{roadEv ? <p className="small">Road to the Tour always uses the swing meter.</p> : <SwingPick value={swingMode} set={setSwingMode} />}</Sec>
           <Sec title="Weather" color="#6fd3ff" note="Simulated picks a Newport wind and turf each round. Live uses the real forecast."><div className="seg" role="group" aria-label="Weather mode">{([["simulated", "Simulated"], ["live", "Live"], ["calm", "Calm"]] as const).map(([m, lbl]) => <button key={m} className={m === weatherMode ? "on" : ""} disabled={!!event} onClick={() => setWeatherMode(m)}>{lbl}</button>)}</div></Sec>
           <Sec title="Commentary" color="#ff7a5c" note="A line of commentary after each shot. With it off, you still see where the ball went and why."><label className="toggle"><input type="checkbox" checked={calls} onChange={(e) => pickCalls(e.target.checked)} /> Commentary</label>{!calls && <label className="toggle"><input type="checkbox" checked={quip} onChange={(e) => pickQuip(e.target.checked)} /> Let my caddie comment instead</label>}</Sec>
-          <Sec title="Sound and vibration" color="#ff7eb6" note="The stadium crowd is in Pro Tour rounds, the Rosinwood Invitational and the Internet Invitational. The map pulses and the noise builds. It never changes your shot.">
+          <Sec title="Sound and vibration" color="#ff7eb6" note="The stadium crowd is in Pro Tour rounds, the Rosinwood Invitational and the Celebrity Invitational. The map pulses and the noise builds. It never changes your shot.">
             <label className="toggle"><input type="checkbox" checked={sfx} onChange={(e) => setSfx(e.target.checked)} /> Sound</label>
             <label className="toggle"><input type="checkbox" checked={crowdOn} onChange={(e) => pickCrowd(e.target.checked)} /> Stadium crowd on big shots</label>
             <label className="toggle"><input type="checkbox" checked={haptics} disabled={typeof navigator.vibrate !== "function"} onChange={(e) => setHaptics(e.target.checked)} /> Vibration{typeof navigator.vibrate !== "function" ? " (not available in this browser)" : ""}</label></Sec>
@@ -1338,7 +1308,7 @@ export default function App() {
           ] : homeMenu==="away" ? [
             ...AWAY.map((c)=>({label:c.name,tip:awayTip(c),mark:c.id,act:()=>{setAwayAt(c);setSheet("away");}})),
             {label:"Island Green Challenge",tip:"Ten balls, one green in the water, more wind every shot",mark:"island",act:()=>{ if (!prof.bag.length) { setHome(false); return; } setIslandOpen(true); }},
-            {label:"‹ Back",tip:"Bonus",act:()=>setHomeMenu("bonus")},
+            {label:"‹ Back",tip:awayBack.current==="quick"?"Quick round":"Bonus modes",act:()=>setHomeMenu(awayBack.current)},
           ] : homeMenu==="compete" ? [
             {label:"Weekly Tournament",mark:"weekly",tip:"18 holes, White tees, Pro. Same pins and weather for everyone until Sunday night.",act:go(()=>startEvent(weeklyEvent(weekKey())))},
             {label:"Three-Club Week",mark:"club3",tip:clubEvent(weekKey()).blurb,act:go(()=>startEvent(clubEvent(weekKey())))},
@@ -1363,7 +1333,7 @@ export default function App() {
             ...PROS.map((p,i)=>({label:p.name,tip:p.bio,act:go(()=>startTour(i))})),
             {label:"‹ Back",tip:"Bonus",act:()=>setHomeMenu("bonus")},
           ] : homeMenu==="horizon" ? [
-            {label:"2027",tip:"All 18, back nine first. Grab and go at the turn.",mark:"trial",act:go(startTrial)},
+            {label:"2027",tip:"Today's course, back nine first.",mark:"trial",act:go(startTrial)},
             {label:"2028",tip:"The redesigned course. Three setups to pick from.",mark:"horizon",act:()=>setHomeMenu("routes")},
             {label:"2030",tip:"A $1 million makeover in October. New greens, golden grass and a covered bridge.",mark:"maple",act:go(()=>startSpecial("hz30",0))},
             {label:"Tee sheet simulator",tip:"Prices, tee times and carts. For course managers, code needed.",mark:"boards",act:()=>setTeeSheet(true)},
@@ -1376,15 +1346,16 @@ export default function App() {
             { label: "18 holes", mark: "quick18", tip: "All eighteen holes at Newport, your tees, your difficulty.", act: go(() => startQuick(18, false)) },
             { label: "Front 9", mark: "quickF", tip: "Holes 1–9.", act: go(() => startQuick(9, false)) },
             { label: "Back 9", mark: "quickB", tip: "Holes 10–18.", act: go(() => startQuick(9, true)) },
+            { label: "Play Away", mark: "away", tip: `Pick from ${AWAY.length} other courses.`, act: () => { awayBack.current = "quick"; setHomeMenu("away"); } },
             { label: "‹ Back", tip: "Main menu.", act: () => setHomeMenu("main") },
           ] : homeMenu === "bonus" ? [
-            ...MODES.map((m) => ({ label: m.name, tip: m.tag, mode: m.id, act: () => setHomeMenu(m.id === "sugar" ? "schools" : m.id) })),
+            ...MODES.map((m) => ({ label: m.name, tip: m.tag, mode: m.id, act: () => { awayBack.current = "bonus"; setHomeMenu(m.id === "sugar" ? "schools" : m.id); } })),
             { label: "‹ Back", tip: "Main menu.", act: () => setHomeMenu("main") },
           ] : [
-            { label: "Quick round", tip: "Front 9, Back 9 or all 18 at Newport.", act: () => setHomeMenu("quick") },
+            { label: "Quick round", tip: "Newport, or any other course.", act: () => setHomeMenu("quick") },
             { label: "Road to the Tour", tip: "Start in high school, pick a college and play your way to the Pro Tour.", act: () => setRoadOpen(true) },
             { label: "Local Legend", tip: "Take your golfer from Rookie to Newport Legend: season events, profile and unlocks.", act: () => { setCMsg(""); setSheet("career"); } },
-            { label: "Bonus", tip: "Twelve other ways to play, from Glow Golf to the Pro Tour.", act: () => setHomeMenu("bonus") },
+            { label: "Bonus modes", tip: "Twelve other ways to play, from Glow Golf to the Pro Tour.", act: () => setHomeMenu("bonus") },
           { label: "Leaderboard", tip: "A separate board for every tee and difficulty. Look up anyone.", act: () => setSheet("ranks") },
             { label: "My bag", tip: "Set your driver carry and fine-tune every club.", act: () => { setDraft(prof.bag.length ? prof.bag : bagFromDriver(drv)); setSheet("bag"); } },
             { label: "Options", tip: "Hole maps, info, tees, difficulty, swing style, sound and backup.", act: () => { setSheet("menu"); } },
@@ -1399,7 +1370,7 @@ export default function App() {
                 <small>{subGame ? subGame[1] : homeMenu === "routes" ? "2028: pick a setup" : brand.tag}</small>
                 {!subGame && <ul>{(homeMenu === "routes" ? ["The same 18 holes, redesigned: new bunkers inspired by classic architects, and faster greens.", "Each setup moves the tees and the pins."] : brand.how).map((x) => <li key={x}>{x}</li>)}</ul>}
               </div> : homeMenu === "bonus"
-              ? <div className="home-brand bonus-brand"><img src="ngc-wordmark.png" alt="Newport Golf Club" width={86} height={72} /><small>BONUS</small></div>
+              ? <div className="home-brand bonus-brand"><img src="ngc-wordmark.png" alt="Newport Golf Club" width={86} height={72} /><small>BONUS MODES</small></div>
               : <div className="home-brand"><small>NEWPORT, NEW HAMPSHIRE</small><h1>Newport<br />Golf Club</h1></div>}
             <nav className="home-nav">
               {items.map((it, i) => {

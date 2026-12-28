@@ -26,8 +26,8 @@ try {
   await p.locator('.sheet-header h3',{hasText:'Round summary'}).waitFor(); await p.waitForTimeout(500); await shot(name)
   const text=await p.locator('.sheet').innerText(); await p.locator('.next-btn').tap(); await p.locator('.sheet-header h3',{hasText:'Awards'}).waitFor(); await p.locator('.next-btn').tap(); await p.waitForTimeout(400); return text }
  await tap('Quick round'); await tap('18 holes'); await p.locator('#setup-name').fill('Tester'); await p.locator('.setup .primary').tap(); await p.waitForTimeout(600)
- // Internet Invitational from the Bonus menu: search, random, pick, play a hole, resume, finish
- await p.reload(); await tap('Bonus'); await tap('Internet Invitational'); await tap('Pick your group'); await p.locator('.invite').waitFor(); await p.waitForTimeout(300); await shot('invite')
+ // Celebrity Invitational from the Bonus menu: search, random, pick, play a hole, resume, finish
+ await p.reload(); await tap('Bonus'); await tap('Celebrity Invitational'); await tap('Pick your group'); await p.locator('.invite-where button',{hasText:'Newport'}).tap(); await p.locator('.invite').waitFor(); await p.waitForTimeout(300); await shot('invite')
  await p.locator('.invite button',{hasText:'Random three'}).tap(); assert.equal(await p.locator('.invite-picks .on').count(),3); assert(await p.locator('.invite .primary').isEnabled())
  for(let i=0;i<3;i++)await p.locator('.invite-picks .on').first().tap()
  await p.locator('.invite-list button',{hasText:'Tony Romo'}).tap(); await p.locator('.invite input').fill('barkley'); await p.locator('.invite-list button').first().tap(); await p.locator('.invite input').fill('good good'); assert(await p.locator('.invite-list button').count()>5); await p.locator('.invite-list button',{hasText:'Brad Dalke'}).tap()

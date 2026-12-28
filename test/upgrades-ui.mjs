@@ -40,7 +40,7 @@ try {
  await menu();assert(await tee().isEnabled());await p.locator('.sheet-close').tap()
  for(const w of [/No safer|Safe line/,/No bolder|Bold line/,/Normal line/]){await p.locator('.aim-btn').tap();await p.waitForTimeout(200);assert.match(await p.locator('.chip').innerText(),w)}
  // four-round season
- await p.reload();await tap('Bonus');await tap('Internet Invitational');await tap('Pick your group');const inv=t=>p.locator('.invite button',{hasText:t}).first().tap();await inv('Season');await inv('Random three');await inv('9 holes');await inv('Start round 1');await p.waitForTimeout(500);assert.equal(await p.locator('.invite-strip span').count(),4)
+ await p.reload();await tap('Bonus');await tap('Celebrity Invitational');await tap('Pick your group');await p.locator('.invite-where button',{hasText:'Newport'}).tap();const inv=t=>p.locator('.invite button',{hasText:t}).first().tap();await inv('Season');await inv('Random three');await inv('9 holes');await inv('Start round 1');await p.waitForTimeout(500);assert.equal(await p.locator('.invite-strip span').count(),4)
  for(let r=1;r<=4;r++){await hit();await p.waitForTimeout(500);await edit(last);await out();assert.match(summary,r<4?new RegExp(`After ${r} of 4`):/champion/);assert.equal(await again.innerText(),r<4?`Play round ${r+1}`:'See the season');await again.tap();await p.waitForTimeout(600)}
  await inv('Start a new season');await inv('Scramble');await inv('Random three');await inv('9 holes');await inv('Tee off');await p.waitForTimeout(500);assert.equal(await p.locator('.invite-strip span').count(),2)
  const posts=commits.length;for(let i=0;i<2;i++){await hit();if(await p.locator('.chip').count())assert.match(await p.locator('.chip').innerText(),/'s (ball|wasn't better)/)} 

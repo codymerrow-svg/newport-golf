@@ -35,8 +35,7 @@ try {
  x.holeIdx=8; x.ball.strokes=9;
  for(let i=0;i<8;i++)Object.assign(x.holes[i],{score:4,putts:2,gir:true});
  await page.evaluate(([k,x])=>localStorage.setItem(k,JSON.stringify(x)),[k,x]);
- await resume();await hole(18);await hit.tap();
- await page.locator('.turn-menu button').first().tap();
+ await resume();await hole(18);await hit.tap();await page.waitForFunction(()=>document.querySelector('.hud-hole b')?.textContent==='Hole 1');
  await hole(1);await resume();await hole(1);await settle(1);
  const names=['Brock Duchamp','Ronan McAllister','Ty Woodward','Scotty Shepherd'];
  for(const [i,name] of names.entries()){

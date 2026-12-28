@@ -1,6 +1,7 @@
 import { mulberry, type HoleRec, type RoundRec } from "./engine/engine";
+import { awayCourse } from "./away";
 
-// Internet Invitational: 18 (or 9) holes of stroke play against three players from Cody's list. Their scores are
+// Celebrity Invitational (its saved ids still say "inv"): 18 (or 9) holes of stroke play against three players from Cody's list. Their scores are
 // estimates from the listed handicap and the Newport ratings, drawn once per seed, hole and player, so a reload can
 // never reroll them. The order of the list is part of saved round ids: add to the end, never reorder.
 export interface Guest { name: string; from: string; hcp: number; women?: true; celeb?: true; guess?: true; } // guess = no public handicap, so ours is an estimate; hcp below zero = better than scratch
@@ -115,21 +116,31 @@ export const isCeleb = (i: number): boolean => i < CELEBS || !!GUESTS[i].celeb;
 /** Course rating and slope for Blue, White, Gold. */
 const MEN: [number, number][] = [[71.9, 127], [70, 125], [63.3, 105]], WOMEN: [number, number][] = [[76, 134], [73.9, 126], [69.1, 117]];
 export const hcpText = (h: number): string => h < 0 ? "+" + (-h).toFixed(1) : h.toFixed(1);
+const NEWPORT_YARDS = [6415, 6005, 4741];
+/** Rating and slope for a venue. Away from Newport the rating moves with length, the way the USGA's own distance formula does (a shot for every 220 yards, 180 for women). */
+function rated(women: boolean | undefined, tee: number, venue = ""): [number, number] {
+  const [r, s] = (women ? WOMEN : MEN)[tee] ?? MEN[1], c = venue ? awayCourse(venue) : null;
+  return c ? [r + (c.yards[tee] - NEWPORT_YARDS[tee]) / (women ? 180 : 220), s] : [r, s];
+}
 /** Expected 18-hole score. A handicap is close to a player's good days, so an average round runs about two shots higher. */
-export function expected(p: Guest, tee: number): number { const [r, s] = (p.women ? WOMEN : MEN)[tee] ?? MEN[1]; return r + (p.hcp + 2 + Math.max(0, p.hcp) * .1) * s / 113; }
+export function expected(p: Guest, tee: number, venue = ""): number { const [r, s] = rated(p.women, tee, venue); return r + (p.hcp + 2 + Math.max(0, p.hcp) * .1) * s / 113; }
 
 export type InviteKind = "stroke" | "season" | "scramble";
-export interface Invite { kind: InviteKind; tee: number; ids: [number, number, number]; holes: 9 | 18; title: string; season?: { tag: string; round: number }; }
+export interface Invite { kind: InviteKind; tee: number; ids: [number, number, number]; holes: 9 | 18; title: string; /** Another course's id, or "" for Newport. */ venue: string; season?: { tag: string; round: number }; }
 const CODE: Record<InviteKind, string> = { stroke: "inv", season: "ivs", scramble: "scr" };
 export const SEASON_ROUNDS = 4, SEASON_POINTS = [10, 6, 4, 2];
-export const TITLES: Record<InviteKind, string> = { stroke: "Internet Invitational", season: "Invitational Season", scramble: "Two-Man Scramble" };
-/** Id prefix. A season adds its tag and the round number; its scores are seeded from those, so a round can't be rerolled. */
-export const inviteId = (ids: number[], holes: 9 | 18, tee: number, kind: InviteKind = "stroke", tag = "", round = 1): string => `${CODE[kind]}${holes === 9 ? "9" : ""}-${tee}-${ids.join("-")}-${kind === "season" ? `${tag}-${round}-` : ""}`;
+export const TITLES: Record<InviteKind, string> = { stroke: "Celebrity Invitational", season: "Invitational Season", scramble: "Two-Man Scramble" };
+/** Id prefix. A season adds its tag and the round number; its scores are seeded from those, so a round can't be rerolled. Away from Newport the course goes in front. */
+export const inviteId = (ids: number[], holes: 9 | 18, tee: number, kind: InviteKind = "stroke", tag = "", round = 1, venue = ""): string => `${venue ? `away-${venue}-celeb0-${holes === 9 ? "front" : "all"}-` : ""}${CODE[kind]}${holes === 9 ? "9" : ""}-${tee}-${ids.join("-")}-${kind === "season" ? `${tag}-${round}-` : ""}`;
+/** Where it can be played: Las Vegas first, then home, then every other 18-hole course. */
+export const VENUES: { id: string; name: string }[] = [{ id: "neonorbit", name: "Las Vegas" }, { id: "", name: "Newport" }];
+export const venueName = (id: string): string => id ? awayCourse(id)?.name ?? "" : "Newport";
 export function invite(id = ""): Invite | null {
+  const at = /^away-([a-z0-9]+)-celeb0-(?:all|front)-/.exec(id), venue = at?.[1] ?? ""; if (venue && awayCourse(venue)?.holes !== 18) return null; if (at) id = id.slice(at[0].length);
   const m = /^(inv|ivs|scr)(9?)-([0-2])-(\d{1,3})-(\d{1,3})-(\d{1,3})-(?:([a-z0-9]{4,12})-([1-4])-)?/.exec(id); if (!m) return null;
   const kind: InviteKind = m[1] === "ivs" ? "season" : m[1] === "scr" ? "scramble" : "stroke", ids = [+m[4], +m[5], +m[6]] as [number, number, number];
   if (!ids.every((i) => GUESTS[i]) || new Set(ids).size !== 3 || (kind === "season" && !m[7])) return null;
-  return { kind, tee: +m[3], ids, holes: m[2] ? 9 : 18, title: kind === "season" ? `Invitational Season, round ${m[8]}` : TITLES[kind], ...(kind === "season" ? { season: { tag: m[7], round: +m[8] } } : {}) };
+  return { kind, tee: +m[3], venue, ids, holes: m[2] ? 9 : 18, title: kind === "season" ? `Invitational Season, round ${m[8]}` : TITLES[kind], ...(kind === "season" ? { season: { tag: m[7], round: +m[8] } } : {}) };
 }
 export const inviteSeed = (v: Invite): number | null => { if (!v.season) return null; let h = 2166136261; for (const c of v.season.tag + ":" + v.season.round) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return (h >>> 0) % 1e9; };
 
@@ -146,15 +157,15 @@ function draw(key: number, seed: number, hole: number, par: number, over: number
   const z = Math.sqrt(-2 * Math.log(Math.max(1e-9, r()))) * Math.cos(2 * Math.PI * r());
   return Math.max(par === 3 ? par - 1 : par - 2, Math.min(par + 5, Math.round(par + mean + z * sd)));
 }
-export function guestScore(i: number, seed: number, hole: number, par: number, tee: number, coursePar: number): number {
-  const p = GUESTS[i]; return draw(i + 1, seed, hole, par, expected(p, tee) - coursePar, .62 + .018 * Math.max(0, p.hcp));
+export function guestScore(i: number, seed: number, hole: number, par: number, tee: number, coursePar: number, venue = ""): number {
+  const p = GUESTS[i]; return draw(i + 1, seed, hole, par, expected(p, tee, venue) - coursePar, .62 + .018 * Math.max(0, p.hcp));
 }
 /** A two-man scramble score: 35% of the lower handicap plus 15% of the higher, and about seven shots for always playing the better ball. */
-export function teamExpected(a: number, b: number, tee: number): number {
-  const p = [GUESTS[a], GUESTS[b]], c = p.map((x) => (x.women ? WOMEN : MEN)[tee] ?? MEN[1]), lo = Math.min(p[0].hcp, p[1].hcp), hi = Math.max(p[0].hcp, p[1].hcp);
+export function teamExpected(a: number, b: number, tee: number, venue = ""): number {
+  const p = [GUESTS[a], GUESTS[b]], c = p.map((x) => rated(x.women, tee, venue)), lo = Math.min(p[0].hcp, p[1].hcp), hi = Math.max(p[0].hcp, p[1].hcp);
   return (c[0][0] + c[1][0]) / 2 - 7 + (.35 * lo + .15 * hi) * (c[0][1] + c[1][1]) / 226;
 }
-export const teamScore = (a: number, b: number, seed: number, hole: number, par: number, tee: number, coursePar: number): number => draw(a * 100 + b + 1, seed, hole, par, teamExpected(a, b, tee) - coursePar, .52);
+export const teamScore = (a: number, b: number, seed: number, hole: number, par: number, tee: number, coursePar: number, venue = ""): number => draw(a * 100 + b + 1, seed, hole, par, teamExpected(a, b, tee, venue) - coursePar, .52);
 
 export interface InviteRow { name: string; short: string; hcp: string; you: boolean; toPar: number; total: number; place: number; tied: boolean; cards: number[]; }
 export interface InviteState { rows: InviteRow[]; you: InviteRow; played: number; done: boolean; line: string; }
@@ -164,8 +175,8 @@ export function inviteState(v: Invite, seed: number, holes: HoleRec[], layout: L
   const row = (name: string, sh: string, hcp: string, you: boolean, cards: number[]) => { const total = cards.reduce((a, b) => a + b, 0); return { name, short: sh, hcp, you, cards, total, toPar: total - par, place: 1, tied: false }; };
   const mine = idx.map((i) => holes[i].score as number), scr = v.kind === "scramble", [a, b, c] = v.ids;
   const rows: InviteRow[] = scr
-    ? [row(`You & ${short[0]}`, `You & ${short[0]}`, "", true, mine), row(`${short[1]} & ${short[2]}`, `${short[1]} & ${short[2]}`, "", false, idx.map((i) => teamScore(b, c, seed, i, layout[i].par, v.tee, coursePar)))]
-    : [row("You", "You", "", true, mine), ...[a, b, c].map((k, n) => row(GUESTS[k].name, short[n], hcpText(GUESTS[k].hcp), false, idx.map((i) => guestScore(k, seed, i, layout[i].par, v.tee, coursePar))))];
+    ? [row(`You & ${short[0]}`, `You & ${short[0]}`, "", true, mine), row(`${short[1]} & ${short[2]}`, `${short[1]} & ${short[2]}`, "", false, idx.map((i) => teamScore(b, c, seed, i, layout[i].par, v.tee, coursePar, v.venue)))]
+    : [row("You", "You", "", true, mine), ...[a, b, c].map((k, n) => row(GUESTS[k].name, short[n], hcpText(GUESTS[k].hcp), false, idx.map((i) => guestScore(k, seed, i, layout[i].par, v.tee, coursePar, v.venue))))];
   for (const r of rows) { r.place = 1 + rows.filter((x) => x.total < r.total).length; r.tied = rows.some((x) => x !== r && x.total === r.total); }
   rows.sort((x, y) => x.total - y.total || Number(y.you) - Number(x.you));
   const you = rows.find((r) => r.you)!, played = idx.length, done = played === layout.length, fmt = (n: number) => n === 0 ? "E" : n > 0 ? "+" + n : String(n);
@@ -200,3 +211,9 @@ export function currentSeason(stored: string | null, saved: readonly RoundRec[])
   for (let i = saved.length - 1; i >= 0; i--) { const x = invite(saved[i]?.id); if (x?.season) return saved.filter((r) => invite(r.id)?.season?.tag === x.season!.tag).length < SEASON_ROUNDS ? x : null; }
   return null;
 }
+
+// ---------- rounds away from Newport: kept in this mode only, out of the Newport round history ----------
+const KEY = "newport-celeb-v1";
+export interface CelebRound extends RoundRec { pars: number[]; }
+export function celebRounds(): CelebRound[] { try { const x = JSON.parse(localStorage.getItem(KEY) || "[]"); return Array.isArray(x) ? x.filter((r) => r && invite(r.id)?.venue && Array.isArray(r.holes) && Array.isArray(r.pars)) : []; } catch { return []; } }
+export function saveCeleb(r: CelebRound): void { const all = celebRounds(); if (all.some((x) => x.id === r.id)) return; try { localStorage.setItem(KEY, JSON.stringify([...all, r].slice(-60))); } catch { /* storage is optional */ } }

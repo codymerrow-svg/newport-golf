@@ -103,7 +103,7 @@ export default function SmashRange({close}:{close:()=>void}){
         <small>{turn.report}</small><h2>{turn.hits} / 12 on target</h2>
         <p>Personal best · {Math.max(best,turn.total).toLocaleString()} pts</p>
         <button className="smash-hit" onClick={replay}>Play again</button>
-        <button onClick={close}>Back to Bonus</button>
+        <button onClick={close}>Back to Bonus modes</button>
       </div>:<>
         <div className="smash-scene"><canvas ref={canvas} aria-label="Driving range with three scoring rings"/>
           {turn.ball>0 && <output key={turn.ball} className="smash-pop">{turn.report}</output>}

@@ -69,7 +69,7 @@ export const awayCourse = (id: string): AwayCourse | undefined => id === "newpor
 export const awayTip = (c: AwayCourse): string => `${c.like ? `Inspired by ${c.like}` : c.place}. ${c.line}`;
 export const AWAY_NOTE = "Built from public maps and survey data. Not affiliated with or endorsed by any club.";
 
-export type AwayGame = "road" | "major" | "stroke" | "match" | "nassau" | "skins" | "points";
+export type AwayGame = "road" | "major" | "celeb" | "stroke" | "match" | "nassau" | "skins" | "points";
 export const AWAY_GAMES: { id: AwayGame; name: string; line: string }[] = [
   { id: "stroke", name: "Stroke play", line: "Lowest score. This is the one with an online board." },
   { id: "match", name: "Match play", line: "Hole by hole against a made-up tour pro." },
@@ -90,7 +90,7 @@ export function orderOf(c: AwayCourse, layout: AwayLayout): number[] | null {
   return m < 2 ** 18 && out.length === 9 ? out : null;
 }
 export const layoutName = (c: AwayCourse, l: AwayLayout): string => l === "all" ? `${c.holes} holes` : l === "twice" ? "18 holes, twice round" : l === "front" ? "Front 9" : l === "tryout" ? "3 holes" : l === "back" ? "Back 9" : "Your nine";
-const ID = /^away-([a-z0-9]+)-(stroke|match|nassau|skins|points|major|road)([0-3])-([a-z0-9]+)-/;
+const ID = /^away-([a-z0-9]+)-(stroke|match|nassau|skins|points|major|road|celeb)([0-3])-([a-z0-9]+)-/;
 export function awayRound(id = ""): AwayRound | null {
   const m = ID.exec(id), course = m && awayCourse(m[1]); if (!m || !course) return null; const order = orderOf(course, m[4]);
   return order && (m[2] !== "nassau" || order.length === 18) ? { course, game: m[2] as AwayGame, foe: +m[3], layout: m[4], order } : null;
