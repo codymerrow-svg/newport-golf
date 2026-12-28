@@ -25,6 +25,8 @@ export const EVENTS: Event[] = [
   { id: "legends", name: "Newport Legends Invitational", blurb: "Tour greens, Sunday pins, Blue tees. Two over still earns a medal.", holes: 18, tee: 0, diff: "Tour", target: 2, xp: 1000, seed: 130811, pinShift: 5, requires: "open" },
   { id: "blueline", name: "Blue Line Nine", blurb: "Front nine from the Blues. Learn which fairways are worth laying back on.", holes: 9, tee: 0, diff: "Amateur", target: -3, was: 5, xp: 200, seed: 120723, pinShift: 1, requires: "qualifier" },
   { id: "rivermedal", name: "Sugar River Medal", blurb: "Gold tees put wedges in your hand. Tour timing decides if you score.", holes: 18, tee: 2, diff: "Tour", target: 1, was: 3, xp: 400, seed: 120725, pinShift: 2, requires: "clubchamp" },
+  { id: "raincheck", name: "Raincheck Medal", blurb: "Soft and wet going out, gusty coming home. Bank your pars early.", holes: 18, tee: 1, diff: "Tour", target: 2, xp: 420, seed: 122801, pinShift: 4, requires: "memberguest" },
+  { id: "tightline2", name: "Tight Line Nine", blurb: "Back nine from the Blues on fast, dry turf. Pick a side and trust it.", holes: 9, start: 9, tee: 0, diff: "Pro", target: 1, xp: 250, seed: 122803, pinShift: 3, requires: "clubchamp" },
   ...TOUR_EVENTS,
 ];
 export const wonKey = (e: Event) => "ev_" + e.id;

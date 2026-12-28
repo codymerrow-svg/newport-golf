@@ -1,4 +1,4 @@
-// The collection: 155 trophies, 199 badges, 20 balls, all distinct, all reachable, all drawn.
+// The collection: 157 trophies, 199 badges, 20 balls, all distinct, all reachable, all drawn.
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import {build} from 'esbuild'
@@ -6,11 +6,11 @@ await build({stdin:{contents:"export * from './src/badges';export * from './src/
 import {createRequire} from 'node:module'
 const F=createRequire(import.meta.url)('/tmp/collect-test.cjs');F.initEngine(JSON.parse(fs.readFileSync('public/course.json','utf8')))
 const uniq=(a,n,w)=>{assert.equal(a.length,n,w);assert.equal(new Set(a).size,n,w+' repeats: '+a.filter((x,i)=>a.indexOf(x)!==i))}
-uniq(F.EVENTS.map(e=>e.id),155,'events');uniq(F.EVENTS.map(e=>e.name),155,'event names');uniq(F.EVENTS.map(e=>e.seed),155,'seeds');uniq(F.EVENTS.map(e=>F.EV_ART[e.id].award),155,'trophy names')
+uniq(F.EVENTS.map(e=>e.id),157,'events');uniq(F.EVENTS.map(e=>e.name),157,'event names');uniq(F.EVENTS.map(e=>e.seed),157,'seeds');uniq(F.EVENTS.map(e=>F.EV_ART[e.id].award),157,'trophy names')
 uniq(F.BADGES.map(b=>b.id),199,'badges');uniq(F.BADGES.map(b=>b.name),199,'badge names');uniq(F.BADGES.map(b=>b.how),199,'badge goals');uniq(F.BALLS.map(b=>b.color),20,'balls');uniq(F.BALLS.map(b=>b.name),20,'ball names');assert.deepEqual(F.BALLS.map(b=>b.level),F.BALLS.map(b=>b.level).sort((a,b)=>a-b))
 const drawn=F.EVENTS.map(e=>F.renderToStaticMarkup(F.createElement(F.Award,{id:e.id,place:1,size:60})).replace(/id="[^"]*"|url\([^)]*\)|aria-label="[^"]*"/g,''));{const seen=new Map();drawn.forEach((d,i)=>{assert(!seen.has(d),`same drawing: ${seen.get(d)} and ${F.EVENTS[i].id}`);seen.set(d,F.EVENTS[i].id)})};for(const e of F.EVENTS)assert(F.renderToStaticMarkup(F.createElement(F.Crest,{id:e.id})).includes('<path'))
-// winning whatever is open always leads to all 155
-let done=[],steps=0;for(;;){const open=F.EVENTS.filter((e,i)=>!done.includes(F.wonKey(e))&&F.unlocked(i,done));if(!open.length)break;done.push(F.wonKey(open[0]));steps++}assert.equal(steps,155,'reachable');assert(F.EVENTS.filter((e,i)=>e.tour!==undefined&&F.unlocked(i,[])).length>=4)
+// winning whatever is open always leads to all 157
+let done=[],steps=0;for(;;){const open=F.EVENTS.filter((e,i)=>!done.includes(F.wonKey(e))&&F.unlocked(i,done));if(!open.length)break;done.push(F.wonKey(open[0]));steps++}assert.equal(steps,157,'reachable');assert(F.EVENTS.filter((e,i)=>e.tour!==undefined&&F.unlocked(i,[])).length>=4)
 // back-nine events save and score as holes 10 to 18
 {const e=F.EVENTS.find(e=>e.start),pars=[5,4,4,3,4,4,3,4,4,5,3,4,4,4,4,3,4,5],r={id:F.roundPrefix(e)+'q',date:'2026-12-25',player:'',tee:1,holes:pars.slice(9).map(p=>({score:p,putts:2,fir:true,gir:true}))};assert.equal(F.bestIn(e,[r],pars),0);const c=F.completedRounds([r])[0];assert.equal(c.toPar,0);assert.deepEqual(c.model.holes.map(h=>h.n),[10,11,12,13,14,15,16,17,18])}
 // badges: nothing for nothing; a perfect career gets every one

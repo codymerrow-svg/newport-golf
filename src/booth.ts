@@ -2,8 +2,9 @@
 // this game: an opening that states what happened plus an ending in one of five voices. announcer.ts still covers everything else.
 import type { Call } from "./announcer";
 import data from "./booth-bank.json";
+import weekly from "./booth-weekly.json"; // whole lines, no opening needed: 1,000 from the Dec 28, 2026 drop
 export const VOICES = ["pro", "celebrate", "excited", "dry", "mean"] as const;
-const BANK = data.bank as unknown as Record<string, string[][]>, RARE = data.rare as string[][], ONCE = "ngc.booth.once.v1";
+const BANK = data.bank as unknown as Record<string, string[][]>, RARE = data.rare as string[][], WEEKLY = weekly as Record<string, string[][]>, ONCE = "ngc.booth.once.v1";
 
 /** What kind of call this is, or null when the regular announcer should take it. */
 export function eventFor(c: Call): string | null {
@@ -39,6 +40,7 @@ export function createBooth(random: () => number = Math.random, storage?: Pick<S
     const v = draw("voice", VOICES.length, 1), key = `${e}/${VOICES[v]}`, [heads, ...voices] = BANK[e], tails = voices[v];
     const rare = !c.at && !used.has(key) ? RARE.find((x) => x[0] === e && x[1] === VOICES[v]) : undefined; // Newport only, once each
     if (rare && random() < .12) { used.add(key); try { storage?.setItem(ONCE, JSON.stringify([...used])); } catch { /* optional */ } return keep(rare[2]); }
+    const fresh = WEEKLY[e]?.[v]; if (fresh && random() < .25) { const x = fresh[draw("w/" + key, fresh.length, 5)]; if (!said.includes(x)) return keep(x); }
     let s = ""; for (let i = 0; i < 6 && (!s || said.includes(s)); i++) s = `${heads[draw(e, heads.length, 9)]} ${tails[draw(key, tails.length, 4)]}`;
     return keep(s);
   };

@@ -33,6 +33,8 @@ const ICON: Record<string, ReactNode> = {
   clock: <><circle cx="12" cy="12" r="9.500" fill="none" stroke="currentColor" strokeWidth="2.500" />{S("M12 6v6.500l4.500 2.500", 2.400)}</>,
   tee: P("M5 2h14c-.5 4-4.500 5.500-5.500 8L12 23l-1.500-13C9.500 7.500 5.500 6 5 2z"),
   barn: P("M12 2l9.500 6v14H15v-7H9v7H2.500V8z M10 8.500h4V12h-4z"),
+  umbrella: <>{P("M12 2.5C6 2.5 1.5 7 1.5 13h21C22.5 7 18 2.5 12 2.5z")}{S("M12 12v7.5a2.500 2.500 0 0 0 5 0", 2.400)}</>,
+  aim: <>{S("M12 1.500v21M4.500 22L9 2M19.500 22L15 2", 2.200)}</>,
   key: P("M7.500 6a6 6 0 1 1 0 12 6 6 0 0 1 0-12z M7.500 9.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5z M12.500 10.500H23v3h-2v3h-3v-3h-5.500z"),
 };
 interface EvArt { icon: string; award: string; form: string; c1: string; c2: string; }
@@ -61,6 +63,9 @@ TOURS.forEach((t, ti) => t.ev.forEach((row, j) => {
   const name = row.slice(4).split("|")[0], [form, word] = FORMS[(j + ti * 4) % FORMS.length], short = name.replace(/^The /, "").replace(/ (Open|Classic|Cup|Nine|Championship|Invitational|Trophy)$/, "");
   EV_ART[t.id + (j + 1)] = { icon: PICS[t.id][(j + (j > 4 ? 1 : 0)) % 3], award: `${short} ${word}`, form, c1: shift(t.c1, [1, 1.3, .8, 1.15, .95][j % 5]), c2: t.c2 };
 }));
+// Added after the tours so every older crest keeps its shape.
+EV_ART.raincheck = { icon: "umbrella", award: "Raincheck Cup", form: "flute", c1: "#24506e", c2: "#bfe6ff" };
+EV_ART.tightline2 = { icon: "aim", award: "Tight Line Shield", form: "shield", c1: "#7a4a12", c2: "#ffe3a1" };
 const SHAPES = [
   "M24 2l19 6v17c0 11-8 18-19 21C13 43 5 36 5 25V8z", // shield
   "M24 2a22 22 0 1 1 0 44 22 22 0 0 1 0-44z", // roundel

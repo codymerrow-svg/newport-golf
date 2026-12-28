@@ -9,7 +9,7 @@ import { TOURS } from "./tours";
 import { BADGES, GROUPS } from "./badges";
 
 export interface CareerView { done: string[]; medals: Map<string, Place>; count: number; }
-/** Medals for all 155 events, worked out once per change. */
+/** Medals for all 157 events, worked out once per change. */
 export function useCareer(done: string[], rounds: RoundRec[], pars: number[]): CareerView {
   return useMemo(() => { const all = doneWithMedals(done, rounds, pars), medals = new Map<string, Place>(); for (const e of EVENTS) { const m = medalFor(e, all, rounds, pars); if (m) medals.set(e.id, m); } return { done: all, medals, count: medals.size }; }, [done, rounds.length]); // eslint-disable-line react-hooks/exhaustive-deps
 }
@@ -38,7 +38,7 @@ export function TrophyCase({ v }: { v: CareerView }) {
   const [all, setAll] = useState(false), won = EVENTS.filter((e) => v.medals.has(e.id)), show = (es: Event[]) => <div className="case">{es.map((e) => <div key={e.id} className={v.medals.has(e.id) ? "has" : ""}><Award id={e.id} place={v.medals.get(e.id) ?? 0} size={66} /><small>{EV_ART[e.id].award}</small></div>)}</div>;
   return <>{won.length ? show(won) : <p className="small">Empty for now. Finish top three in any Local Legend event to win its trophy.</p>}
     <button type="button" className="see-all" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Hide the ones you haven't won" : `See all ${EVENTS.length} trophies`}</button>
-    {all && [["The original fifteen", EVENTS.filter((e) => e.tour === undefined)] as const, ...TOURS.map((t, i) => [t.name, EVENTS.filter((e) => e.tour === i)] as const)].map(([n, es]) => <div key={n}><h4>{n} · {es.filter((e) => v.medals.has(e.id)).length} of {es.length}</h4>{show(es)}</div>)}</>;
+    {all && [["Season events", EVENTS.filter((e) => e.tour === undefined)] as const, ...TOURS.map((t, i) => [t.name, EVENTS.filter((e) => e.tour === i)] as const)].map(([n, es]) => <div key={n}><h4>{n} · {es.filter((e) => v.medals.has(e.id)).length} of {es.length}</h4>{show(es)}</div>)}</>;
 }
 export function BadgeWall({ got }: { got: string[] }) {
   const g = new Set(got), card = (b: typeof BADGES[number]) => <div key={b.id} className={g.has(b.id) ? "badge got" : "badge"}><b>{b.name}</b><small>{b.how}</small></div>;
