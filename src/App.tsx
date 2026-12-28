@@ -33,7 +33,7 @@ import {Heritage,SkipAsk} from './Heritage'
 import { useLayoutEffect, Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
 import {
-  Club, addXp, setCourseMode, teeLabel, AUTO_CARRY, AUTO_LEVELS, autoTee, NIGHT_ROUTE, FROZEN_NAMES, frozenGeos, dayGeos, Pt, HoleRec, Golfer, Advice, COURSE, TEES, SHAPES, getGeos, emptyHoles, playsLikeBreakdown, caddieAdvice, shapeFx,
+  Club, addXp, setCourseMode, ROUTE_2027, teeLabel, AUTO_CARRY, AUTO_LEVELS, autoTee, NIGHT_ROUTE, FROZEN_NAMES, frozenGeos, dayGeos, Pt, HoleRec, Golfer, Advice, COURSE, TEES, SHAPES, getGeos, emptyHoles, playsLikeBreakdown, caddieAdvice, shapeFx,
   dist, norm, fmtDist, puttElevationInfo, treeAt, lieAt, add,
 } from "./engine/engine";
 import { SaveV1, loadSave, writeSave, profileByName, bagToClubs, exportSave, importSave, addRound } from "./engine/save";
@@ -105,7 +105,7 @@ export default function App() {
     const aw = awayRound(x.id);
     if (aw && (x.holes.length !== aw.order.length || !teeOffAway(aw))) { setCourseMode(false); return null; }
     const ev = checkpointEvent(x);
-    const i = x.id.startsWith("trial27-") ? (x.holeIdx + 9) % 18 : (arcade[arcadeId(x.id)]?.holes[x.holeIdx] ?? x.holeIdx+1) - 1 + (ev && "dateKey" in ev ? ev.startIdx : ev?.start ?? (x.backNine ? 9 : 0));
+    const i = /^(trial27|hz27)-/.test(x.id) ? (x.holeIdx + 9) % 18 : (arcade[arcadeId(x.id)]?.holes[x.holeIdx] ?? x.holeIdx+1) - 1 + (ev && "dateKey" in ev ? ev.startIdx : ev?.start ?? (x.backNine ? 9 : 0));
     const pins = getGeos()[i]?.hole.pins.length ?? 0; // an update can change a hole's pins mid-round: keep the round, use a pin that exists
     if (pins) return x.pin < pins ? x : { ...x, pin: x.pin % pins };
     setCourseMode(false);
@@ -224,7 +224,7 @@ export default function App() {
   const [night, setNight] = useState(!!resume && resume.mode !== "day");
   const [frozen, setFrozen] = useState(resume?.mode === "frozen");
   const [backNine, setBackNine] = useState(resume?.backNine ?? false);
-  const [trial, setTrial] = useState(!!resume?.id.startsWith("trial27-")); // 2027 Trial: back nine first, then the front // Quick round: holes 10-18
+  const [trial, setTrial] = useState(/^(trial27|hz27)-/.test(resume?.id ?? "")); // 2027 Trial: back nine first, then the front // Quick round: holes 10-18
   const [rangeOpen,setRangeOpen]=useState(false);
   const [teeSheet,setTeeSheet]=useState(false); // course managers' pricing simulator, its own page behind a code
   useEffect(()=>{if(!teeSheet)return;const on=(e:MessageEvent)=>{if(e.origin===location.origin&&e.data==='teesheet-close')setTeeSheet(false)};window.addEventListener('message',on);return()=>window.removeEventListener('message',on)},[teeSheet]);
@@ -710,7 +710,7 @@ export default function App() {
     if (aw) startAway(aw.course, aw.game, aw.foe, aw.layout);
     else if (f.ev) startEvent(f.ev);
     else if (m) { if (m[1] === "nwp28" || m[1] === "hz30" || m[1] === "sugar") startSpecial(m[1], i); else if (m[1] === "arcade") startArcade(i); else if (m[1] === "tour") startTour(i); else startVersus(m[1] as VersusKind, i); }
-    else if (id.startsWith("frozen-")) startFrozen(); else if (id.startsWith("night-")) startNight(); else if (id.startsWith("trial27-")) startTrial();
+    else if (id.startsWith("frozen-")) startFrozen(); else if (id.startsWith("night-")) startNight(); else if (/^(trial27|hz27)-/.test(id)) startTrial();
     else if (id.startsWith("front9-")) startQuick(9, false); else if (id.startsWith("back9-")) startQuick(9, true); else startQuick(18, false);
   };
   const againLabel = () => { if (finishedScore && majorRound(finishedScore.again)) { const st = loadMajor(), n = st ? majorBoard(st).next : null; return n === null ? "See the final board" : `Play round ${n + 1}`; } const v = finishedScore ? invite(finishedScore.again) : null; if (!v?.season) return "Play again"; const n = seasonOf(v).next; return n === null ? "See the season" : `Play round ${n}`; };
@@ -721,9 +721,9 @@ export default function App() {
     setChip({ text: `${tourEvent(roundId.current)}. 40 players, Black tees.`, key: Date.now() });
   };
   const startTrial = () => {
-    startQuick(18, false); setTrial(true); roundId.current = "trial27-" + Math.random().toString(36).slice(2);
+    startQuick(18, false); setTrial(true); setCourseMode(ROUTE_2027); roundId.current = "hz27-0-" + Math.random().toString(36).slice(2);
     setBall(freshBall(holeCtx(9, teeIdx)));
-    setChip({ text: "Horizon Golf 2027: the back nine plays first, then the front.", key: Date.now() });
+    setChip({ text: "Horizon Golf 2027: shorter forward tees and better sand. The back nine plays first.", key: Date.now() });
   };
   const startFrozen = () => {
     startNight(); setFrozen(true); setCourseMode("frozen");
@@ -1333,7 +1333,7 @@ export default function App() {
             ...PROS.map((p,i)=>({label:p.name,tip:p.bio,act:go(()=>startTour(i))})),
             {label:"‹ Back",tip:"Bonus",act:()=>setHomeMenu("bonus")},
           ] : homeMenu==="horizon" ? [
-            {label:"2027",tip:"Today's course, back nine first.",mark:"trial",act:go(startTrial)},
+            {label:"2027",tip:"Small fixes a club could do in a year. Back nine first.",mark:"trial",act:go(startTrial)},
             {label:"2028",tip:"The redesigned course. Three setups to pick from.",mark:"horizon",act:()=>setHomeMenu("routes")},
             {label:"2030",tip:"A $1 million makeover in October. New greens, golden grass and a covered bridge.",mark:"maple",act:go(()=>startSpecial("hz30",0))},
             {label:"Tee sheet simulator",tip:"Prices, tee times and carts. For course managers, code needed.",mark:"boards",act:()=>setTeeSheet(true)},

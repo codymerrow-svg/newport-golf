@@ -1,3 +1,4 @@
+import { WORK27, WORK28 } from "./engine/h2028";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { drawLandscape } from "./landscape-draw";
 import { MODES } from "./modes";
@@ -13,18 +14,8 @@ const BASICS: [string, string][] = [
   ["Local Legend", "Build a golfer from Rookie to Newport Legend. Finish top three in 155 events to win their medals, earn XP and beat Wes Calloway, your rival."],
 ];
 
-const CHANGES: Record<number, string> = {
-  2: "Only the branches over the normal tee line are trimmed. The corner shortcut is still risky.",
-  6: "Donald Ross: a flashed-face driving bunker on the right, so 6 no longer plays like 14 and 17.",
-  8: "Alister MacKenzie: a cloud-edged bunker front-left guards the go-for-it drive; the right lay-up stays open.",
-  10: "Coore & Crenshaw: a long scalloped waste bunker down the right plus a front-right greenside bunker.",
-  11: "Seth Raynor's Redan: a deep front-left bunker on the angle, and the Blue marker moves forward for a new club.",
-  13: "Safe aim for shorter hitters avoids the water and the trees on launch and landing.",
-  14: "Pete Dye: a trio of small, deep pot bunkers on the left side of the landing area.",
-  16: "C.B. Macdonald's Short: a small pot bunker on each side of the green.",
-  17: "MacKenzie again: a lobed front-left greenside bunker; on fast greens the Sunday pin is retired.",
-  18: "A.W. Tillinghast's Hell's Half Acre: a cross bunker that asks whether to lay up or carry it.",
-};
+const also28: Record<number, string> = { 2: "Only the branches over the normal tee line are trimmed. The corner shortcut is still risky.", 11: "The Blue marker moves forward for a new club.", 13: "Safe aim for shorter hitters avoids the water and the trees.", 17: "On fast greens the Sunday pin is retired." };
+const CHANGES: Record<number, string> = Object.fromEntries(Array.from({ length: 18 }, (_, i) => i + 1).map((n) => [n, [WORK28[n] && `${WORK28[n].like}, inspired by ${WORK28[n].at}. ${WORK28[n].note}`, WORK27[n]?.note, also28[n]].filter(Boolean).join(" ")]).filter((x) => x[1]));
 
 const COL: Record<string, string> = { d: "#6aa64a", f: "#79b852", t: "#86c45c", w: "#3f86c9", b: "#eadfb4", g: "#9bd874" };
 const TEE_COL = ["#3b82f6", "#f5f5f5", "#e6b400"];
@@ -133,10 +124,9 @@ export default function Info({ tab: t0 = "modes", hole = 1, onFly, play }: { tab
       <div className="info-ba"><div><small>Before (today)</small><Canvas h={330} draw={pic(before)} /></div><div><small>After (Horizon 2030)</small><Canvas h={330} draw={pic(after)} /></div></div>
       <div className="budget"><b>Where the $1 million goes</b>{BUDGET.map(([k, v]) => <p key={k}><span>{k}</span><span>${v},000</span></p>)}<small>A rough plan for fun, not a contractor's quote.</small></div>
     </>; })()}
-    {tab === "2028" && (() => { const before = day[hn - 1], after = build2028(1)[hn - 1], box = holeBox(before); return <>
-      <p className="small"><b>Hole {hn}</b>: {CHANGES[hn]} <span style={{ color: "#ff9a4a" }}>New features are circled in orange.</span></p>
-      <div className="info-ba"><div><small>Before (today)</small><Canvas h={300} draw={(cv) => drawHole(cv, before, box)} /></div>
-        <div><small>After (Horizon 2028)</small><Canvas h={300} draw={(cv) => drawHole(cv, after, box, after.polys.filter((q) => !before.polys.includes(q)))} /></div></div>
+    {tab === "2028" && (() => { const before = day[hn - 1], after = build2028(1)[hn - 1], box = holeBox(before), pic = (g: Geo) => (cv: HTMLCanvasElement) => plain(cv, g, box, () => again((k) => k + 1)); return <>
+      <p className="small"><b>Hole {hn}</b>: {CHANGES[hn]}</p>
+      <div className="info-ba"><div><small>Before (today)</small><Canvas h={330} draw={pic(before)} /></div><div><small>After (Horizon 2028)</small><Canvas h={330} draw={pic(after)} /></div></div>
     </>; })()}
   </div>;
 }

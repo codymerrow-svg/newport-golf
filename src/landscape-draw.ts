@@ -67,6 +67,14 @@ export function drawLandscape(ctx: CanvasRenderingContext2D, g: Geo, X: Fn, Y: F
   poly("w", "#3b77ab", "rgba(84,78,50,.7)", Math.max(2, 3.2 * vs));
   poly("g", null, "rgba(120,178,86,.95)", Math.max(2, 4.5 * vs)); poly("g", "#9ad676", "#9ad676", 1); stripes("g", 0.07, 2.5);
   poly("b", "#ecdfb6", "rgba(74,92,44,.8)", Math.max(1.2, 1.6 * vs));
+  if (g.hole.tour28) for (const q of g.polys) if (q.k === "b") { // Horizon bunkers: a grass lip that throws shade on the far side, and long grass on the islands
+    if (X([q.bb[2], 0]) < -20 || X([q.bb[0], 0]) > W + 20) continue;
+    const ring = (r: Pt[], dx: number, dy: number) => r.forEach((p, i) => (i ? ctx.lineTo(X(p) + dx, Y(p) + dy) : ctx.moveTo(X(p) + dx, Y(p) + dy))), all = () => { ctx.beginPath(); for (const r of q.rings) { ring(r, 0, 0); ctx.closePath(); } };
+    ctx.save(); all(); ctx.clip("evenodd"); // light comes from the upper left, as it does for the trees
+    for (const [w, al] of [[3.2, .13], [2, .17], [1, .26]] as [number, number][]) { ctx.beginPath(); for (const r of q.rings) { ring(r, w * .16 * vs, w * .3 * vs); ctx.closePath(); } ctx.strokeStyle = `rgba(92,70,34,${al})`; ctx.lineWidth = w * vs; ctx.stroke(); }
+    ctx.beginPath(); for (const r of q.rings) { ring(r, -.5 * vs, -.8 * vs); ctx.closePath(); } ctx.strokeStyle = "rgba(255,251,232,.55)"; ctx.lineWidth = .9 * vs; ctx.stroke(); ctx.restore();
+    for (const r of q.rings.slice(1)) { ctx.beginPath(); ring(r, 0, 0); ctx.closePath(); ctx.fillStyle = "#5f8f3e"; ctx.fill(); ctx.strokeStyle = "#8f9c4e"; ctx.lineWidth = Math.max(.6, .28 * vs); for (let i = 0; i < r.length; i++) { const p = r[i], c = r[(i + (r.length >> 1)) % r.length], t = .12 + (i * 7 % 5) * .08, x = X(p) + (X(c) - X(p)) * t, y = Y(p) + (Y(c) - Y(p)) * t; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + ((i % 3) - 1) * .5 * vs, y - 1.1 * vs); ctx.stroke(); } }
+  }
   if (L.look) {
     let sd = 9; const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647), stone = (x: number, y: number, r: number) => { const g0 = 118 + rnd() * 56; ctx.fillStyle = `rgb(${g0},${g0 + 2},${g0 + 1})`; ctx.beginPath(); ctx.ellipse(x, y, r, r * .78, rnd() * 3, 0, 7); ctx.fill(); };
     for (const w of L.look.walls) { trace(ctx, w.map((p): Pt => [p[0] + .6, p[1] - .8]), WX, WY); ctx.strokeStyle = "rgba(10,20,10,.4)"; ctx.lineWidth = Math.max(2, 1.9 * vs); ctx.stroke(); trace(ctx, w, WX, WY); ctx.strokeStyle = "#6f726e"; ctx.lineWidth = Math.max(1.6, 1.5 * vs); ctx.stroke(); for (let i = 1; i < w.length; i++) { const n = Math.ceil(Math.hypot(w[i][0] - w[i - 1][0], w[i][1] - w[i - 1][1]) / .85); for (let k = 0; k < n; k++) { const p: Pt = [w[i - 1][0] + (w[i][0] - w[i - 1][0]) * k / n, w[i - 1][1] + (w[i][1] - w[i - 1][1]) * k / n]; stone(WX(p) + (rnd() - .5) * vs * .7, WY(p) + (rnd() - .5) * vs * .7, Math.max(.8, vs * (.42 + rnd() * .25))); } } }

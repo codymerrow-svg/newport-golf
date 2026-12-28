@@ -16,6 +16,7 @@ export const schools = [
   ["Kimball Union Wildcats","#141414","#ff9239","Sand saves · 32% tighter bunker wedges","PW GW SW LW","4 8 9"],
 ];
 export function bonus(id = "") {
+  if (/^hz27-0-/.test(id)) return { route: 4, school: -1, title: "Horizon Golf 2027" }; // older rounds started "trial27-" and were played on today's course
   if (/^hz30-0-/.test(id)) return { route: 3, school: -1, title: "Horizon Golf 2030" };
   const m = /^(nwp28|sugar)-([0-7])-/.exec(id);
   const route = m?.[1] === "nwp28" && routes[+m[2]] ? +m[2] : -1;

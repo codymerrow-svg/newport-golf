@@ -5,6 +5,8 @@
 
 import { LAND } from "./landscape.ts";
 import { PLAN, type Oval } from "./h2030";
+import { WORK27, WORK28 } from "./h2028";
+import { hug } from "./shapes";
 
 export let COURSE: CourseRaw;
 /** Random source for all shot physics. Default Math.random; pass a seeded one (mulberry(seed)) to replay shots exactly. */
@@ -31,7 +33,7 @@ export function frozenGeos(): Geo[] {
   return FROZEN_GEOS;
 }
 export function setCourseMode(night: boolean | "frozen" | "tiger" | number): void {
-  GEOS = night === ROUTE_2030 ? build2030() : typeof night === "number" ? build2028(night) : night === "tiger" ? tigerGeos() : night === "frozen" ? frozenGeos() : night ? nightGeos() : DAY_GEOS;
+  GEOS = night === ROUTE_2027 ? build2027() : night === ROUTE_2030 ? build2030() : typeof night === "number" ? build2028(night) : night === "tiger" ? tigerGeos() : night === "frozen" ? frozenGeos() : night ? nightGeos() : DAY_GEOS;
   awayId = "";
 }
 /** Play Away: another course in the same format as Newport, with its own ground, trees and map. */
@@ -1142,6 +1144,7 @@ function fixTees(): void {
 export function teeSpot(g: Geo, teeIdx: number): Pt { const f = g.hole.tf?.[teeIdx]; return f ? [f[0], f[1]] : teePos(g, g.hole.yd[teeIdx]); }
 
 // Keep immutable terrain shared. Only tee coordinates, scorecard yardages and pins vary.
+export const ROUTE_2027 = 4; // setCourseMode number for Horizon 2027
 export const ROUTE_2030 = 3; // bonus28's route number for Horizon 2030
 let GEOS_2030: Geo[] = [], from2030: Geo[] = [];
 /** Horizon 2030: the whole property gets the work, so a bunker built for one hole also shows from the next. */
@@ -1186,8 +1189,40 @@ export function build2030(): Geo[] {
   return GEOS_2030;
 }
 const addPt = (p: Pt, d: Pt, k: number): Pt => [p[0] + d[0] * k, p[1] + d[1] * k];
+const mid2 = (r: Pt[]): Pt => [r.reduce((t, x) => t + x[0], 0) / r.length, r.reduce((t, x) => t + x[1], 0) / r.length];
+export const touching = (a: Pt[], b: Pt[], gap: number): boolean => dist(a[0], b[0]) < 90 && (a.some((p) => pipRing(p, b) || distRing(p, b, true) < gap) || b.some((p) => pipRing(p, a)));
+/** 2027's small jobs, which 2028 and 2030 keep: forward tees, three greenside bunkers rebuilt against their greens, and two nobody needs filled in. */
+export function tees2027(g: Geo): HoleRaw { // forward tees on their own pads
+  const h = g.hole, yd = h.yd.slice(), tf = (h.tf?.slice() ?? [null, null, null]) as (Pt | null)[];
+  for (const [t, more] of WORK27[h.n]?.tee ?? []) { const s = teeSpot(g, t); tf[t] = add(s, norm(s, teePos(g, Math.max(0, yd[t] - 60))), -more); yd[t] += more; }
+  return { ...h, yd, tf };
+}
+function ground2027(): { add: [string, Pt[][]][]; gone: Pt[]; sand: [string, Pt[][]][] } {
+  const pad: [string, Pt[][]][] = [], gone: Pt[] = [], sand: [string, Pt[][]][] = [];
+  for (const g of DAY_GEOS) { const p = WORK27[g.hole.n], h = tees2027(g); if (!p) continue;
+    for (const [t] of p.tee ?? []) { const q = h.tf![t] as Pt, d = norm(q, teePos(g, Math.max(0, h.yd[t] - 60))), n: Pt = [d[1], -d[0]]; pad.push(["t", [[[-4, -6], [4, -6], [5, -5], [5, 5], [4, 6], [-4, 6], [-5, 5], [-5, -5]].map(([u, v]) => toWorld(g, [q[0] + n[0] * u + d[0] * v, q[1] + n[1] * u + d[1] * v]))]]); }
+    for (const r of p.b?.(g.green.rings[0]) ?? []) sand.push(["b", [r.map((q) => toWorld(g, q))]]); for (const q of p.gone ?? []) gone.push(toWorld(g, q)); }
+  return { add: pad, gone, sand };
+}
+let W2027: Geo[] = [], from2027: Geo[] = [];
+export function build2027(): Geo[] {
+  if (from2027 === DAY_GEOS && W2027.length) return W2027; from2027 = DAY_GEOS; const w = ground2027();
+  const F: [string, Pt[][]][] = COURSE.F.map(([k, r]) => k === "b" && w.gone.some((q) => dist(mid2(r[0]), q) < 5) ? ["gone", r] : [k, r]); F.push(...w.add, ...w.sand);
+  return W2027 = DAY_GEOS.map((g) => ({ ...buildGeo(tees2027(g), { F, R: COURSE.R, B: COURSE.B }, g.w), center: g.center, trees: g.trees }));
+}
+let W2028: Geo[] = [], from2028: Geo[] = [];
+/** The 2028 course itself: old sand filled in, the famous bunkers dug, a few trees cleared around them. Bunkers show from every hole. */
+function course2028(): Geo[] {
+  if (from2028 === DAY_GEOS && W2028.length) return W2028; from2028 = DAY_GEOS;
+  const w27 = ground2027(), gone: Pt[] = [...w27.gone], add_: [string, Pt[][]][] = [], cut: Pt[] = [], dug: Pt[][] = [];
+  for (const g of DAY_GEOS) { const p = WORK28[g.hole.n]; if (!p) continue; for (const q of p.gone ?? []) gone.push(toWorld(g, q)); for (const rings of p.b(g.green.rings[0])) { const w = rings.map((r) => r.map((q) => toWorld(g, q))); add_.push(["b", w]); cut.push(...w[0]); dug.push(w[0]); } }
+  const F: [string, Pt[][]][] = COURSE.F.map(([k, rings]) => k === "b" && gone.some((q) => dist(mid2(rings[0]), q) < 5) ? ["gone", rings] : [k, rings]); F.push(...w27.add, ...w27.sand, ...add_);
+  let w = HOME;
+  if (HOME.land) { const T = HOME.T, r = new Float32Array(T.r); w = { ...HOME, id: "h28", T: { ...T, r }, top: { w: 0, h: 0, d: new Uint8Array(0) } }; for (let k = 0; k < T.n; k++) if (cut.some((q) => Math.abs(T.x[k] - q[0]) < 9 && Math.hypot(T.x[k] - q[0], T.y[k] - q[1]) < 3 + T.r[k]) || dug.some((q) => pipRing([T.x[k], T.y[k]], q))) r[k] = 0; rasterTrees(w); }
+  return W2028 = DAY_GEOS.map((g) => ({ ...buildGeo(tees2027(g), { F, R: COURSE.R, B: COURSE.B }, w), center: g.center, trees: g.trees }));
+}
 export function build2028(route: number): Geo[] {
-  return DAY_GEOS.map(g => {
+  return course2028().map(g => {
     const h = g.hole, yd = h.yd.slice(), tf = h.tf?.slice() ?? [null,null,null];
     const offset = route === 0 ? -12 : route === 2 ? 12 :
       h.n === 6 || h.n === 11 ? -10 : h.n === 14 || h.n === 16 || h.n === 17 ? 10 : h.n % 2 ? -5 : 5;
@@ -1240,30 +1275,18 @@ function safeLand(g: Geo, pos: Pt, max: number, cup: Pt): Pt | null {
 
 // ---------- Newport 2028 course improvements (Tour / USGA / PGA review, Dec 2026) ----------
 // Only the 2028 bonus geos change; the day course is untouched.
-// Organic bunker outline: lobed "cloud" edges (MacKenzie/Ross style) instead of plain ovals. Deterministic per spot.
+// Organic bunker outline: lobed edges instead of plain ovals. Deterministic per spot. (Horizon 2030)
 function blob2028(c: Pt, rx: number, ry: number, lobes: number, seed: number, rot = 0): Pt[] {
   const r: Pt[] = []; const ph = (seed * 2.399) % (Math.PI * 2), cr = Math.cos(rot), sr = Math.sin(rot);
   for (let k = 0; k < 36; k++) { const t = (k / 36) * Math.PI * 2; const m = 1 + 0.18 * Math.sin(lobes * t + ph) + 0.08 * Math.sin((lobes + 2) * t + ph * 1.7);
     const x = Math.cos(t) * rx * m, y = Math.sin(t) * ry * m; r.push([c[0] + x * cr - y * sr, c[1] + x * sr + y * cr]); }
   return r;
 }
-function ring2028(c: Pt, rx: number, ry: number): Pt[] { const r: Pt[] = []; for (let k = 0; k < 20; k++) { const t = (k / 20) * Math.PI * 2; r.push([c[0] + Math.cos(t) * rx, c[1] + Math.sin(t) * ry]); } return r; }
+/** Horizon 2028 tees; its bunkers are in h2028.ts. */
 function improve2028(g: Geo): Geo {
-  const h = g.hole; const polys = g.polys.slice(); let trees = g.trees;
-  let seed = h.n * 7;
-  const bunker = (c: Pt, rx: number, ry: number, lobes = 4, rot = 0) => { const r = blob2028(c, rx, ry, lobes, ++seed, rot); if (r.some((p) => inPoly(p, g.green))) return; polys.push({ k: "b", rings: [r], bb: bbox([r]) } as Poly); };
-  const along = (fromTee: number, side: number): Pt => { const p = teePos(g, Math.max(0, h.yd[0] - fromTee)); return [p[0] + side, p[1]]; };
+  const h = g.hole; let trees = g.trees;
   const okTurf = (p: Pt) => lieAt(g, p) === "tee" && !treeAt(g, p); // markers only on existing tee surfaces
-  const gc = g.center, gb = g.green.bb, gfront = gb[1];
-  // Horizon Golf 2028: each change borrows a signature from a classic architect.
-  if (h.n === 8) bunker([gc[0] - 9, gfront - 7], 6, 4, 5);                                   // MacKenzie: cloud bunker guarding the go-for-it drive
-  if (h.n === 6) bunker(along(235, 13), 8, 5, 3, 0.3);                                       // Donald Ross: flashed driving bunker
-  if (h.n === 14) { bunker(along(222, -12), 2.4, 2.4, 2); bunker(along(230, -15), 2.2, 2.2, 2); bunker(along(238, -11), 2.4, 2.4, 2); } // Pete Dye: pot-bunker trio
-  if (h.n === 17) bunker([gc[0] - 10, gfront - 12], 7, 4.5, 5);                              // MacKenzie: lobed greenside
-  if (h.n === 10) { bunker(along(250, 15), 16, 4.5, 6, 0.08); bunker([gc[0] + 10, gfront - 6], 5.5, 4, 4); } // Coore & Crenshaw: long scalloped waste area
-  if (h.n === 11) bunker([gc[0] - 6, gfront - 4], 9, 3, 3, -0.35);                           // Raynor Redan: deep front-left bunker on the angle
-  if (h.n === 16) { bunker([gc[0] - (gb[2] - gb[0]) / 2 - 4, gc[1]], 2.6, 4, 2); bunker([gc[0] + (gb[2] - gb[0]) / 2 + 4, gc[1]], 2.6, 4, 2); } // Macdonald "Short": pots each side
-  if (h.n === 18) bunker(along(Math.min(330, h.yd[0] - 120), 0), 13, 3.5, 5);               // Tillinghast: "Hell's Half Acre" cross bunker on the second shot
+  const gc = g.center;
   const tf = (h.tf?.slice() ?? [null, null, null]) as (Pt | null)[]; const yd = h.yd.slice();
   if (h.n === 11) { const t = teeSpot(g, 0), d = norm(t, gc); for (let k = 15; k >= 4; k--) { const p = add(t, d, k); if (okTurf(p)) { tf[0] = p; yd[0] -= k; break; } } } // Blue forward: a different club than 4 and 16
   if (h.n === 18) { const t = teeSpot(g, 0), d = norm(t, gc); const want = Math.max(0, 545 - yd[0]); for (let k = want; k >= 4; k -= 2) { const p = add(t, d, -k); if (okTurf(p) && pipRing(p, g.bound)) { tf[0] = p; yd[0] += k; break; } } } // longer closer
@@ -1272,7 +1295,7 @@ function improve2028(g: Geo): Geo {
     const fr = h.fr, tw = h.tw; const segs = [0, 1, 2].map((t) => [teeSpot(g, t), teePos(g, Math.max(0, h.yd[t] - 215))] as [Pt, Pt]);
     for (let i = 0; i < trees.length; i++) { if (!trees[i]) continue; const cx = i % tw, cy = (i - cx) / tw; const p: Pt = [fr[0] + cx * 2 + 1, fr[1] - cy * 2 - 1]; if (segs.some(([a, b]) => distSeg(p, a, b) < 3)) trees[i] = 0; }
   }
-  return { ...g, polys, trees, hole: { ...h, tf, yd } };
+  return { ...g, trees, hole: { ...h, tf, yd } };
 }
 
 // PGA Tour bonus: the black "Tiger Tees". Each hole's tee goes back from the Blue box along the opening line,

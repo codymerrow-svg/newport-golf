@@ -85,7 +85,7 @@ export function completedRounds(rounds: readonly RoundRec[]): CompletedRound[] {
     if (challenge) {
       label=challenge.name; layout=challenge.holes.map(n=>day[n-1]); length=layout.length;
     } else if (special.title) {
-      label = special.title; length = special.school >= 0 ? 9 : 18; layout = day.slice(0,length);
+      label = special.title; length = special.school >= 0 ? 9 : 18; layout = special.route === 4 ? [...day.slice(9), ...day.slice(0, 9)] : day.slice(0,length);
     } else if (r.id.startsWith("trial27-")) {
       layout = [...day.slice(9, 18), ...day.slice(0, 9)]; label = "Horizon Golf 2027"; length = 18;
     } else if (r.id.startsWith("tour-")) {
