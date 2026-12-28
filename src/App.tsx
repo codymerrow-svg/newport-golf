@@ -61,6 +61,9 @@ import { colorsOf as roadColors, shade } from "./road/colors";
 import { finishMajorRound, keepMajor, loadMajor, majorBoard, majorId, majorPin, majorRound, newTag, setupOf, MAJOR } from "./major";
 import { boardLine, MajorPage, MajorResult, MajorStrip, MajorTable } from "./MajorPage";
 import { WindDial } from "./WindDial";
+import { afterShot, DUEL_COLORS, duelPin, newDuel, newPlayer, shareLine, tally, type Duel, type DuelShot } from "./duel";
+import { DuelCard, DuelCover, DuelLobby, duelPlace, DuelResult, DuelStrip, DuelWait, H2HSetup, PassSetup } from "./DuelPage";
+import { cleanCode, noteMatch, okCode, pollGap, pull, push, type Seen } from "./duelnet";
 import { GreenDial } from "./GreenDial";
 import { rollLine, rollTime } from "./roll";
 import { conditionsFor, springConditions, frozenConditions, windArrowDeg, caddieWeatherCacheKey, WeatherMode } from "./weather";
@@ -74,7 +77,7 @@ const brief = (t: string): string => (t.match(/[^.!?]+[.!?]+/g) ?? [t]).map((x) 
 /** The swatch for a ball in the picker. */
 const ballLook = (color: string): CSSProperties => { const [a, p, b] = color.split("/"); return { background: p === "split" ? `linear-gradient(${a} 50%, ${b} 50%)` : p === "stripe" ? `linear-gradient(${a} 36%, ${b} 36% 64%, ${a} 64%)` : p === "dots" ? `radial-gradient(circle at 50% 50%, ${b} 14%, transparent 15%), radial-gradient(circle at 18% 24%, ${b} 13%, transparent 14%), radial-gradient(circle at 82% 24%, ${b} 13%, transparent 14%), radial-gradient(circle at 18% 78%, ${b} 13%, transparent 14%), radial-gradient(circle at 82% 78%, ${b} 13%, transparent 14%), ${a}` : p === "ring" ? `radial-gradient(circle, ${a} 30%, ${b} 31% 52%, ${a} 53%)` : a }; };
 const CREDITS = "Map data © OpenStreetMap contributors (ODbL) · Elevation: USGS 3DEP lidar · Weather: National Weather Service";
-type Sheet = null | "club" | "shot" | "menu" | "caddie" | "bag" | "career" | "scorecard" | "info" | "install" | "boards" | "invite" | "leaders" | "awards" | "ranks" | "away" | "map" | "major" | "friends";
+type Sheet = null | "club" | "shot" | "menu" | "caddie" | "bag" | "career" | "scorecard" | "info" | "install" | "boards" | "invite" | "leaders" | "awards" | "ranks" | "away" | "map" | "major" | "friends" | "pass" | "h2h" | "duel";
 const Info = lazy(() => import("./Info"));
 const FriendsPage = lazy(() => import("./FriendsPage"));
 const RoadPage = lazy(() => import("./road/Career"));
@@ -129,14 +132,19 @@ export default function App() {
   const [between, setBetween] = useState<Between | null>(null), betweenGo = useRef<(() => void) | null>(null), [towerLeft, setTowerLeft] = useState(false); // Road to the Tour: the board between holes, and which side the small one sits on
   const roadHue = roadEv && road ? roadColors(road) : null;
   const vs = versus(roundId.current);
+  // Rounds with friends. `dp` is whoever's shot it is; on a head-to-head round that may be the other phone.
+  const [duelSt, setDuel] = useState<Duel | null>(resume?.duel ?? null), duel = duelSt?.id === roundId.current ? duelSt : null, dp = duel?.players[duel.turn] ?? null;
+  const theirs = !!duel && duel.seat !== undefined && duel.turn !== duel.seat;
+  const [cover, setCover] = useState<{ prev: number | null; lobby?: boolean } | null>(resume?.duel && resume.duel.seat === undefined ? { prev: null } : null);
+  const [duelMsg, setDuelMsg] = useState(""), [playCode, setPlayCode] = useState(() => { const m = /[#&]play=([^&]+)/.exec(location.hash), c = m ? cleanCode(m[1]) : ""; return okCode(c) ? c : ""; });
   const inv = invite(roundId.current);
   const scr = inv?.kind === "scramble";
   const [inviteMsg, setInviteMsg] = useState("");
   const [seasonKey, setSeasonKey] = useState<string | null>(() => { try { return localStorage.getItem("newport-invite-season"); } catch { return null; } });
   const keepSeason = (k: string) => { setSeasonKey(k); try { localStorage.setItem("newport-invite-season", k); } catch { /* the saved rounds still hold it */ } };
   const weekGame = weeklyKind(roundId.current);
-  const clubsFor = (bag: BagEntry[]): Club[] => roadMe ? roadMe.clubs : pro >= 0 ? proBag(pro) : majLoan ? proBag(1) : weeklyBag(challengeBag(schoolBag(bagToClubs(bag),team),gameId), roundId.current);
-  const clubs: Club[] = useMemo(() => clubsFor(prof.bag), [prof.bag,team,gameId,pro,majLoan,roadMe,weekGame?.kind,weekGame?.week]);
+  const clubsFor = (bag: BagEntry[]): Club[] => roadMe ? roadMe.clubs : dp?.carry ? bagToClubs(bagFromDriver(dp.carry)) : pro >= 0 ? proBag(pro) : majLoan ? proBag(1) : weeklyBag(challengeBag(schoolBag(bagToClubs(bag),team),gameId), roundId.current);
+  const clubs: Club[] = useMemo(() => clubsFor(prof.bag), [prof.bag,team,gameId,pro,majLoan,roadMe,weekGame?.kind,weekGame?.week,dp?.carry]);
   const [caddie, setCaddie] = useState<CaddieId>(() => { try { const v = localStorage.getItem("newport-caddie"); return CADDIES.find((c) => c.id === v)?.id ?? "walt"; } catch { return "walt"; } });
   const pickCaddie = (id: CaddieId) => { setCaddie(id); try { localStorage.setItem("newport-caddie", id); } catch { /* optional */ } };
   const [calls, setCalls] = useState<boolean>(() => { try { return localStorage.getItem("newport-announcer") !== "off"; } catch { return true; } });
@@ -158,11 +166,11 @@ export default function App() {
   const [boardTab, setBoardTab] = useState<"week" | "skill" | "aces" | "records">("week");
   const [golfer, setGolfer] = useState<Golfer>(prof.golfer);
 
-  const [teePref, setTeeIdx] = useState<number>((roadRound(resume?.id) ? undefined : resume?.tee) ?? save.prefs.teeIdx ?? 1), teeIdx = roadEv ? roadEv.tee : teePref; // a career event brings its own setup and leaves yours alone
-  const [ladiesPref, setLadies] = useState<boolean>((roadRound(resume?.id) ? undefined : resume?.ladies) ?? save.prefs.ladies ?? false), ladies = !roadEv && ladiesPref;
+  const [teePref, setTeeIdx] = useState<number>((roadRound(resume?.id) || resume?.duel ? undefined : resume?.tee) ?? save.prefs.teeIdx ?? 1), teeIdx = roadEv ? roadEv.tee : dp ? dp.tee : teePref; // a career event brings its own setup and leaves yours alone
+  const [ladiesPref, setLadies] = useState<boolean>((roadRound(resume?.id) || resume?.duel ? undefined : resume?.ladies) ?? save.prefs.ladies ?? false), ladies = !roadEv && !duel && ladiesPref;
   const [acWho, setAcWho] = useState<string | null>(null); const [acOpen, setAcOpen] = useState(false); const [acNote, setAcNote] = useState("");
-  const [diffPref, setDiff] = useState<Diff>((roadRound(resume?.id) ? undefined : resume?.diff) ?? ((DIFFS as string[]).includes(save.prefs.diff || "") ? (save.prefs.diff as Diff) : "Amateur"));
-  const diff: Diff = roadEv ? roadDiff(roadEv) : diffPref;
+  const [diffPref, setDiff] = useState<Diff>((roadRound(resume?.id) || resume?.duel ? undefined : resume?.diff) ?? ((DIFFS as string[]).includes(save.prefs.diff || "") ? (save.prefs.diff as Diff) : "Amateur"));
+  const diff: Diff = roadEv ? roadDiff(roadEv) : dp ? DIFFS[dp.diff] : diffPref;
   const [swingPref, setSwingMode] = useState<"Tap" | "Meter">(save.prefs.swingMode === "Meter" ? "Meter" : "Tap"), swingMode = roadEv ? "Meter" : swingPref;
   const [taps, setTaps] = useState(0);
   const [meterActive, setMeterActive] = useState(false);
@@ -212,7 +220,7 @@ export default function App() {
   useEffect(friendsPing, [login?.id, save.rounds.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const signOut = () => { storage().removeItem(CAREER_KEY); moveCheckpoint(storage(), login?.id ?? "", ""); setLogin(null); setCMsg("Signed out. Progress on this phone stays here."); };
   const [myName, setMyName] = useState<string>(save.prefs.name ?? "");
-  const [gimmePref, setGimme] = useState<boolean>((roadRound(resume?.id) ? undefined : resume?.gimme) ?? save.prefs.gimme ?? true), gimme = !!roadEv || gimmePref;
+  const [gimmePref, setGimme] = useState<boolean>((roadRound(resume?.id) || resume?.duel ? undefined : resume?.gimme) ?? save.prefs.gimme ?? true), gimme = !!roadEv || (dp ? dp.diff < 2 : gimmePref);
   const [holeIdx, setHoleIdx] = useState(resume?.holeIdx ?? 0);
   const [holes, setHoles] = useState<HoleRec[]>(() => resume?.holes ?? emptyHoles());
   const firstHole = calls && holes.every((x) => x.score === null); // the commentary can be switched off right on its own bar, but only during the first hole of a round
@@ -244,11 +252,11 @@ export default function App() {
     const snap = resumeHole.current;
     const g = getGeos()[courseHoleIdx];
     const pin = snap && snap.tee === teeIdx && snap.id === roundId.current && snap.holeIdx === holeIdx
-      ? snap.pin : event ? pinFor(event, courseHoleIdx, g.hole.pins.length) : maj ? majorPin(maj.round, courseHoleIdx, g.hole.pins.length) : undefined;
+      ? snap.pin : event ? pinFor(event, courseHoleIdx, g.hole.pins.length) : maj ? majorPin(maj.round, courseHoleIdx, g.hole.pins.length) : duel ? duelPin(duel, courseHoleIdx, g.hole.pins.length) : undefined;
     return holeCtx(courseHoleIdx, teeIdx, pin);
-  }, [courseHoleIdx, teeIdx, event, night, frozen, roundId.current]);
+  }, [courseHoleIdx, teeIdx, event, night, frozen, roundId.current, duel?.pass]); // eslint-disable-line react-hooks/exhaustive-deps
   const getConditions = (hole: typeof h, i: number) => frozen ? frozenConditions(hole.g) : maj ? springConditions(hole.g, maj.tag + maj.round, i)
-    : conditionsFor(hole.g, daily ? daily.dateKey : event ? event.id : seed, i, !!event, weatherMode);
+    : conditionsFor(hole.g, daily ? daily.dateKey : event ? event.id : seed, i, !!event, duel ? "simulated" : weatherMode); // friends share one wind, so it can't come from this phone's forecast
   const cond = useMemo(() => {
     const snap = resumeHole.current;
     return snap && snap.tee === teeIdx && snap.id === roundId.current && snap.holeIdx === holeIdx && snap.weatherMode === weatherMode
@@ -288,12 +296,14 @@ export default function App() {
   const initialRestoredHole = useRef(resume ? h : null);
   const clearResume = () => { resumeHole.current = null; writeCheckpoint(storage(), null); };
   const checkpoint = (idx: number, records: HoleRec[], settled: typeof ball, setup: Setup, hole: typeof h, conditions: typeof cond, shot?: SavedShot) => {
+    if (duel?.done) return;
     const pin = hole.g.hole.pins.findIndex((p) => p[1] === hole.cup[0] && p[2] === hole.cup[1]);
     if (pin < 0 || settled.holed || records[idx]?.score !== null) return;
     writeCheckpoint(storage(), {
       v: 1, owner: login?.id ?? "", id: roundId.current, seed, mode: frozen ? "frozen" : night ? "glow" : "day",
       backNine, tee: teeIdx, diff, gimme, ladies, weatherMode, seasonId: daily ? null : event?.id ?? null,
       dailyDate: daily?.dateKey ?? null, preEvent: preEvent.current, holeIdx: idx, holes: records, pin, ball: settled, setup, cond: conditions, shot,
+      duel: duel ? { ...duel, players: duel.players.map((p, i) => i === duel.turn && settled.strokes ? { ...p, ball: settled } : p) } : undefined,
     });
   };
   /** The caddie says why it isn't driver. */
@@ -306,11 +316,11 @@ export default function App() {
     if (initialRestoredHole.current === h) return;
     initialRestoredHole.current = null;
     resumeHole.current = null;
-    const b = freshBall(h); setBall(b); setS(autoSetup(h, b, clubs, wind, diff)); setShape("Straight"); setBoost(false);
+    const b = dp?.ball ?? freshBall(h); setBall(b); setS(autoSetup(h, b, clubs, wind, diff, b.strokes > 0)); setShape("Straight"); setBoost(false);
     setFlight(null); setMeterActive(false); setMeterMiss(null); setAimStyle("normal"); pending.current = null; mateNext.current = null; firing.current = false; setAdvice(null); const sameHole = menuHole.current === courseHoleIdx; menuHole.current = courseHoleIdx; setSheet((prev) => prev === "scorecard" || prev === "awards" || prev === "away" || (prev === "menu" && sameHole) ? prev : null); // changing tees leaves the menu open
-    const why = clubTip(h, b, autoSetup(h, b, clubs, wind, diff));
+    const why = theirs ? "" : clubTip(h, b, autoSetup(h, b, clubs, wind, diff));
     const live = holes.slice(0, holesInRound), up = live.filter((x) => x.score !== null).length;
-    const call = calls && !home ? callHole(h.g.hole.n, h.par, Math.round(night || pro >= 0 || tiger ? dist(h.tee, h.cup) : h.g.hole.yd[teeIdx]), up, toRoundPar(holes), holesInRound - up) : "";
+    const call = calls && !home && !duel ? callHole(h.g.hole.n, h.par, Math.round(night || pro >= 0 || tiger ? dist(h.tee, h.cup) : h.g.hole.yd[teeIdx]), up, toRoundPar(holes), holesInRound - up) : "";
     setChip((prev) => prev && !(prev.shotHole && prev.shotHole !== h) ? prev : why || call ? { text: why || call, call: why ? call : "", key: Date.now(), shotHole: h } : null);
   }, [h]);
   // keep prefs saved
@@ -361,14 +371,15 @@ export default function App() {
     const mo = new MutationObserver(watch); mo.observe(el, { childList: true }); watch();
     return () => { ro.disconnect(); mo.disconnect(); };
   }, []);
-  const punch = flight || ball.holed ? null : punchSpot();
+  const punch = theirs || flight || ball.holed ? null : punchSpot();
   const autoPunch = () => {
-    if (!punch || flight || ball.holed || firing.current) return;
+    if (locked || turning.current || !punch || flight || ball.holed || firing.current) return;
     const ns = reAim(h, ball, clubs, wind, { ...s, manualClub: false }, punch); setS(ns); setShape("Straight"); setMeterActive(false); setMeterMiss(null);
     hit(undefined, true, ns);
   };
+  const locked = !!duel && (theirs || !!cover || duel.done); // not this phone's shot
   const hitTap = () => {
-    if (flight || ball.holed || firing.current) return;
+    if (locked || turning.current || flight || ball.holed || firing.current) return;
     if (!meterActive) { setDropArm(null); setMeterMiss(null); if (sfx) unlockSound(); }
     if (swingMode === "Meter") { setSheet(null); setMeterActive(true); setTaps((t) => t + 1); return; }
     hit();
@@ -380,12 +391,12 @@ export default function App() {
     setMeterActive(false); setMeterMiss(miss); hit(meterOutcome(pPos, acc, diff, putt), !miss);
   };
   const hit = (meter?: ReturnType<typeof meterOutcome>, good = true, over?: Setup) => {
-    if (flight || ball.holed || firing.current) return; // guards double taps and taps mid-flight
+    if (locked || turning.current || flight || ball.holed || firing.current) return; // guards double taps and taps mid-flight
     setDropArm(null);
-    noteSetup(roundId.current, teeIdx, DIFFS.indexOf(diff));
+    if (!duel) noteSetup(roundId.current, teeIdx, DIFFS.indexOf(diff));
     firing.current = true; setSheet(null);
     if (finishedScore) setFinishedScore(null);
-    const out = takeShot({ h, ball, clubs, s: over ?? s, shape, boost, wind, diff, gimme, golfer, meter, awardHoleXp: !daily && !away, puttSkill: roadMe?.putt });
+    const out = takeShot({ h, ball, clubs, s: over ?? s, shape, boost, wind, diff, gimme, golfer, meter, awardHoleXp: !daily && !away && !duel, puttSkill: roadMe?.putt });
     const mate = scr ? mateShot(inv!.ids[0], h, ball, wind) : null, useMate = !!mate && worth(mate.r, h.cup) < worth(out.r, h.cup);
     // Saved with the result, before the ball moves: closing the page can't take a shot back.
     checkpoint(holeIdx, holes, ball, s, h, cond, { r: out.r, s: over ?? s, note: meter?.note, mate: useMate ? mate! : undefined });
@@ -393,7 +404,7 @@ export default function App() {
     launch(out, useMate ? mate : null, good);
     if (mate && !useMate) out.note += ` ${shortNames(inv!.ids)[0]}'s wasn't better.`;
   };
-  const shotInput = (setup: Setup, bag = clubs) => ({ h, ball, clubs: bag, s: setup, shape, boost: false, wind, diff, gimme, golfer, awardHoleXp: !daily && !away, puttSkill: roadMe?.putt });
+  const shotInput = (setup: Setup, bag = clubs) => ({ h, ball, clubs: bag, s: setup, shape, boost: false, wind, diff, gimme, golfer, awardHoleXp: !daily && !away && !duel, puttSkill: roadMe?.putt });
   const flightOf = (r: ReturnType<typeof takeShot>["r"]) => { const d1 = r.putt ? 0 : 0.9 + r.carry / 170; const rollYd = r.roll ? r.roll.reduce((a, q, i, arr) => a + (i ? dist(arr[i - 1], q) : 0), 0) : dist(r.land, r.end); return { r, t0: performance.now(), d1, d2: r.putt ? rollTime(rollLine(r.path ?? [], r.holed)) : 0.65 + rollYd / 35 }; };
   const launch = (out: ReturnType<typeof takeShot>, mate: { r: typeof out.r; s: Setup } | null, good: boolean) => {
     firing.current = true;
@@ -403,6 +414,70 @@ export default function App() {
     pending.current = out; setBoost(false); setAdvice(null);
     setFlight(flightOf(out.r));
   };
+
+  // ---- rounds with friends: turns, passing the phone, and the other phone ----
+  const turning = useRef(false), theirShots = useRef<{ q: DuelShot[]; d: Duel } | null>(null); // a turn is changing hands; shots still to show from the other phone
+  const net = useRef({ ver: "", unsent: false, busy: false, moved: 0 }), duelNow = useRef<Duel | null>(null); // the newest state, which can be a beat ahead of the screen
+  if (!duel || duelNow.current?.id !== duel.id || duel.n >= duelNow.current.n) duelNow.current = duel;
+  const bagFor = (p: Duel["players"][number]) => p.carry ? bagToClubs(bagFromDriver(p.carry)) : bagToClubs(prof.bag);
+  const duelHole = (d: Duel, i = d.hole, who = d.turn) => { const ci = d.course ? i : (d.back ? 9 : 0) + i, g = getGeos()[ci]; return holeCtx(ci, d.players[who].tee, duelPin(d, ci, g.hole.pins.length)); };
+  const saveDuel = (d: Duel) => {
+    if (d.done) { clearResume(); return; } const p = d.players[d.turn], nh = duelHole(d), b = p.ball ?? freshBall(nh), c = conditionsFor(nh.g, d.seed, nh.holeIdx, false, "simulated"), bag = bagFor(p);
+    writeCheckpoint(storage(), { v: 1, owner: login?.id ?? "", id: d.id, seed: d.seed, mode: "day", backNine: d.back, tee: p.tee, diff: DIFFS[p.diff], gimme: p.diff < 2, ladies: false, weatherMode, seasonId: null, dailyDate: null, preEvent: null, holeIdx: d.hole, holes: p.holes, pin: duelPin(d, nh.holeIdx, nh.g.hole.pins.length), ball: b, setup: autoSetup(nh, b, bag, c.wind, DIFFS[p.diff], b.strokes > 0), cond: c, duel: d });
+  };
+  /** The round moves to its next state. After a finished hole both phones see the result first. */
+  const settleDuel = (d: Duel, was: Duel, wait: number) => {
+    saveDuel(d); const over = d.done || d.hole !== was.hole; if (d.code) noteMatch({ code: d.code, seat: d.seat ?? 0, vs: d.players[1 - (d.seat ?? 0)].name, at: Date.now(), done: d.done });
+    if (!over && d.pass === was.pass) { setDuel(d); const b = d.players[d.turn].ball; if (d.seat !== undefined && d.seat !== d.turn && b) { setBall(b); setS(autoSetup(h, b, clubs, wind, diff, true)); } return; }
+    turning.current = true;
+    setTimeout(() => {
+      turning.current = false; if (roundId.current !== d.id) return; const newest = duelNow.current; if (newest?.id === d.id && newest.n === d.n) d = newest; setDuel(d);
+      if (d.done) { setCover(null); setBravo(null); setSheet("duel"); return; }
+      setHoles(d.players[d.turn].holes); setHoleIdx(d.hole);
+      if (over || d.seat === undefined) setCover({ prev: over ? was.hole : null });
+      if (d.seat === d.turn) { if (haptics) vibrate([40, 60, 40]); if (!over) setChip({ text: "Your turn.", key: Date.now() }); }
+    }, wait);
+  };
+  const showTheirs = (x: { q: DuelShot[]; d: Duel }) => {
+    theirShots.current = x; const r = x.q[0].r; firing.current = true; setSheet(null); setChip(null); if (sfx) playStrike(r.putt ? "P" : "7i", true); setFlight(flightOf(r));
+  };
+  /** News from the other phone. */
+  const takeIn = (s: Seen) => {
+    const d0 = duelNow.current; if (!d0 || s.d.id !== d0.id) return; net.current.ver = s.ver; const d: Duel = { ...s.d, seat: d0.seat };
+    if (d.n < d0.n) { // this phone is ahead: keep its shots, and pick up a friend who joined meanwhile
+      const m = { ...d0, players: d0.players.map((p, i) => !p.name && d.players[i].name ? { ...d.players[i], holes: p.holes, ball: p.ball } : p) }; if (m.players.some((p, i) => p.name !== d0.players[i].name)) { duelNow.current = m; saveDuel(m); if (!turning.current) setDuel(m); } net.current.unsent = true; return;
+    }
+    if (d.n === d0.n) { net.current.unsent = false; if (d.players.some((p, i) => p.name !== d0.players[i].name)) { setDuel(d); saveDuel(d); setChip({ text: `${d.players[1].name} joined.`, key: Date.now() }); } return; }
+    net.current.moved = Date.now(); const q = d.shots.filter((x) => x.n > d0.n && x.by !== d0.seat && x.hole === d0.hole);
+    if (home || document.hidden || !q.length || flight || firing.current || turning.current) { settleDuel(d, d0, 0); return; } showTheirs({ q, d });
+  };
+  const syncDuel = async () => {
+    const d = duelNow.current, n = net.current; if (!d?.code || n.busy || theirShots.current) return; n.busy = true;
+    try {
+      if (!n.ver && !turning.current) { const s = await pull(d.code); if (s) takeIn(s); }
+      const x = duelNow.current; if (!x) return;
+      if (n.unsent && n.ver) { const r = await push(x, n.ver); if (r === "moved") { n.ver = ""; } else { n.ver = r.ver; if (duelNow.current?.n === x.n) n.unsent = false; } }
+      else if (!x.done && n.ver && !turning.current && (x.turn !== x.seat || !x.players[1].name)) { const s = await pull(x.code!); if (s && s.ver !== n.ver) takeIn(s); }
+      setDuelMsg("");
+    } catch { setDuelMsg(n.unsent ? "No signal. Your shot is saved and will send itself." : "No signal. Looking again soon."); } finally { n.busy = false; }
+  };
+  const syncNow = useRef(syncDuel); syncNow.current = syncDuel;
+  useEffect(() => {
+    if (!duel?.code) return; let live = true, t = 0; net.current.moved = Date.now();
+    const loop = () => { if (!live) return; void (document.hidden ? Promise.resolve() : syncNow.current()).then(() => { if (live) t = window.setTimeout(loop, pollGap(Date.now() - net.current.moved)); }); };
+    const wake = () => { if (!document.hidden) { net.current.moved = Date.now(); window.clearTimeout(t); loop(); } };
+    loop(); document.addEventListener("visibilitychange", wake); window.addEventListener("online", wake); return () => { live = false; window.clearTimeout(t); document.removeEventListener("visibilitychange", wake); window.removeEventListener("online", wake); };
+  }, [duel?.code]);
+  const openDuel = async (d: Duel, ver = "", lobby = false) => {
+    setDuelMsg(""); const at = d.course ? awayRound(d.id) : null, fail = () => setDuelMsg("That course didn't load. Check your signal and try again.");
+    if (d.course) { if (!at) { fail(); return; } try { await loadAway(d.course); } catch { fail(); return; } }
+    const n = d.players[0].holes.length; startQuick(n === 9 ? 9 : 18, d.back); if (at && !teeOffAway(at)) { fail(); return; }
+    net.current = { ver, unsent: false, busy: false, moved: Date.now() }; turning.current = false; theirShots.current = null;
+    roundId.current = d.id; setIntro(false); setSeed(d.seed); setDuel(d); setHoles(d.players[d.turn].holes); setHoleIdx(d.hole); setBall(d.players[d.turn].ball ?? freshBall(duelHole(d)));
+    setCover(d.done ? null : lobby ? { prev: null, lobby: true } : d.seat === undefined ? { prev: null } : null); saveDuel(d); setPlayCode(""); if (/play=/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search);
+    setHome(false); setSheet(d.done ? "duel" : null); setChip(null);
+  };
+  const duelAgain = () => { const d = duel; if (!d) return; if (d.code) { startQuick(18, false); setHome(true); setSheet("h2h"); return; } const t = Math.random().toString(36).slice(2, 10); void openDuel(newDuel({ ...d, id: d.id.replace(/pass-?[a-z0-9]+$/, (x) => (x.startsWith("pass-") ? "pass-" : "pass") + t), seed: Math.floor(Math.random() * 1e9), players: d.players.map((p) => newPlayer(p.name, p.tee, p.diff, p.carry, p.holes.length)) })); };
 
   const holeLive = !!flight || (ball.strokes > 0 && !ball.holed); // mid-hole: no restarting it from the tee
   const cycleAim = () => {
@@ -415,6 +490,7 @@ export default function App() {
 
   const onImpact = (stage: "land" | "cup", lie: Lie) => {
     const shot = pending.current;
+    if (!shot && theirShots.current && sfx) { if (stage === "cup") playCup(0); else playLand(lie); }
     if (!shot) return;
     if (stage === "cup") {
       if (sfx) playCup((shot.holeRec?.score ?? h.par) - h.par);
@@ -442,7 +518,7 @@ export default function App() {
     if (invState && inv) return inviteStakes(invState, inviteState(inv, seed, par, roundLayout(), coursePar()), inv.holes);
     const st = majNow && maj ? loadMajor() : null; return majNow && st ? majorStakes(majNow, majorBoard(st, { round: maj!.round, holes: par })) : null;
   }, [tourNow, majNow, holes, roundId.current, holeIdx, ball.holed, finishedScore]); // eslint-disable-line react-hooks/exhaustive-deps
-  const roundLabel = (roadEv ? `Road to the Tour · ${roadEv.name}` : "") || inv?.title || vs?.title || challenge?.name || special.title || (pro >= 0 ? "Pro Tour · " + PROS[pro].name : "") || (maj ? `${MAJOR.name} · Round ${maj.round + 1}` : "") || (away ? `${away.course.name} · ${layoutName(away.course, away.layout)}` : "") || (night ? (frozen ? "Frozen Open" : "Glow Golf") : event?.name ?? (trial ? "Horizon Golf 2027" : holesInRound === 9 ? (backNine ? "Back 9" : "Front 9") : "18 holes"));
+  const roundLabel = (duel ? `${duel.code ? "Head to head" : "Pass and play"} · ${duelPlace(duel)}` : "") || (roadEv ? `Road to the Tour · ${roadEv.name}` : "") || inv?.title || vs?.title || challenge?.name || special.title || (pro >= 0 ? "Pro Tour · " + PROS[pro].name : "") || (maj ? `${MAJOR.name} · Round ${maj.round + 1}` : "") || (away ? `${away.course.name} · ${layoutName(away.course, away.layout)}` : "") || (night ? (frozen ? "Frozen Open" : "Glow Golf") : event?.name ?? (trial ? "Horizon Golf 2027" : holesInRound === 9 ? (backNine ? "Back 9" : "Front 9") : "18 holes"));
   const turfNote = cond.hudShort.replace(cond.windRangeLabel, "").replace(/^\s*·\s*/, "").replace(/^\d+ mph$/, ""); // Firm, Soft, Fast; the wind has its own dial
   const openScorecard = () => { setHudOpen(false); setSheet("scorecard"); };
   const submitFinished = async () => {
@@ -477,6 +553,13 @@ export default function App() {
   useEffect(() => { if (finishedScore?.eligible && myName.trim()) submitFinished(); }, [finishedScore?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const onFlightDone = () => {
+    const far = theirShots.current;
+    if (far) { // a shot from the other phone just landed
+      const [x, ...rest] = far.q, who = far.d.players[x.by].name || "Your friend"; setFlight(null); firing.current = false;
+      setBall((b) => ({ ...b, pos: x.r.final, lie: x.r.lie, strokes: x.strokes, holed: x.r.holed || (!rest.length && far.d.hole !== x.hole) })); setChip({ text: `${who}: ${x.text}`, key: Date.now(), shotHole: h });
+      if (rest.length) { setTimeout(() => { if (theirShots.current === far && roundId.current === far.d.id) showTheirs({ q: rest, d: far.d }); }, 1100); return; }
+      theirShots.current = null; if (duel) settleDuel(far.d, duel, far.d.hole !== x.hole || far.d.done ? 1900 : 1300); return;
+    }
     if (mateNext.current && pending.current) { // scramble: now show the ball the team is playing
       const m = mateNext.current; mateNext.current = null; const own = pending.current;
       m.note = `${shortNames(inv!.ids)[0]}'s ball. ${m.note}`; pending.current = m; setMeterMiss(null);
@@ -485,7 +568,7 @@ export default function App() {
     }
     const out = pending.current; pending.current = null; setFlight(null); firing.current = false; if (!out) return;
     if (!out.r.holed) cheer(out); // holed shots got their roar as the ball dropped
-    if (away) out.golfer = golfer; // no Newport experience, milestones or career from another course
+    if (away || duel) out.golfer = golfer; // no Newport experience, milestones or career from another course
     setBall(out.ball); setGolfer(out.golfer);
     if (out.r.penalty) { setFoul({ n: out.r.penalty, why: /out of bounds/i.test(out.r.note) ? "Out of bounds" : "In the water", next: out.holed ? "Hole over" : nextShot(out.ball.strokes + 1), key: Date.now() }); if (haptics) vibrate([60, 50, 60]); }
     const said = caddieLine(caddie, moment({ holed: out.holed, score: out.ball.strokes, par: h.par, lie: out.r.penalty && out.r.lie !== "water" && out.r.lie !== "ob" ? (/out of bounds|\bOB\b/i.test(out.r.note) ? "ob" : "water") : out.r.lie, toCupYd: dist(out.r.final, h.cup), putt: !!out.r.putt, penalty: out.r.penalty }));
@@ -494,13 +577,20 @@ export default function App() {
     const usedClub = clubs.find((c) => out.chip.startsWith(c.short + " ")) ?? club, aimed: Pt = s.aim;
     if (out.r.fx && swung.current) out.r.fx.power = out.r.fx.carry * (1 - swung.current.planned / Math.max(1, swung.current.hit));
     const mine = !/'s ball\. /.test(out.note); // a scramble partner's ball says nothing about this player
-    if (mine && !out.r.putt && !roadEv) setBook((b) => noteMiss(b, swingMode, usedClub, out.r, aimed, h.cup));
+    if (mine && !out.r.putt && !roadEv && !duel) setBook((b) => noteMiss(b, swingMode, usedClub, out.r, aimed, h.cup));
     const after = out.holeRec ? recordHole(holes, holeIdx, out.holeRec) : holes, why = mine ? whyShot(out.r, h.cup, aimed) : "";
     const callOf = () => callShot({ tee: ball.strokes === 0 && h.par > 3, putt: !!out.r.putt, holed: out.holed, gimme: out.gimmed, picked: out.holed && !out.r.holed && !out.gimmed, score: out.ball.strokes, par: h.par, lie: out.r.lie, penalty: out.r.penalty, ob: /out of bounds|\bOB\b/i.test(out.r.note),
       toCupFt: dist(out.r.final, h.cup) * 3, total: out.r.total, clipped: !!out.r.fx?.clipped, last: after.slice(0, holesInRound).every((x) => x.score !== null), roundToPar: toRoundPar(after), at: away?.course.name });
     let call = calls ? callOf() : ""; const room = lineRoom(firstHole) - 14; // one line in the top card: take the first call that fits, or the shortest of eight
     for (let k = 0; k < 8 && call && widthOf(call, "call") > room; k++) { const c2 = callOf(); if (c2 && c2.length < call.length) call = c2; }
     setChip({ text: out.chip + " · " + out.note + foeSaid + (said && !calls && quip ? ` ${CADDIES.find((c) => c.id === caddie)!.name}: “${said}”` : ""), why, call, key: Date.now(), shotHole: h });
+    if (duel) { // friends: nothing here reaches the records, the boards or this phone's career
+      const pars = roundLayout().map((l) => l.par), rec = out.holeRec ? after[holeIdx] : null, { d } = afterShot(duel, { r: out.r, text: `${out.chip} · ${out.note}`.slice(0, 200), ball: out.ball, rec }, h.cup, pars);
+      if (rec?.score) { const j = cheerFor(rec.score, h.par, h.g.hole.n); setBravo(j); }
+      if (d.code) { net.current.unsent = true; net.current.moved = Date.now(); }
+      if (d.pass === duel.pass && !d.done) setS(autoSetup(h, out.ball, clubs, wind, diff, true));
+      duelNow.current = d; settleDuel(d, duel, rec ? 2000 : 1300); if (d.code) void syncNow.current(); return;
+    }
     // Shared boards: only the regular course with the player's own bag.
     if (pro < 0 && !tiger && team < 0 && !night && !challenge && !scr && !away && !roadEv) {
       const n = h.g.hole.n, day = localDateKey(), month = day.slice(0, 7), by = { name: myName.trim(), date: day }, note = "";
@@ -810,6 +900,7 @@ export default function App() {
     return () => window.removeEventListener("beforeinstallprompt", onPrompt);
   }, []);
   useEffect(() => { if (!home && prof.bag.length === 0 && !roadRound(roundId.current)) setSetupOpen(true); }, [home, prof.bag.length]);
+  useEffect(() => { if (playCode) setSheet("h2h"); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- opened from a friend's invite
   const [homeTip, setHomeTip] = useState("Play Newport Golf Club, hole by hole.");
   const [drv, setDrv] = useState<number>(prof.bag.find((b) => b.id === "D")?.carry ?? 230);
   const [draft, setDraft] = useState<BagEntry[]>(() => (prof.bag.length ? prof.bag : bagFromDriver(230)));
@@ -837,7 +928,7 @@ export default function App() {
   const showRead = diff === "Beginner" || diff === "Amateur";
 
   useEffect(()=>{
-    if(setupOpen || !prof.bag.length || home || sheet || flight || ball.strokes || night || away || visited.current.has(courseHoleIdx))return
+    if(setupOpen || !prof.bag.length || home || sheet || flight || ball.strokes || night || away || duel || visited.current.has(courseHoleIdx))return
     visited.current.add(courseHoleIdx)
     if(autoIntro && flyOff.current!==roundId.current && !window.matchMedia('(prefers-reduced-motion: reduce)').matches)setIntro(true)
   },[courseHoleIdx,setupOpen,autoIntro,flight,ball.strokes,night,home,sheet])
@@ -863,7 +954,7 @@ export default function App() {
       {flyAsk && !home && !flight && <SkipAsk yes={()=>{flyOff.current=roundId.current;try{localStorage.setItem('newport-fly-off',roundId.current)}catch{/* this visit only */}setFlyAsk(false)}} no={()=>setFlyAsk(false)}/>}
       {fly !== null && !flight && <Heritage hole={fly} tee={teeIdx} cup={dayGeos()[fly].center} geos={dayGeos()} onDone={() => setFly(null)} />}
       <MapCanvas h={h} ball={ball} clubs={clubs} s={s} wind={wind} diff={diff} shape={shape} boost={boost}
-        flight={flight} onImpact={onImpact} onFlightDone={onFlightDone} onAim={onAim} onPuttPreview={setDragPace} showRead={showRead} puttReadMode={puttReadMode} ballColor={ballColor} onSide={roadEv ? setTowerLeft : undefined} night={night} frozen={frozen} zoom={putt ? puttZoom : 1} meter={swingMode === "Meter"} celebration={bravo} />
+        flight={flight} onImpact={onImpact} onFlightDone={onFlightDone} onAim={onAim} onPuttPreview={setDragPace} showRead={showRead} puttReadMode={puttReadMode} ballColor={duel ? DUEL_COLORS[duel.turn] : ballColor} still={locked} others={duel?.players.flatMap((p, i) => i !== duel.turn && p.ball && !(p.holes[duel.hole].score !== null) ? [{ pos: p.ball.pos, color: DUEL_COLORS[i], name: p.name }] : [])} onSide={roadEv ? setTowerLeft : undefined} night={night} frozen={frozen} zoom={putt ? puttZoom : 1} meter={swingMode === "Meter"} celebration={bravo} />
       {bravo && !home && <CheerBadge c={bravo} done={() => setBravo(null)} />}
 
       {crowdOn && !home && (pro >= 0 || maj || inv || roadEv?.big) && <Crowd m={crowdUp} burst={burst} sound={sfx} />}
@@ -904,6 +995,7 @@ export default function App() {
       {!setupOpen && !home && majNow && !finishedScore && <MajorStrip b={majNow} open={() => { setHudOpen(false); setSheet("leaders"); }} />}
       {!setupOpen && !home && tourNow && roadEv && <Tower b={tourNow} left={towerLeft} away={meterActive || !!flight || ball.holed} open={() => { setHudOpen(false); setSheet("leaders"); }} />}
       {!setupOpen && !home && tourNow && !roadEv && <TourStrip b={tourNow} open={() => { setHudOpen(false); setSheet("leaders"); }} />}
+      {!setupOpen && !home && duel && <DuelStrip d={duel} pars={roundLayout().map((l) => l.par)} open={openScorecard} />}
       {!setupOpen && invState && inv && <InviteStrip v={inv} st={invState} open={() => { setHudOpen(false); setSheet("leaders"); }} />}
       {!setupOpen && hudOpen && <button type="button" className="hud-scorecard" onClick={openScorecard}>Scorecard</button>}
 
@@ -911,16 +1003,16 @@ export default function App() {
       {inCard && sayKind === "call" && firstHole && <button type="button" className="say-hide" style={{ top: footTop }} aria-label="Hide commentary" onClick={() => { pickCalls(false); pickQuip(false); setChip({ text: "Commentary is off. You can turn it back on in Options.", key: Date.now(), shotHole: h }); }}>Hide</button>}
       </div>
 
-      {!setupOpen && !putt && !ball.holed && <WindDial deg={windArrowDeg(wind, norm(ball.pos, target))} range={cond.windRangeLabel} from={cond.fromDeg} meter={swingMode === "Meter"} />}
+      {!setupOpen && !putt && !ball.holed && !(theirs && !dp?.name) && <WindDial deg={windArrowDeg(wind, norm(ball.pos, target))} range={cond.windRangeLabel} from={cond.fromDeg} meter={swingMode === "Meter"} />}
       {!setupOpen && putt && !ball.holed && <GreenDial g={h.g} ball={ball.pos} cup={h.cup} meter={swingMode === "Meter"} />}
 
       {/* side buttons */}
-      {!setupOpen && <div className={"side" + (meterActive ? " side-locked" : "")} aria-hidden={meterActive || undefined}>
+      {!setupOpen && <div className={"side" + (meterActive ? " side-locked" : "") + (theirs && !dp?.name ? " side-up" : "")} aria-hidden={meterActive || undefined}>
         <button className="round" onClick={() => { setSheet(sheet === "menu" ? null : "menu"); }} aria-label="Menu">☰</button>
-        <button className="round" onClick={openCaddie} aria-label="Caddie" disabled={!!flight || ball.holed}>🧢</button>
-        {ball.strokes === 0 && h.par >= 4 && !flight && !frozen && <button className={"round aim-btn " + aimStyle} onClick={cycleAim} aria-label={`Tee line: ${aimStyle}. Tap to change`}><small>AIM</small>{aimStyle === "normal" ? "Norm" : aimStyle === "safe" ? "Safe" : "Bold"}</button>}
+        <button className="round" onClick={openCaddie} aria-label="Caddie" disabled={!!flight || ball.holed || theirs}>🧢</button>
+        {ball.strokes === 0 && h.par >= 4 && !flight && !frozen && !locked && <button className={"round aim-btn " + aimStyle} onClick={cycleAim} aria-label={`Tee line: ${aimStyle}. Tap to change`}><small>AIM</small>{aimStyle === "normal" ? "Norm" : aimStyle === "safe" ? "Safe" : "Bold"}</button>}
         {punch && ball.strokes > 0 && <button className="round punch-btn" onClick={autoPunch} aria-label="Auto punch out: hits the safest gap back into play, no meter">PUNCH</button>}
-        {DROP_LIES.includes(ball.lie) && !ball.holed && !flight && !night && !event && <button className={"round drop-btn" + (dropArmed ? " armed" : "")} aria-label={dropArmed ? "Confirm penalty drop: plus 1 stroke" : "Take a penalty drop in the fairway"}
+        {!locked && DROP_LIES.includes(ball.lie) && !ball.holed && !flight && !night && !event && <button className={"round drop-btn" + (dropArmed ? " armed" : "")} aria-label={dropArmed ? "Confirm penalty drop: plus 1 stroke" : "Take a penalty drop in the fairway"}
           onClick={() => {
             if (!dropArmed || performance.now() >= dropArm.expiresAt) {
               setDropArm({ hole: h, ball, expiresAt: performance.now() + 4000 });
@@ -936,11 +1028,11 @@ export default function App() {
       </div>}
 
       {flight && meterMiss !== null && <div className="meter meter-impact" aria-hidden="true"><div className={`meter-bar impact-pulse${meterMiss ? " is-miss" : ""}`} />{tempoRead && <small className="tempo-read">Tempo {tempoRead}</small>}</div>}
-      {!setupOpen && swingMode === "Meter" && !flight && !ball.holed && (
+      {!setupOpen && !locked && swingMode === "Meter" && !flight && !ball.holed && (
         <SwingMeter key={holeIdx + "-" + ball.strokes} taps={taps} tapAt={tapAt} diff={diff} target={s.power / 100} shot={putt ? "putt" : toPin < 40 ? "short" : "full"} sound={sfx} last={tempoRead} onDone={onMeter} />
       )}
 
-      {!setupOpen && putt && !flight && !ball.holed && (
+      {!setupOpen && !theirs && putt && !flight && !ball.holed && (
         <div className={"pacebar" + (meterActive ? " swinging" : "")} aria-label="Putt distance">
           <small>{barMax} ft</small>
           <div className="pb-track" role="slider" tabIndex={0} aria-label="Putt distance in feet" aria-valuemin={1} aria-valuemax={barMax} aria-valuenow={shownFeet}
@@ -958,7 +1050,7 @@ export default function App() {
       )}
 
       {/* bottom dock: Club · HIT · Shot */}
-      {!setupOpen && <div className={"dock" + (meterActive ? " swinging" : "")}>
+      {!setupOpen && !theirs && <div className={"dock" + (meterActive ? " swinging" : "")}>
         <button className="dock-side" onClick={() => setSheet(sheet === "club" ? null : "club")}>
           <b>{club.short}</b><small>{putt ? "putter" : `${Math.round(club.carry + club.sb)}y${s.manualClub ? " · set" : ""}`}</small>
         </button>
@@ -977,10 +1069,13 @@ export default function App() {
         </button>
       </div>}
 
+      {duel && theirs && !setupOpen && !cover && !flight && <DuelWait d={duel} note={duelMsg} />}
+      {duel && !theirs && duelMsg && !setupOpen && <p className="duel-note" role="status">{duelMsg}</p>}
+      {duel && cover && !home && !setupOpen && (cover.lobby ? <DuelLobby d={duel} ready={() => setCover(null)} /> : <DuelCover d={duel} layout={roundLayout()} prev={cover.prev} dist={fmtDist(toPin, onGreen)} ready={() => { setCover(null); setChip(null); }} />)}
       {between && !home && <HoleBoard x={between} done={() => { setBetween(null); const go = betweenGo.current; betweenGo.current = null; go?.(); }} />}
 
       {/* one sheet at a time */}
-      {sheet && <div className="scrim" onClick={() => setSheet(null)} />}
+      {sheet && <div className="scrim" onClick={() => { if (sheet !== "duel") setSheet(null); }} />}
       {sheet === "install" && (
         <div className="sheet">
           <SheetHeader title="Add to Home Screen" onClose={() => setSheet(null)} />
@@ -993,7 +1088,7 @@ export default function App() {
       {sheet === "info" && (
         <div className="sheet tall">
           <SheetHeader title="Course guide" onClose={() => setSheet(home ? null : "menu")} />
-          <Suspense fallback={<p className="small">Loading…</p>}><Info key={infoAt.tab + infoAt.n} tab={infoAt.tab} hole={infoAt.n} onFly={flight ? undefined : (n) => setFly(n - 1)} play={home || night || away ? undefined : (n) => { const i = Array.from({ length: holesInRound }, (_, k) => k).find((k) => getGeos()[cIdx(k)].hole.n === n); return i === undefined || i === holeIdx || (!finishedScore && (holeLive || holes[i].score !== null)) ? null : () => { setHoleIdx(i); setSheet(null); }; }} /></Suspense>
+          <Suspense fallback={<p className="small">Loading…</p>}><Info key={infoAt.tab + infoAt.n} tab={infoAt.tab} hole={infoAt.n} onFly={flight ? undefined : (n) => setFly(n - 1)} play={home || night || away || duel ? undefined : (n) => { const i = Array.from({ length: holesInRound }, (_, k) => k).find((k) => getGeos()[cIdx(k)].hole.n === n); return i === undefined || i === holeIdx || (!finishedScore && (holeLive || holes[i].score !== null)) ? null : () => { setHoleIdx(i); setSheet(null); }; }} /></Suspense>
         </div>
       )}
       {sheet === "scorecard" && (
@@ -1001,6 +1096,7 @@ export default function App() {
           <SheetHeader title={finishedScore ? "Round summary" : "Scorecard"} onClose={finishedScore ? undefined : () => setSheet(null)} />
           {challenge && <div className="arc-goal"><b>{goal}</b><p>{challenge.detail}</p></div>}
           {inv?.season && finishedScore && <SeasonCard st={seasonOf(inv)} />}
+          {duel && <DuelCard d={duel} layout={roundLayout()} />}
           {(tourNow ?? (finishedScore && recap?.tour)) && <TourTable b={(tourNow ?? recap!.tour)!} />}
           {majNow && <><p className="major-line"><b>{boardLine(majNow)}</b></p><MajorTable b={majNow} /></>}
           {invState && <InviteCard title={inv!.title} st={invState} holes={roundLayout().filter((_, i) => holes[i]?.score != null).map((l) => l.n)} />}
@@ -1013,7 +1109,7 @@ export default function App() {
             </div>)}
             {teamTable[0].cards.length>0 && <p>Your team’s last scored hole (you / teammates) · {teamTable.find(x=>x.i===team)!.cards.slice(-1)[0].join(" / ")}</p>}
           </section>}
-          <ScorecardView model={finishedScore?.model ?? scorecard(holes, roundLayout(), roundLabel)} tee={finishedScore?.tee ?? teeIdx} />
+          {!duel && <ScorecardView model={finishedScore?.model ?? scorecard(holes, roundLayout(), roundLabel)} tee={finishedScore?.tee ?? teeIdx} />}
           {finishedScore?.mixed && <p className="small" role="status">Not posted to a leaderboard: the tees or difficulty changed during this round.</p>}
           {finishedScore && away && away.game === "stroke" && hasBoard(away.layout) && <Sec title={`${away.course.name} board`} color="#4aa8ff"><AwayBoard course={away.course} layout={away.layout} tee={finishedScore.tee} diff={DIFFS.indexOf(finishedScore.diff)} refresh={posting} /></Sec>}
           {finishedScore?.eligible && (
@@ -1139,7 +1235,7 @@ export default function App() {
         </div>
       )}
       {sheet === "menu" && (() => {
-        const lockTees = !!event || !!maj || !!roadEv || night || holeLive, why = roadEv ? "Road to the Tour sets its own tees and difficulty." : maj ? "The Invitational keeps the same tees and difficulty for all four rounds." : event ? `${event.name} has its own tees, difficulty and weather.` : night ? `Fixed tees on ${frozen ? "the Frozen Open" : "Glow Golf"}.` : holeLive ? "Finish this hole to change holes or tees." : undefined;
+        const lockTees = !!event || !!maj || !!roadEv || !!duel || night || holeLive, why = duel ? "Everyone keeps the tees and level they picked at the start." : roadEv ? "Road to the Tour sets its own tees and difficulty." : maj ? "The Invitational keeps the same tees and difficulty for all four rounds." : event ? `${event.name} has its own tees, difficulty and weather.` : night ? `Fixed tees on ${frozen ? "the Frozen Open" : "Glow Golf"}.` : holeLive ? "Finish this hole to change holes or tees." : undefined;
         const openInfo = (tab: InfoTab, n = home ? 1 : h.g.hole.n) => { setInfoAt({ tab, n: Math.min(18, n) }); setSheet("info"); };
         return <div className="sheet tall">
           <SheetHeader title={home ? "Options" : "Menu"} onClose={() => setSheet(null)} />
@@ -1151,23 +1247,23 @@ export default function App() {
               <button type="button" onClick={() => setSheet("ranks")}>Leaderboard</button>
             </div>
             <div className="row">
-              {event && !finishedScore ? <button type="button" className="quit-btn" onClick={() => { if (window.confirm("Quit this event? Your progress on it won't be saved.")) quitEvent(); }}>Quit event</button> : (holes.some((x) => x.score !== null) || ball.strokes > 0) && !finishedScore && <button type="button" className="quit-btn" onClick={() => { if (!window.confirm("Quit this round? Your progress on it won't be saved.")) return; clearResume(); startQuick(18, false); setChip(null); setHome(true); }}>Quit round</button>}
+              {event && !finishedScore ? <button type="button" className="quit-btn" onClick={() => { if (window.confirm("Quit this event? Your progress on it won't be saved.")) quitEvent(); }}>Quit event</button> : (!!duel || holes.some((x) => x.score !== null) || ball.strokes > 0) && !finishedScore && <button type="button" className="quit-btn" onClick={() => { if (!window.confirm(duel?.code ? "Leave this match? You can open it again from Head to head." : "Quit this round? Your progress on it won't be saved.")) return; clearResume(); startQuick(18, false); setChip(null); setHome(true); }}>Quit round</button>}
               <button type="button" onClick={() => { if ((holes.some((x) => x.score !== null) || ball.strokes > 0) && !finishedScore && !window.confirm("Start over with a new 18-hole round? Your progress on this one won't be saved.")) return; startQuick(18, false); setHome(false); setSheet(null); }}>New round</button>
             </div>
           </Sec>}
           <Sec title={(night || away) && !home ? "Holes in this round" : "Hole maps and flyovers"} color="#4aa8ff" note={(night || away) && !home ? undefined : "Tap a hole for its map, tee yardages, 3D green and flyover."}>
             <div className="grid holes">{((night || away) && !home ? Array.from({ length: holesInRound }, (_, k) => getGeos()[cIdx(k)]) : dayGeos()).map((g, i) => {
               const k = (night || away) && !home ? i : home ? -1 : Array.from({ length: holesInRound }, (_, q) => q).find((q) => getGeos()[cIdx(q)].hole.n === g.hole.n) ?? -1;
-              return <button key={i} className={k === holeIdx && !home ? "on" : ""} disabled={(night || !!away) && !home && !finishedScore && i !== holeIdx && (holeLive || holes[i].score !== null)} onClick={() => (night || away) && !home ? setHoleIdx(i) : openInfo("holes", g.hole.n)}>{g.hole.n}<small>{k >= 0 && !home ? holes[k]?.score ?? "" : ""}</small></button>; })}</div>
+              return <button key={i} className={k === holeIdx && !home ? "on" : ""} disabled={!!duel && !!away && !home || (night || !!away) && !home && !finishedScore && i !== holeIdx && (holeLive || holes[i].score !== null)} onClick={() => (night || away) && !home ? setHoleIdx(i) : openInfo("holes", g.hole.n)}>{g.hole.n}<small>{k >= 0 && !home ? holes[k]?.score ?? "" : ""}</small></button>; })}</div>
             {(home || !away) && <label className="toggle"><input type="checkbox" checked={autoIntro} onChange={e=>{setAutoIntro(e.target.checked);try{localStorage.setItem('newport-heritage-auto',e.target.checked?'on':'off')}catch{}}}/> Play each hole's flyover automatically</label>}
           </Sec>
           <Sec title="Info" color="#ff9d2e"><div className="tiles info-tiles">{([["modes", "What each mode is", "compete", "#a3391f"], ["holes", "Tee maps", "pinhunt", "#1c7fb8"], ["greens", "3D greens", "river", "#26884d"], ["2028", "Horizon 2028 changes", "horizon", "#7a4bb0"], ["2030", "Horizon 2030 changes", "maple", "#a3521a"]] as const).map(([k, l, m, c]) => <button key={k} type="button" className="info-btn" style={{ "--tile": c } as CSSProperties} onClick={() => openInfo(k)}><ModeMark id={m} size={26} /><span>{l}</span></button>)}</div></Sec>
           <Sec title="Share" color="#ffd372" note="Sends a link to the game by text, email or any app on your phone."><ShareButton /></Sec>
           <Sec title="Tees" color="#e9b91e"><TeePick value={teeIdx} ladies={ladies} disabled={lockTees} set={(i, l) => { setTeeIdx(i); setLadies(l); }} />{why && <p className="muted small">{why}</p>}</Sec>
-          <Sec title="Difficulty" color="#ff9d2e"><Ramp value={DIFFS.indexOf(diff)} disabled={!!event || !!maj || !!roadEv} set={(i) => setDiff(DIFFS[i])} />
-            <label className="toggle"><input type="checkbox" checked={gimme} disabled={!!event || !!roadEv || diff === "Tour"} onChange={(e) => setGimme(e.target.checked)} /> Gimmes inside 3 ft{diff === "Tour" ? " (not on Tour)" : ""}</label></Sec>
+          <Sec title="Difficulty" color="#ff9d2e"><Ramp value={DIFFS.indexOf(diff)} disabled={!!event || !!maj || !!roadEv || !!duel} set={(i) => setDiff(DIFFS[i])} />
+            <label className="toggle"><input type="checkbox" checked={gimme} disabled={!!event || !!roadEv || !!duel || diff === "Tour"} onChange={(e) => setGimme(e.target.checked)} /> Gimmes inside 3 ft{diff === "Tour" ? " (not on Tour)" : ""}</label></Sec>
           <Sec title="Swing" color="#b98bff">{roadEv ? <p className="small">Road to the Tour always uses the swing meter.</p> : <SwingPick value={swingMode} set={setSwingMode} />}</Sec>
-          <Sec title="Weather" color="#6fd3ff" note="Simulated picks a Newport wind and turf each round. Live uses the real forecast."><div className="seg" role="group" aria-label="Weather mode">{([["simulated", "Simulated"], ["live", "Live"], ["calm", "Calm"]] as const).map(([m, lbl]) => <button key={m} className={m === weatherMode ? "on" : ""} disabled={!!event} onClick={() => setWeatherMode(m)}>{lbl}</button>)}</div></Sec>
+          <Sec title="Weather" color="#6fd3ff" note="Simulated picks a Newport wind and turf each round. Live uses the real forecast."><div className="seg" role="group" aria-label="Weather mode">{([["simulated", "Simulated"], ["live", "Live"], ["calm", "Calm"]] as const).map(([m, lbl]) => <button key={m} className={m === weatherMode ? "on" : ""} disabled={!!event || !!duel} onClick={() => setWeatherMode(m)}>{lbl}</button>)}</div></Sec>
           <Sec title="Commentary" color="#ff7a5c" note="A line of commentary after each shot. With it off, you still see where the ball went and why."><label className="toggle"><input type="checkbox" checked={calls} onChange={(e) => pickCalls(e.target.checked)} /> Commentary</label>{!calls && <label className="toggle"><input type="checkbox" checked={quip} onChange={(e) => pickQuip(e.target.checked)} /> Let my caddie comment instead</label>}</Sec>
           <Sec title="Sound and vibration" color="#ff7eb6" note="The stadium crowd is in Pro Tour rounds, the Rosinwood Invitational and the Celebrity Invitational. The map pulses and the noise builds. It never changes your shot.">
             <label className="toggle"><input type="checkbox" checked={sfx} onChange={(e) => setSfx(e.target.checked)} /> Sound</label>
@@ -1183,6 +1279,11 @@ export default function App() {
           <p className="muted small">Ball flights, plays-like yardages, dispersion and strokes gained are simulated estimates, not measurements. {CREDITS}.</p>
         </div>;
       })()}
+      {sheet === "pass" && <div className="sheet tall"><SheetHeader title="Pass and play" onClose={() => setSheet(null)} /><PassSetup me={login?.name || myName} tee={teePref} diff={DIFFS.indexOf(diffPref)} msg={duelMsg} start={(d) => { void openDuel(d); }} /></div>}
+      {sheet === "h2h" && <div className="sheet tall"><SheetHeader title="Head to head" onClose={() => { setSheet(null); setPlayCode(""); }} /><H2HSetup key={playCode} code={playCode} me={login?.name || myName} tee={teePref} diff={DIFFS.indexOf(diffPref)} msg={duelMsg} open={(x, fresh) => { void openDuel(x.d, x.ver, fresh); }} /></div>}
+      {sheet === "duel" && duel && <div className="sheet tall"><SheetHeader title="Final result" /><DuelResult d={duel} layout={roundLayout()} />
+        <ShareButton label="Send the result" text={shareLine(duel, tally(duel, roundLayout().map((l) => l.par)), roundLayout().map((l) => l.par), duelPlace(duel))} />
+        <div className="next-bar row"><button type="button" className="again-btn" onClick={duelAgain}>{duel.code ? "New match" : "Play again"}</button><button type="button" className="primary next-btn" onClick={() => { startQuick(18, false); setHome(true); }}>Main menu ›</button></div></div>}
       {sheet === "friends" && <div className="sheet tall"><SheetHeader title="Friends" onClose={() => setSheet(null)} /><Suspense fallback={<p>Loading…</p>}><FriendsPage login={login} me={myCard()} signIn={() => { setCMsg(""); setSheet("career"); }} asks={setFriendAsks} /></Suspense></div>}
       {sheet === "career" && (() => {
         const c = playerCard(golfer.xp, save.rounds); const day = dayGeos();
@@ -1295,13 +1396,13 @@ export default function App() {
       )}
       {home && !setupOpen && (() => {
         const c = playerCard(golfer.xp, save.rounds);
-        const inProgress = !finishedScore && (!!resumeHole.current || holes.some((x) => x.score !== null) || ball.strokes > 0);
+        const inProgress = !finishedScore && !duel?.done && (!!duel || !!resumeHole.current || holes.some((x) => x.score !== null) || ball.strokes > 0);
         const go = (fn: () => void) => () => { setHome(false); setHomeMenu("main"); fn(); };
         const single = ["glow", "frozen", "smash", "invite", "daily", "major"].includes(homeMenu), dailyDone = golfer.done.includes(dailyKey(localDateKey()));
         const subGame = ({ match: ["Match Play", "Nine holes against a tour pro. Pick your opponent."], nassau: ["Nassau", "Front, back and total, a point each. Pick your opponent."], skins: ["Skins", "Win a hole outright to take the skin. Ties carry over."], points: ["Stableford", "Bogey 1, par 2, birdie 3, eagle 4."] } as Record<string, [string, string]>)[homeMenu];
         const brandId = single || homeMenu === "arcade" || homeMenu === "compete" || homeMenu === "tour" || homeMenu === "away" ? homeMenu : subGame ? "compete" : homeMenu === "schools" ? "sugar" : homeMenu === "routes" || homeMenu === "horizon" ? "horizon" : "", brand = brandId ? modeById(brandId) : null;
         const items: { label: string; tip: string; act: () => void; mark?: string; mode?: string }[] = [
-          ...(inProgress ? [{ label: resumeHole.current ? "Resume round" : "Continue", tip: night ? `Back to ${roundLabel}.` : event ? `Back to ${event.name}.` : `Back to ${challenge?.name ?? (special.title || away?.course.name || "your round")} on hole ${courseHoleIdx + 1}.`, act: go(() => setSheet(null)) }] : []),
+          ...(inProgress ? [{ label: resumeHole.current ? "Resume round" : "Continue", tip: night ? `Back to ${roundLabel}.` : event ? `Back to ${event.name}.` : `Back to ${duel ? (duel.code ? 'your match' : 'your round with friends') : challenge?.name ?? (special.title || away?.course.name || "your round")} on hole ${courseHoleIdx + 1}.`, act: go(() => setSheet(null)) }] : []),
           ...(homeMenu==="arcade" ? [
             ...arcade.map((a,i)=>({label:a.name,tip:a.detail,mark:["shuffle","pinhunt","birdie","upstream"][i],act:go(()=>startArcade(i))})),
             {label:"‹ Back",tip:"Bonus",act:()=>setHomeMenu("bonus")},
@@ -1349,13 +1450,15 @@ export default function App() {
             { label: "18 holes", mark: "quick18", tip: "All eighteen holes at Newport, your tees, your difficulty.", act: go(() => startQuick(18, false)) },
             { label: "Front 9", mark: "quickF", tip: "Holes 1–9.", act: go(() => startQuick(9, false)) },
             { label: "Back 9", mark: "quickB", tip: "Holes 10–18.", act: go(() => startQuick(9, true)) },
+            { label: "Pass and play", mark: "pass", tip: "2 to 4 people, one phone.", act: () => { setDuelMsg(""); setSheet("pass"); } },
+            { label: "Head to head", mark: "match", tip: "You and a friend, shot for shot, on two phones.", act: () => { setDuelMsg(""); setSheet("h2h"); } },
             { label: "Play Away", mark: "away", tip: `Pick from ${AWAY.length} other courses.`, act: () => { awayBack.current = "quick"; setHomeMenu("away"); } },
             { label: "‹ Back", tip: "Main menu.", act: () => setHomeMenu("main") },
           ] : homeMenu === "bonus" ? [
             ...MODES.map((m) => ({ label: m.name, tip: m.tag, mode: m.id, act: () => { awayBack.current = "bonus"; setHomeMenu(m.id === "sugar" ? "schools" : m.id); } })),
             { label: "‹ Back", tip: "Main menu.", act: () => setHomeMenu("main") },
           ] : [
-            { label: "Quick round", tip: "Newport, or any other course.", act: () => setHomeMenu("quick") },
+            { label: "Quick round", tip: "On your own or with friends. Newport, or any other course.", act: () => setHomeMenu("quick") },
             { label: "Road to the Tour", tip: "Start in high school, pick a college and play your way to the Pro Tour.", act: () => setRoadOpen(true) },
             { label: "Local Legend", tip: "Take your golfer from Rookie to Newport Legend: season events, profile and unlocks.", act: () => { setCMsg(""); setSheet("career"); } },
             { label: "Bonus modes", tip: "Twelve other ways to play, from Glow Golf to the Pro Tour.", act: () => setHomeMenu("bonus") },

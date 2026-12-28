@@ -20,7 +20,7 @@ interface Props {
   /** True when the small leaderboard should sit on the left, because the pin, ball or aim is up in the right corner. */ onSide?: (left: boolean) => void;
   onImpact?: (stage: "land" | "cup", lie: Lie) => void;
   celebration?: { tier: CelebrationTier; key: number } | null;
-  flight: Flight | null; onFlightDone: () => void; onAim: (p: Pt, ft?: number) => void; onPuttPreview?: (ft: number | null) => void; showRead: boolean; puttReadMode: PuttReadMode; ballColor?: string; night?: boolean; frozen?: boolean; zoom?: number; meter?: boolean; still?: boolean;
+  flight: Flight | null; onFlightDone: () => void; onAim: (p: Pt, ft?: number) => void; onPuttPreview?: (ft: number | null) => void; showRead: boolean; puttReadMode: PuttReadMode; ballColor?: string; night?: boolean; frozen?: boolean; zoom?: number; meter?: boolean; /** Nothing to aim: hides the aim and ignores touches. */ still?: boolean; /** Friends' balls lying on this hole. */ others?: { pos: Pt; color: string; name: string }[];
 }
 export type CelebrationTier = "birdie" | "eagle" | "ace";
 type Impact = { stage: "land" | "cup"; lie: Lie; pos: Pt; at: number };
@@ -441,6 +441,11 @@ export default function MapCanvas(p: Props) {
       if (!reduceImpact) spawnBurst(burstPool.current, stage, lie, X(pos), Y(pos), now, !!P.frozen);
       P.onImpact?.(stage, lie);
     };
+    for (const o of P.others ?? []) { // a friend's ball, with their name
+      const x = X(o.pos), y = Y(o.pos); if (x < 4 || x > W - 4 || y < 4 || y > H - 4) continue;
+      ctx.save(); ctx.fillStyle = o.color; ctx.strokeStyle = "rgba(0,0,0,.75)"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x, y, 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.font = "700 12px system-ui, sans-serif"; ctx.textAlign = x > W - 80 ? "right" : "left"; ctx.textBaseline = "middle"; const tx = x + (x > W - 80 ? -9 : 9); ctx.lineWidth = 3; ctx.strokeText(o.name || "Friend", tx, y); ctx.fillText(o.name || "Friend", tx, y); ctx.restore();
+    }
     // ball (in flight or at rest)
     let bp: Pt = ball.pos; let lift = 0; let animating = false; let drop = 0; let roll: { dir: number; turns: number } | null = null;
     if (F) {
@@ -541,12 +546,12 @@ export default function MapCanvas(p: Props) {
   useEffect(() => {
     if (!dragRef.current) { aimRef.current = null; paceRef.current = null; }
     request();
-  }, [p.h, p.ball, p.s, p.wind, p.diff, p.shape, p.boost, p.flight, p.clubs, p.showRead, p.puttReadMode, p.zoom, p.meter]);
+  }, [p.h, p.ball, p.s, p.wind, p.diff, p.shape, p.boost, p.flight, p.clubs, p.showRead, p.puttReadMode, p.zoom, p.meter, p.still, p.others?.map((o) => o.name + o.pos.join()).join("|")]);
   useEffect(() => () => { if (flowTimer.current) clearTimeout(flowTimer.current); if (rafRef.current) cancelAnimationFrame(rafRef.current); }, []);
 
   const toWorld = (sx: number, sy: number): Pt => { const v = viewOf(); const { w, h } = sizeRef.current; return turn([v.cx + (sx - w / 2) / v.s, v.cy - (sy - h / 2) / v.s], turnOf(), -1); };
   const local = (e: React.PointerEvent): [number, number] => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
-  const blocked = () => !!propsRef.current.flight || propsRef.current.ball.holed;
+  const blocked = () => !!propsRef.current.still || !!propsRef.current.flight || propsRef.current.ball.holed;
 
   const validDrag = (d: NonNullable<typeof dragRef.current>) => {
     const P = propsRef.current;

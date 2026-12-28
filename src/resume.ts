@@ -6,6 +6,7 @@ import type { Diff, Setup } from "./game";
 import { dailyLoop, dailyRoundId, EVENTS } from "./season";
 import { weeklyById } from "./weekly";
 import type { Conditions, WeatherMode } from "./weather";
+import { duelId, readDuel, type Duel } from "./duel";
 
 export const RESUME_KEY = "newport-resume-round-v1";
 export interface RoundCheckpoint {
@@ -14,6 +15,7 @@ export interface RoundCheckpoint {
   weatherMode: WeatherMode; seasonId: string | null; dailyDate: string | null;
   preEvent: { tee: number; diff: Diff; gimme: boolean } | null;
   holeIdx: number; holes: HoleRec[]; pin: number; ball: BallState; setup: Setup; cond: Conditions;
+  duel?: Duel; // friends in this round: pass and play, or head to head
   shot?: SavedShot; // a shot already struck when the page closed: it replays and counts, so a reload can't take it back
 }
 export interface SavedShot { r: ShotResult; s: Setup; note?: string; mate?: { r: ShotResult; s: Setup }; }
@@ -24,8 +26,13 @@ const int = (n: unknown, lo: number, hi: number) => finite(n) && Number.isIntege
 const pt = (p: unknown): p is Pt => Array.isArray(p) && p.length === 2 && p.every(finite);
 export const checkpointEvent = (x: RoundCheckpoint) => x.dailyDate ? dailyLoop(x.dailyDate) : EVENTS.find(e => e.id === x.seasonId) ?? weeklyById(x.seasonId);
 export const checkpointCompletedId = (x: RoundCheckpoint) => x.dailyDate ? dailyRoundId(x.dailyDate) : x.id;
+/** A ball at rest, safe to draw and play from. */
+export const okBall = (b: BallState): boolean => !!b && pt(b.pos) && lies.includes(b.lie) && b.holed === false && int(b.strokes, 0, 20) && int(b.putts, 0, 20)
+  && Array.isArray(b.log) && b.log.every(l => l && typeof l.text === "string")
+  && Array.isArray(b.trails) && b.trails.every(t => Array.isArray(t) && pt(t[0]) && pt(t[1]) && pt(t[2]) && (t[3] == null || finite(t[3])) && (t[4] == null || (pt(t[4].target) && finite(t[4].fraction))))
+  && !!b.sg && ["ott","app","arg","putt","total"].every(k => finite(b.sg[k as keyof BallState["sg"]]));
 const okSetup = (s: Setup) => !!s && pt(s.aim) && int(s.clubIdx, 0, 30) && finite(s.power) && finite(s.puttFt) && typeof s.manualClub === "boolean";
-const okResult = (r: ShotResult) => !!r && [r.from, r.land, r.end, r.final].every(pt) && lies.includes(r.lie) && int(r.penalty, 0, 2) && typeof r.holed === "boolean" && typeof r.putt === "boolean" && typeof r.note === "string"
+export const okResult = (r: ShotResult) => !!r && [r.from, r.land, r.end, r.final].every(pt) && lies.includes(r.lie) && int(r.penalty, 0, 2) && typeof r.holed === "boolean" && typeof r.putt === "boolean" && typeof r.note === "string"
   && [r.carry, r.total, r.apex, r.bulge].every(finite) && (r.path == null || (Array.isArray(r.path) && r.path.every(pt))) && (r.roll == null || (Array.isArray(r.roll) && r.roll.every(pt))) && (r.impact == null || (pt(r.impact.target) && finite(r.impact.fraction)));
 export function readCheckpoint(st: KV, owner: string, completed: readonly { id: string }[]): RoundCheckpoint | null {
   try {
@@ -42,6 +49,7 @@ export function readCheckpoint(st: KV, owner: string, completed: readonly { id: 
     // A missing tour profile would crash the bag and HUD on startup.
     if (x.id.startsWith("tour-") && !/^tour-[0-3]-.+$/.test(x.id)) return null;
     if (x.id.startsWith("away-")) { const a = awayRound(x.id); if (!a || ev || x.backNine || x.mode !== "day" || x.holes?.length !== a.order.length) return null; }
+    if (duelId(x.id) || x.duel) { const d = readDuel(x.duel); if (!d || d.id !== x.id || d.done || ev || x.mode !== "day" || d.hole !== x.holeIdx || d.players[d.turn].holes.length !== x.holes?.length) return null; x.duel = d; }
     const challenge=arcade[arcadeId(x.id)];
     if (challenge && (ev || x.backNine || x.mode!=="day")) return null;
     if (!Array.isArray(x.holes) || (challenge ? x.holes.length!==challenge.holes.length : ![3, 9, 18].includes(x.holes.length))
@@ -51,10 +59,7 @@ export function readCheckpoint(st: KV, owner: string, completed: readonly { id: 
     if ((n === 3 && !x.dailyDate && awayRound(x.id)?.game !== "road") || x.holes.length < n || !int(x.holeIdx, 0, n - 1)
         || x.holes[x.holeIdx].score !== null) return null;
     const b = x.ball, s = x.setup, c = x.cond, w = c?.wind;
-    if (!b || !pt(b.pos) || !lies.includes(b.lie) || b.holed !== false || !int(b.strokes, 0, 20) || !int(b.putts, 0, 20)
-        || !Array.isArray(b.log) || !b.log.every(l => l && typeof l.text === "string")
-        || !Array.isArray(b.trails) || !b.trails.every(t => Array.isArray(t) && pt(t[0]) && pt(t[1]) && pt(t[2]) && (t[3] == null || finite(t[3])) && (t[4] == null || (pt(t[4].target) && finite(t[4].fraction))))
-        || !b.sg || !["ott","app","arg","putt","total"].every(k => finite(b.sg[k as keyof BallState["sg"]]))
+    if (!okBall(b)
         || !s || !pt(s.aim) || !int(s.clubIdx, 0, 30) || !finite(s.power) || !finite(s.puttFt) || typeof s.manualClub !== "boolean"
         || !w || !pt(w.v) || !finite(w.mph) || !finite(w.tempF)
         || !finite(c.mph) || !finite(c.tempF) || typeof c.label !== "string" || typeof c.hudShort !== "string") return null;

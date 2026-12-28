@@ -179,6 +179,7 @@ const MARK: Record<string, ReactNode> = {
   weekly: <>{P("M13 6h22v12a11 11 0 0 1-22 0z M21 29h6v7h-6z M15 36h18v6H15z")}{S("M13 10H6c0 8 3 11 8 12M35 10h7c0 8-3 11-8 12", 3)}</>,
   club3: <>{S("M10 6l8 30M24 6v30M38 6l-8 30", 3)}{P("M12 35h9v7h-9z M20 35h8v7h-8z M27 35h9v7h-9z")}</>,
   match: <>{T(24, 32, "VS", 23)}{S("M5 8h38M5 41h38", 3)}</>,
+  pass: <>{S("M8 6h16v36H8z", 3)}{S("M13 36h6", 2.5)}{S("M30 17h13M37.500 11l6 6-6 6M43 31H30M35.500 25l-6 6 6 6", 3)}</>,
   skins: <>{[[15, 32], [33, 32], [24, 17]].map(([x, y]) => <g key={x}><circle cx={x} cy={y} r="10" fill="none" stroke="currentColor" strokeWidth="3" />{T(x, y + 5, "S", 13)}</g>)}</>,
   nassau: <>{P("M5 8h11v32H5z M18.500 8h11v32h-11z M32 8h11v32H32z")}{["F", "B", "18"].map((x, i) => <text key={x} x={10.5 + i * 13.5} y={29} textAnchor="middle" fontSize={x.length > 1 ? 9 : 13} fontWeight="800" fontFamily="system-ui, sans-serif" fill="#5a0f1c">{x}</text>)}</>,
   points: <>{T(24, 30, "+3", 23)}{S("M8 38h32", 3)}{S("M8 8h32", 3)}</>,

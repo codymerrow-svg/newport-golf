@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import {registerHooks} from 'node:module';
-registerHooks({resolve(s,c,next){return next(/^\.\.?\/[\w/]+$/.test(s)?s+'.ts':s,c)}});
-const {readCheckpoint,writeCheckpoint,RESUME_KEY,checkpointEvent,checkpointCompletedId}=await import('../src/resume.ts');
+import {build} from 'esbuild';
+await build({entryPoints:['src/resume.ts'],bundle:true,platform:'node',format:'esm',outfile:'/tmp/resume-test.mjs',logLevel:'error'});
+const {readCheckpoint,writeCheckpoint,RESUME_KEY,checkpointEvent,checkpointCompletedId}=await import('file:///tmp/resume-test.mjs');
 const m=new Map(); const st={getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k)};
 const holes=n=>Array.from({length:n},()=>({score:null,putts:null,fir:null,gir:null}));
 const base={v:1, owner:"", id:"round-demo", seed:7, mode:"day", backNine:false, tee:1,

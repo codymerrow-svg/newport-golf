@@ -1,0 +1,117 @@
+// Rounds with friends. Pass and play: 2 to 4 people on one phone. Head to head: two phones, one shot at a time.
+// Everything about the round lives in one plain object, so a closed page, a passed phone or the other phone can pick it up anywhere.
+import { dist, TEES, type BallState, type HoleRec, type Pt, type ShotResult } from "./engine/engine";
+import { DIFFS, fmtToPar } from "./game";
+import { okBall, okResult } from "./resume";
+
+export type DuelGame = "stroke" | "match" | "skins";
+export interface DuelPlayer { name: string; tee: number; diff: number; /** Driver carry, or 0 for the bag on this phone. */ carry: number; holes: HoleRec[]; ball: BallState | null; }
+export interface DuelShot { n: number; by: number; hole: number; strokes: number; text: string; r: ShotResult; }
+export interface Duel {
+  v: 1; id: string; game: DuelGame; seed: number; /** "" is Newport. */ course: string; back: boolean;
+  /** Who goes next: after every shot (farthest from the hole) or once a player finishes the hole. */
+  by: "shot" | "hole";
+  players: DuelPlayer[]; hole: number; turn: number; order: number[];
+  /** Goes up every time the phone (or the turn) changes hands. */ pass: number;
+  /** Goes up with every shot. */ n: number; shots: DuelShot[]; done: boolean;
+  /** Head to head only: the code both phones share, and which player this phone is. The seat never leaves the phone. */
+  code?: string; seat?: number;
+}
+export const DUEL_COLORS = ["#ffffff", "#ffd23f", "#ff8ac2", "#7fd4ff"];
+export const DUEL_GAMES: { id: DuelGame; name: string; line: string }[] = [
+  { id: "stroke", name: "Stroke play", line: "Count every shot. Lowest total wins." },
+  { id: "match", name: "Match play", line: "Win the most holes. It ends when someone can't be caught." },
+  { id: "skins", name: "Skins", line: "Low score alone wins the hole. Ties carry over to the next one." },
+];
+export const duelId = (id: string): boolean => /^(pass|h2h)-/.test(id) || /^away-[a-z0-9]+-stroke0-[a-z0-9]+-(pass|h2h)/.test(id);
+const blank = (n: number): HoleRec[] => Array.from({ length: n }, () => ({ score: null, putts: null, fir: null, gir: null }));
+export const newPlayer = (name: string, tee: number, diff: number, carry: number, n: number): DuelPlayer => ({ name, tee, diff, carry, holes: blank(n), ball: null });
+export function newDuel(x: Pick<Duel, "id" | "game" | "seed" | "course" | "back" | "by"> & { players: DuelPlayer[] }): Duel {
+  return { v: 1, ...x, hole: 0, turn: 0, order: x.players.map((_, i) => i), pass: 0, n: 0, shots: [], done: false };
+}
+export const duelPin = (d: Pick<Duel, "seed">, courseHole: number, pins: number): number => pins ? ((d.seed >>> 4) + courseHole * 2) % pins : 0;
+const tot = (p: DuelPlayer) => p.holes.reduce((t, h) => t + (h.score ?? 0), 0);
+export const toParOf = (p: DuelPlayer, pars: number[]): number => p.holes.reduce((t, h, i) => h.score === null ? t : t + h.score - pars[i], 0);
+
+/** Whose shot it is on this hole, or -1 when everyone has finished it. */
+export function nextUp(d: Duel, cup: Pt): number {
+  const left = d.order.filter((i) => d.players[i].holes[d.hole].score === null); if (!left.length) return -1;
+  if (d.by === "hole") return left.includes(d.turn) && d.players[d.turn].ball ? d.turn : left[0];
+  const tee = left.find((i) => !d.players[i].ball); if (tee !== undefined) return tee;
+  return left.reduce((a, b) => dist(d.players[b].ball!.pos, cup) > dist(d.players[a].ball!.pos, cup) + 1e-6 ? b : a);
+}
+
+export interface Tally { /** Each player's points in this game: strokes to par, holes up, or skins. */ line: string; over: boolean; winners: number[]; /** Winner of each finished hole, or -1 for a tie. */ holes: number[]; skins: number[]; pot: number; up: number; }
+const list = (a: string[]) => a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1];
+export function tally(d: Duel, pars: number[]): Tally {
+  const n = pars.length, ps = d.players, holes: number[] = [], skins = ps.map(() => 0); let pot = 1, up = 0, lastUp = 0, decided = false, left = 0;
+  for (let i = 0; i < n; i++) {
+    const xs = ps.map((p) => p.holes[i]?.score ?? null); if (xs.some((x) => x === null)) break;
+    const low = Math.min(...xs as number[]), w = xs.filter((x) => x === low).length === 1 ? xs.indexOf(low) : -1; holes.push(w);
+    if (w >= 0) { skins[w] += pot; pot = 1; } else pot++;
+    if (!decided) { up += w === 0 ? 1 : w === 1 ? -1 : 0; left = n - i - 1; if (d.game === "match" && Math.abs(up) > left) decided = true; lastUp = up; }
+  }
+  const all = holes.length === n, over = all || decided, nm = ps.map((p) => p.name || "Your friend");
+  if (d.game === "match") {
+    const a = Math.abs(lastUp), who = nm[lastUp > 0 ? 0 : 1];
+    return { line: over ? (a ? `${who} wins ${left ? `${a}&${left}` : `${a} up`}` : "Match halved") : a ? `${who} ${a} up` : "All square", over, winners: over ? (a ? [lastUp > 0 ? 0 : 1] : [0, 1]) : [], holes, skins, pot, up: lastUp };
+  }
+  if (d.game === "skins") {
+    const best = Math.max(...skins), top = skins.flatMap((s, i) => s === best ? [i] : []), s1 = (x: number) => `${x} skin${x === 1 ? "" : "s"}`;
+    return { line: over ? (!best ? "No skins won" : top.length > 1 ? `${list(top.map((i) => nm[i]))} tie at ${s1(best)}` : `${nm[top[0]]} wins with ${s1(best)}`) : `This hole: ${s1(pot)}`, over, winners: over ? (best ? top : ps.map((_, i) => i)) : [], holes, skins, pot, up: lastUp };
+  }
+  const t = ps.map((p) => p.holes.slice(0, over ? n : holes.length).reduce((a, x, i) => a + (x.score ?? pars[i]) - pars[i], 0)), best = Math.min(...t), top = t.flatMap((x, i) => x === best ? [i] : []);
+  const next = Math.min(...t.filter((x) => x > best), Infinity);
+  return { line: over ? (top.length > 1 ? `${list(top.map((i) => nm[i]))} tie at ${fmtToPar(best)}` : `${nm[top[0]]} wins by ${next - best}`) : top.length === ps.length ? "All tied" : top.length > 1 ? `${list(top.map((i) => nm[i]))} lead` : `${nm[top[0]]} leads by ${next - best}`, over, winners: over ? top : [], holes, skins, pot, up: lastUp };
+}
+/** One short value per player for the strip and the board. */
+export function standingOf(d: Duel, t: Tally, i: number, pars: number[]): string {
+  return d.game === "skins" ? `${t.skins[i]}` : d.game === "match" ? (t.up === 0 ? "AS" : (t.up > 0) === (i === 0) ? `${Math.abs(t.up)} up` : `${Math.abs(t.up)} dn`) : fmtToPar(toParOf(d.players[i], pars));
+}
+export function holeLine(d: Duel, t: Tally, hole: number): string {
+  const w = t.holes[hole]; if (w === undefined) return "";
+  const nm = d.players[w]?.name || "Your friend";
+  if (d.game === "skins") { let pot = 1; for (let i = hole - 1; i >= 0 && t.holes[i] < 0; i--) pot++; return w < 0 ? (hole === d.players[0].holes.length - 1 ? "Tied. Nobody takes the last skin." : "Tied, so it carries over.") : `${nm} takes ${pot} skin${pot > 1 ? "s" : ""}`; }
+  return w < 0 ? "Hole tied" : `${nm} wins the hole`;
+}
+
+/** A shot has come to rest. Returns the round with the next player up; `holeOver` when everyone has finished the hole. */
+export function afterShot(d: Duel, shot: { r: ShotResult; text: string; ball: BallState; rec: HoleRec | null }, cup: Pt, pars: number[]): { d: Duel; holeOver: boolean } {
+  const me = d.turn, players = d.players.map((p, i) => i !== me ? p : { ...p, ball: shot.rec ? null : shot.ball, holes: shot.rec ? p.holes.map((x, k) => k === d.hole ? shot.rec! : x) : p.holes });
+  const shots = [...d.shots, { n: d.n + 1, by: me, hole: d.hole, strokes: shot.rec?.score ?? shot.ball.strokes, text: shot.text, r: shot.r }].slice(-8);
+  let next: Duel = { ...d, players, shots, n: d.n + 1 };
+  const up = nextUp(next, cup);
+  if (up >= 0) return { d: up === me ? next : { ...next, turn: up, pass: d.pass + 1 }, holeOver: false };
+  const t = tally(next, pars); if (t.over) return { d: { ...next, done: true }, holeOver: true };
+  // Low score tees off first; a tie keeps the old order.
+  const sc = (i: number) => players[i].holes[d.hole].score as number, order = d.order.slice().sort((a, b) => sc(a) - sc(b) || d.order.indexOf(a) - d.order.indexOf(b));
+  next = { ...next, hole: d.hole + 1, order, turn: order[0], pass: d.pass + 1 };
+  return { d: next, holeOver: true };
+}
+
+const int = (n: unknown, lo: number, hi: number): n is number => typeof n === "number" && Number.isInteger(n) && n >= lo && n <= hi;
+const flag = (b: unknown) => b === null || typeof b === "boolean";
+/** Checks a round that came from storage or from the other phone. Anything odd is thrown out whole. */
+export function readDuel(x: unknown): Duel | null {
+  try {
+    const d = x as Duel; if (!d || d.v !== 1 || typeof d.id !== "string" || !/^[a-zA-Z0-9-]{1,80}$/.test(d.id) || !duelId(d.id) || !DUEL_GAMES.some((g) => g.id === d.game) || !int(d.seed, 0, 2 ** 31) || typeof d.course !== "string" || !/^[a-z0-9]{0,20}$/.test(d.course)) return null;
+    if (typeof d.back !== "boolean" || typeof d.done !== "boolean" || !["shot", "hole"].includes(d.by) || !Array.isArray(d.players) || d.players.length < 2 || d.players.length > 4 || (d.game === "match" && d.players.length !== 2)) return null;
+    const n = d.players[0].holes?.length; if (n !== 9 && n !== 18) return null;
+    for (const p of d.players) {
+      if (typeof p.name !== "string" || p.name.length > 14 || !int(p.tee, 0, TEES.length - 1) || !int(p.diff, 0, DIFFS.length - 1) || !int(p.carry, 0, 340) || !Array.isArray(p.holes) || p.holes.length !== n) return null;
+      if (!p.holes.every((h) => h && (h.score === null || int(h.score, 1, 20)) && (h.putts === null || int(h.putts, 0, 20)) && flag(h.fir) && flag(h.gir)) || (p.ball !== null && !okBall(p.ball))) return null;
+    }
+    const k = d.players.length;
+    if (!int(d.hole, 0, n - 1) || !int(d.turn, 0, k - 1) || !Array.isArray(d.order) || d.order.length !== k || new Set(d.order).size !== k || !d.order.every((i) => int(i, 0, k - 1)) || !int(d.pass, 0, 1e6) || !int(d.n, 0, 1e6)) return null;
+    if (!d.done && d.players[d.turn].holes[d.hole].score !== null) return null;
+    if (!Array.isArray(d.shots) || d.shots.length > 8 || !d.shots.every((s) => s && int(s.n, 1, 1e6) && int(s.by, 0, k - 1) && int(s.hole, 0, n - 1) && int(s.strokes, 0, 20) && typeof s.text === "string" && s.text.length <= 200 && okResult(s.r))) return null;
+    if (d.code !== undefined && !/^[A-Z2-9]{6}$/.test(d.code) || d.seat !== undefined && !int(d.seat, 0, 1)) return null;
+    return d;
+  } catch { return null; }
+}
+/** What the other phone gets: the round without this phone's seat, numbers trimmed. */
+export const packDuel = (d: Duel): string => JSON.stringify({ ...d, seat: undefined, players: d.players.map((p) => ({ ...p, ball: p.ball && { ...p.ball, log: p.ball.log.slice(0, 4), trails: p.ball.trails.slice(-4) } })) }, (_, v) => typeof v === "number" ? Math.round(v * 1e3) / 1e3 : v);
+export const totalOf = tot;
+export function shareLine(d: Duel, t: Tally, pars: number[], place: string): string {
+  return `${DUEL_GAMES.find((g) => g.id === d.game)!.name} at ${place}: ${t.line}. ${d.players.map((p) => `${p.name || "Friend"} ${d.game === "match" ? t.holes.filter((w) => w === d.players.indexOf(p)).length + " holes" : d.game === "skins" ? t.skins[d.players.indexOf(p)] : `${tot(p)} (${fmtToPar(toParOf(p, pars))})`}`).join(", ")}.`;
+}
