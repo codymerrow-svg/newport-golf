@@ -9,24 +9,24 @@ import { fmtDate } from "./season";
 import { colorOf, loadWeek, ranked, thisWeek, weekBefore, weekCourse, winners, type Placed, type WeekRow } from "./weeklyOpen";
 
 export const weekPlace = (w: string): string => { const c = weekCourse(w); return c ? awayCourse(c)?.name ?? "Play Away" : "Newport"; };
-const thru = (r: WeekRow) => r.t === 18 ? "F" : r.t ? String(r.t) : "–", score = (r: WeekRow) => r.t ? fmtToPar(r.p) : "–";
+const thru = (r: WeekRow) => r.f || r.t === 18 ? "F" : r.t ? String(r.t) : "–", score = (r: WeekRow) => r.t ? fmtToPar(r.p) : "–";
 const names = (l: WeekRow[]) => l.length < 2 ? l[0]?.n ?? "" : l.length > 3 ? `${l.length} players` : l.slice(0, -1).map((r) => r.n).join(", ") + " and " + l[l.length - 1].n;
 /** The leaders, plus this player when they're further down. */
 const near = (all: Placed[], me: string, n: number): Placed[] => { const top = all.slice(0, n), mine = all.find((x) => x.r.k === me); return !mine || top.includes(mine) ? top : [...top.slice(0, n - 1), mine]; };
 
-export function WeekStrip({ rows, me, open, left, away }: { rows: WeekRow[]; me: string; open: () => void; left: boolean; away: boolean }) {
-  return <button type="button" className={"tower duel-strip own" + (left ? " left" : "") + (away ? " gone" : "")} onClick={open} tabIndex={away ? -1 : undefined} aria-label="Newport Weekly leaderboard. Tap to open it.">
+export function WeekStrip({ rows, me, open, left, away, title = "Newport Weekly" }: { title?: string; rows: WeekRow[]; me: string; open: () => void; left: boolean; away: boolean }) {
+  return <button type="button" className={"tower duel-strip own" + (left ? " left" : "") + (away ? " gone" : "")} onClick={open} tabIndex={away ? -1 : undefined} aria-label={`${title} leaderboard. Tap to open it.`}>
     {near(ranked(rows), me, 4).map((x) => <span key={x.r.k} className={x.r.k === me ? "you" : ""} style={{ background: x.r.k === me && !x.r.b ? "#d81f46" : colorOf(x.r, x.i) }}><i>{x.at || "–"}</i><em>{x.r.n}</em><u>{thru(x.r)}</u><b>{score(x.r)}</b></span>)}</button>;
 }
 /** After a hole: where everyone stands. Moves on by itself. */
-export function WeekCover({ rows, me, week, hole, made, next, ready }: { rows: WeekRow[]; me: string; week: string; hole: { n: number; par: number }; made: number; next: number; ready: () => void }) {
+export function WeekCover({ rows, me, week, hole, made, next, ready, cup }: { /** A group tournament instead of the weekly one. */ cup?: { name: string; course: string }; rows: WeekRow[]; me: string; week: string; hole: { n: number; par: number }; made: number; next: number; ready: () => void }) {
   const end = useRef(ready); end.current = ready; useEffect(() => { const k = setTimeout(() => end.current(), 3800); return () => clearTimeout(k); }, []);
-  const all = ranked(rows), mine = all.find((x) => x.r.k === me), head = wordFor(made, hole.par), c = weekCourse(week), out = all.filter((x) => x.r.t).length;
-  return <div className="hole-board duel-board week-board" role="dialog" aria-modal="true" aria-label={`${head}. Newport Weekly leaderboard`} onClick={() => end.current()} style={c ? { background: `linear-gradient(${awayCourse(c)?.c1 ?? "#1c2750"}, #0b1022 46%)` } : undefined}>
+  const all = ranked(rows), mine = all.find((x) => x.r.k === me), head = wordFor(made, hole.par), c = cup ? cup.course : weekCourse(week), out = all.filter((x) => x.r.t).length;
+  return <div className="hole-board duel-board week-board" role="dialog" aria-modal="true" aria-label={`${head}. ${cup?.name ?? "Newport Weekly"} leaderboard`} onClick={() => end.current()} style={c ? { background: `linear-gradient(${awayCourse(c)?.c1 ?? "#1c2750"}, #0b1022 46%)` } : undefined}>
     <img src={`./road/hero/${c || "newport"}.webp`} alt="" onError={(e) => { e.currentTarget.style.visibility = "hidden"; }} />
-    <div className="db-top"><small><ModeMark id="weekly" size={26} />Newport Weekly, hole {hole.n}, par {hole.par}</small><h2 className={head.length > 11 ? "long" : ""}>{head}</h2></div>
+    <div className="db-top"><small><ModeMark id="weekly" size={26} />{cup?.name ?? "Newport Weekly"}, hole {hole.n}, par {hole.par}</small><h2 className={head.length > 11 ? "long" : ""}>{head}</h2></div>
     <p className="hb-bar">{mine?.at ? (out > 1 ? `You're ${mine.at} of ${out}` : "First on the board") : "Leaderboard"}</p>
-    <ol className="duel-hole">{near(all, me, 6).map((x, i) => <li key={x.r.k} className={x.r.k === me ? "you" : ""} style={{ "--i": i, "--from": 0 } as React.CSSProperties}><div style={{ background: x.r.k === me && !x.r.b ? "#d81f46" : colorOf(x.r, x.i) }}><i>{x.at || "–"}</i><span>{x.r.n}</span><em>{x.r.t === 18 ? "F" : x.r.t ? `thru ${x.r.t}` : ""}</em><b>{score(x.r)}</b></div></li>)}</ol>
+    <ol className="duel-hole">{near(all, me, 6).map((x, i) => <li key={x.r.k} className={x.r.k === me ? "you" : ""} style={{ "--i": i, "--from": 0 } as React.CSSProperties}><div style={{ background: x.r.k === me && !x.r.b ? "#d81f46" : colorOf(x.r, x.i) }}><i>{x.at || "–"}</i><span>{x.r.n}</span><em>{x.r.f || x.r.t === 18 ? "F" : x.r.t ? `thru ${x.r.t}` : ""}</em><b>{score(x.r)}</b></div></li>)}</ol>
     <button type="button" className="hb-go" onClick={(e) => { e.stopPropagation(); end.current(); }}>Play {next}</button></div>;
 }
 export function WeekPage({ me, rows: known, busy, play, signIn, msg, playing }: { /** Name key when signed in. */ me: string; /** Newest board this phone has, mid-round. */ rows: WeekRow[] | null; busy: boolean; play: () => void; signIn: () => void; msg: string; /** This week's round is open on this phone. */ playing: boolean }) {

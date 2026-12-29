@@ -8,7 +8,7 @@ import { newDuel, newPlayer, toParOf, type Duel } from "./duel";
 import { pull, push, readDoc, writeDoc, type Seen } from "./duelnet";
 import { weekKey } from "./weekly";
 
-export interface WeekRow { /** Name key. */ k: string; n: string; /** Strokes to par. */ p: number; /** Holes finished. */ t: number; b?: Band; }
+export interface WeekRow { /** Name key. */ k: string; n: string; /** Strokes to par. */ p: number; /** Holes finished. */ t: number; b?: Band; /** Finished, in a shorter round. */ f?: true; }
 export interface WeekBoard { rows: WeekRow[]; ver: string; }
 export const WEEK_TEE = 1, WEEK_DIFF = 2, WEEK_CARRY = 250, WEEK_RE = /^20\d\d-\d\d-\d\d$/;
 /** Weeks turn over at midnight Sunday in Newport, wherever the player is. */

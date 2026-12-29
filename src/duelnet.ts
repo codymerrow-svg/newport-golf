@@ -2,6 +2,8 @@
 // that only travels in the invite link. A three-digit number points to it until a friend joins, then the number is free for someone else.
 // Only the player whose turn it is writes, and only over the exact version they last saw, so the two phones can't overwrite each other.
 import { myBand, okBand, setMyBand } from "./bands";
+import { mergeCups, myCups } from "./cup";
+import { okTracer, pickedTracer, setTracer } from "./tracer";
 import { keepCoins, wonCoins, okCoin, pickedCoin, setMyCoin } from "./coin";
 import { clocks, freeSeat, mergeOwn, packDuel, readDuel, rematchOf, withdraw, type Duel, type Result, type Tab } from "./duel";
 
@@ -35,7 +37,7 @@ const ageOf = (s: Slot): number => Date.now() + skew - (Date.parse(s.ver) || s.a
 /** Takes a free three-digit number for a match that is already saved. One whose match is still open, or can't be checked, is left alone. */
 export async function claimPin(code: string, pick = newPin): Promise<string> {
   for (let i = 0; i < 12; i++) {
-    const pin = pick(), s = await slot(pin); if (s?.code && s.code !== code) { const age = ageOf(s); if (age < PIN_LIFE) { let m: Seen | null; try { m = await pull(s.code); } catch { continue; } if (m ? freeSeat(m.d) >= 0 : age < 300_000) continue; } }
+    const pin = pick(), s = await slot(pin); if (s?.code && s.code !== code) { const age = ageOf(s); if (age < PIN_LIFE) { let m: Seen | null; try { m = await pull(s.code); } catch { continue; } if (m ? freeSeat(m.d) >= 0 : age < 300_000 || !!(await readDoc("group-cup|" + s.code).catch(() => null))) continue; } }
     if (await write("invite|" + pin, JSON.stringify({ code, at: Date.now() }), s ? s.ver : null) !== "moved") return pin;
   }
   throw new Error("h2h busy");
@@ -115,12 +117,12 @@ export function records(): Tab[] {
 }
 export const dropMatch = (code: string): void => { try { localStorage.setItem(KEY, JSON.stringify(matches().filter((x) => x.code !== code))); } catch { /* optional */ } };
 /** Matches and record as text, to travel with a signed-in profile. */
-export const packStore = (): string => JSON.stringify({ m: matches(), r: book(), b: myBand(), k: pickedCoin(), e: wonCoins() });
+export const packStore = (): string => JSON.stringify({ m: matches(), r: book(), b: myBand(), k: pickedCoin(), e: wonCoins(), t: pickedTracer(), c: myCups() });
 export function mergeStore(text: string | undefined): void {
   try {
-    const x = JSON.parse(text || "{}") as { m?: Match[]; r?: Book; b?: unknown; k?: unknown; e?: unknown }, all = new Map(matches().map((m) => [m.code, m]));
+    const x = JSON.parse(text || "{}") as { m?: Match[]; r?: Book; b?: unknown; k?: unknown; e?: unknown; t?: unknown; c?: unknown }, all = new Map(matches().map((m) => [m.code, m]));
     for (const m of Array.isArray(x.m) ? x.m : []) { if (!m || !okCode(m.code) || ![0, 1, 2, 3].includes(m.seat) || typeof m.vs !== "string") continue; const h = all.get(m.code); all.set(m.code, h ? { ...m, ...h, done: h.done || !!m.done, seen: h.seen || !!m.seen } : m); }
-    if (okBand(x.b) && !myBand()) setMyBand(x.b); keepCoins(x.e); if (okCoin(x.k) && !pickedCoin()) setMyCoin(x.k);
+    if (okBand(x.b) && !myBand()) setMyBand(x.b); keepCoins(x.e); mergeCups(x.c); if (okTracer(x.t) && pickedTracer() === undefined) setTracer(x.t); if (okCoin(x.k) && !pickedCoin()) setMyCoin(x.k);
     localStorage.setItem(KEY, JSON.stringify([...all.values()].sort((a, b) => b.at - a.at).slice(0, 24))); if (x.r && typeof x.r === "object" && !Array.isArray(x.r)) localStorage.setItem(REC, JSON.stringify({ ...x.r, ...book() }));
   } catch { /* what's on this phone stays */ }
 }

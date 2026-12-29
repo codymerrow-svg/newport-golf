@@ -1,6 +1,7 @@
 // The hole map: drawn course from OSM geometry (no satellite tiles), aim, dispersion, putt read, ball flight.
 // Draws on demand only (no idle loop). Aim drags live in refs and redraw once per frame; the parent
 // hears about the aim once, on release.
+import { tracerEdge } from "./tracer";
 import { drawLandscape } from "./landscape-draw";
 import { useEffect, useRef } from "react";
 import {
@@ -34,7 +35,7 @@ interface Props {
   /** True when the small leaderboard should sit on the left, because the pin, ball or aim is up in the right corner. */ onSide?: (left: boolean) => void;
   /** Moving scenery: flag, clouds, water. */ scenery?: boolean; rain?: boolean; gust?: number;
   onImpact?: (stage: "land" | "cup", lie: Lie) => void;
-  flight: Flight | null; onFlightDone: () => void; onAim: (p: Pt, ft?: number) => void; onPuttPreview?: (ft: number | null) => void; /** The line being dragged just found the hole. */ onLine?: () => void; showRead: boolean; puttReadMode: PuttReadMode; ballColor?: string; night?: boolean; frozen?: boolean; zoom?: number; meter?: boolean; /** Nothing to aim: hides the aim and ignores touches. */ still?: boolean; /** Friends' balls lying on this hole. */ others?: { pos: Pt; color: string; name: string }[];
+  flight: Flight | null; onFlightDone: () => void; onAim: (p: Pt, ft?: number) => void; onPuttPreview?: (ft: number | null) => void; /** The line being dragged just found the hole. */ onLine?: () => void; showRead: boolean; puttReadMode: PuttReadMode; ballColor?: string; /** Shot tracer color, or "" for the classic line. */ tracer?: string; night?: boolean; frozen?: boolean; zoom?: number; meter?: boolean; /** Nothing to aim: hides the aim and ignores touches. */ still?: boolean; /** Friends' balls lying on this hole. */ others?: { pos: Pt; color: string; name: string }[];
 }
 type Impact = { stage: "land" | "cup"; lie: Lie; pos: Pt; at: number };
 const IMPACT_MS = 320;
@@ -314,7 +315,7 @@ export default function MapCanvas(p: Props) {
 
     const club = P.clubs[P.s.clubIdx]; const putt = club.id === "P"; const ball = P.ball;
     // past shots this hole
-    ctx.strokeStyle = P.h.g.hole.tour28 ? "#ff8b30" : "rgba(255,255,255,0.55)"; ctx.lineWidth = 1.5; ctx.setLineDash([]);
+    ctx.strokeStyle = P.tracer || (P.h.g.hole.tour28 ? "#ff8b30" : "rgba(255,255,255,0.55)"); ctx.lineWidth = 1.5; ctx.setLineDash([]); ctx.globalAlpha = P.tracer ? .75 : 1;
     const traceAir = (from: Pt, land: Pt, bulge: number, until = 1) => {
       ctx.moveTo(X(from), Y(from));
       for (let j = 1; j <= 20; j++) {
@@ -330,6 +331,7 @@ export default function MapCanvas(p: Props) {
       if (impact) ctx.lineTo(X(land), Y(land));
       ctx.lineTo(X(end), Y(end)); ctx.stroke();
     }
+    ctx.globalAlpha = 1;
     if (P.onSide && !P.flight) { // keep the leaderboard off the pin, the ball and the aim point
       const near = [P.h.cup, ball.pos, aimRef.current || P.s.aim].map((q) => [X(q), Y(q)]).filter((q) => q[1] < 240), left = near.some((q) => q[0] > W - 172) && !near.some((q) => q[0] < 172) || (putt && dist(ball.pos, P.h.cup) < 32);
       if (sideRef.current !== left) { sideRef.current = left; setTimeout(() => propsRef.current.onSide?.(left), 0); }
@@ -457,10 +459,10 @@ speedLine(ctx, aimLine(pr.path, pr.holed).map((q) => [X(q), Y(q)]), pr.holed);
           bp=p;lift=height(p,z)
           pts.push([X(p),j===0?Y(p):Y(p)-lift])
         }
-        const coreColor=P.frozen?'#142d55':'#ffffff' // one thin line, the way a broadcast draws it
+        const coreColor=P.tracer||(P.frozen?'#142d55':'#ffffff'),edge=P.tracer?tracerEdge(P.tracer):P.frozen?'rgba(255,255,255,.7)':'rgba(4,29,23,.42)' // one thin line, the way a broadcast draws it
         ctx.beginPath()
         for(let j=0;j<pts.length;j++){if(j===0)ctx.moveTo(pts[j][0],pts[j][1]);else ctx.lineTo(pts[j][0],pts[j][1])}
-        ctx.strokeStyle=P.frozen?'rgba(255,255,255,.7)':'rgba(4,29,23,.42)';ctx.lineWidth=4.2;ctx.stroke()
+        ctx.strokeStyle=edge;ctx.lineWidth=4.2;ctx.stroke()
         ctx.strokeStyle=coreColor;ctx.lineWidth=2.1;ctx.stroke()
         if(u===1){
           const dx=r.end[0]-r.land[0],dy=r.end[1]-r.land[1]
@@ -472,7 +474,7 @@ speedLine(ctx, aimLine(pr.path, pr.holed).map((q) => [X(q), Y(q)]), pr.holed);
           ctx.beginPath();ctx.moveTo(X(r.land),Y(r.land))
           if(rl&&rl.length>1){const n=Math.floor(ease*(rl.length-1));for(let i=1;i<=n;i++)ctx.lineTo(X(rl[i]),Y(rl[i]))}
           ctx.lineTo(X(bp),Y(bp))
-          ctx.strokeStyle='rgba(4,29,23,.42)';ctx.lineWidth=4.2;ctx.stroke();ctx.strokeStyle=coreColor;ctx.globalAlpha=.8;ctx.lineWidth=2.1;ctx.stroke();ctx.globalAlpha=1
+          ctx.strokeStyle=P.tracer?edge:'rgba(4,29,23,.42)';ctx.lineWidth=4.2;ctx.stroke();ctx.strokeStyle=coreColor;ctx.globalAlpha=.8;ctx.lineWidth=2.1;ctx.stroke();ctx.globalAlpha=1
         }
         if(r.carry>=30){ // height and distance, counting up beside the shot
           if(!labelY.current)labelY.current=(document.querySelector('.hud')?.getBoundingClientRect().bottom??96)-cv.getBoundingClientRect().top+24

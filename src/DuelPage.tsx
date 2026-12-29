@@ -8,6 +8,8 @@ import { clocks, imIn, DUEL_COLORS, DUEL_GAMES, freeSeat, holeLine, isIn, MAX_OW
 import { quitMatch, serverNow, settleLate, claimPin, cleanCode, dropMatch, findPin, flushOut, matches, newCode, noteMatch, noteResult, okCode, okPin, patchMatch, pull, push, records, type Seen } from "./duelnet";
 import { GAME_URL } from "./Share";
 import { CoursePick, HZ30, PlaceButton } from "./CoursePick";
+import { loadCup } from "./cup";
+import { pickedTracer } from "./tracer";
 import { BandPick, BANDS, bandsOf, myBand, okBand, setMyBand, type Band } from "./bands";
 import { lineOf, muted, SAY, setMuted } from "./say";
 import { fmtDate } from "./season";
@@ -19,30 +21,30 @@ export const duelPlace = (d: Pick<Duel, "course" | "map">): string => d.course ?
 export const holeNow = (d: Duel, i: number): string => { const k = d.players[i].holes.findIndex((h) => h.score === null); return k < 0 ? "" : String((d.course ? awayRound(d.id)?.order[k] ?? k : (d.back ? 9 : 0) + k) + 1); };
 const Dot = ({ i }: { i: number }) => <i className="duel-dot" style={{ background: DUEL_COLORS[i] }} aria-hidden="true" />;
 export interface Where { course: string; layout: AwayLayout; }
-const count = (w: Where) => w.layout === "quick" ? 3 : w.layout === "twice" ? 18 : w.layout === "all" ? (!local(w.course) ? awayCourse(w.course)?.holes ?? 18 : 18) : 9;
+export const count = (w: Where) => w.layout === "quick" ? 3 : w.layout === "twice" ? 18 : w.layout === "all" ? (!local(w.course) ? awayCourse(w.course)?.holes ?? 18 : 18) : 9;
 /** Newport's own ground, today's or 2030's. */
-const local = (course: string) => !course || course === HZ30, whereOf = (w: Where) => local(w.course) ? { course: "", ...(w.course ? { map: 2030 as const } : {}) } : { course: w.course };
+export const local = (course: string) => !course || course === HZ30, whereOf = (w: Where) => local(w.course) ? { course: "", ...(w.course ? { map: 2030 as const } : {}) } : { course: w.course };
 const layouts = (course: string): [AwayLayout, string][] => course && awayCourse(course)?.holes === 9 ? [["all", "9 holes"], ["twice", "18, twice round"]] : [...(!local(course) ? [] : [["quick", "3 holes"] as [AwayLayout, string]]), ["front", "Front 9"], ["back", "Back 9"], ["all", "18 holes"]];
 const tag = () => Math.random().toString(36).slice(2, 10);
 export const idFor = (w: Where, kind: "pass" | "h2h", t: string) => !local(w.course) ? awayId(w.course, "stroke", 0, w.layout) + kind + t : `${kind}-${t}`;
 const seed = () => Math.floor(Math.random() * 1e9);
-const backOf = (w: Where) => local(w.course) && w.layout === "back";
+export const backOf = (w: Where) => local(w.course) && w.layout === "back";
 
-function Seg<T extends string>({ value, set, options, label }: { value: T; set: (v: T) => void; options: readonly (readonly [T, string])[]; label: string }) {
+export function Seg<T extends string | number>({ value, set, options, label }: { value: T; set: (v: T) => void; options: readonly (readonly [T, string])[]; label: string }) {
   return <div className="seg duel-seg" role="group" aria-label={label}>{options.map(([k, l]) => <button key={k} type="button" className={value === k ? "on" : ""} aria-pressed={value === k} onClick={() => set(k)}>{l}</button>)}</div>;
 }
-function WherePick({ w, set, browse }: { w: Where; set: (w: Where) => void; browse: () => void }) {
+export function WherePick({ w, set, browse }: { w: Where; set: (w: Where) => void; browse: () => void }) {
   return <><h4>Where</h4><PlaceButton id={w.course} go={browse} change />
     <Seg label="Holes" value={w.layout} set={(layout) => set({ ...w, layout })} options={layouts(w.course)} /></>;
 }
-const Browse = ({ w, set, back }: { w: Where; set: (w: Where) => void; back: () => void }) => <CoursePick value={w.course} back={back} pick={(c) => { set({ course: c, layout: !local(c) && awayCourse(c)?.holes === 9 ? "all" : layouts(c).some(([l]) => l === w.layout) ? w.layout : "front" }); back(); }} />;
+export const Browse = ({ w, set, back }: { w: Where; set: (w: Where) => void; back: () => void }) => <CoursePick value={w.course} back={back} pick={(c) => { set({ course: c, layout: !local(c) && awayCourse(c)?.holes === 9 ? "all" : layouts(c).some(([l]) => l === w.layout) ? w.layout : "front" }); back(); }} />;
 const Pick = ({ label, value, set, children }: { label: string; value: number; set: (n: number) => void; children: ReactNode }) => <label><small>{label}</small><select value={value} onChange={(e) => set(+e.target.value)}>{children}</select></label>;
 const teeOptions = TEES.map((t, i) => <option key={t} value={i}>{t}</option>), diffOptions = DIFFS.map((d, i) => <option key={d} value={i}>{d}</option>);
 const CARRY = Array.from({ length: 21 }, (_, i) => 120 + i * 10);
 
 interface Row { name: string; tee: number; diff: number; carry: number; band?: Band; }
 const Swatch = ({ c, on, go, label }: { c: number; on: boolean; go: () => void; label: string }) => <button type="button" className="band-sw" style={{ background: BANDS[c][1] }} aria-expanded={on} aria-label={label} onClick={go} />;
-const mineBand = (): { band?: Band } => { const b = myBand(); return b ? { band: b } : {}; };
+const mineBand = (): { band?: Band; tr?: number } => { const b = myBand(), tr = pickedTracer(); return { ...(b ? { band: b } : {}), ...(tr ? { tr } : {}) }; };
 const bandOf = (r: Row, i: number): Band => r.band ?? (i === 0 ? myBand() : undefined) ?? [[0, 4], [4, 6], [6, 9], [9, 0]][i] as Band;
 const lastRows = (): Row[] => { try { const x = JSON.parse(localStorage.getItem(KEY) || "[]") as Row[]; return Array.isArray(x) && x.length >= 2 && x.length <= 4 && x.every((r) => r && typeof r.name === "string" && [0, 1, 2].includes(r.tee) && [0, 1, 2, 3].includes(r.diff) && (r.carry === 0 || CARRY.includes(r.carry)) && (r.band === undefined || okBand(r.band))) ? x : []; } catch { return []; } };
 
@@ -117,7 +119,14 @@ function matchLine(d: Duel): string {
 }
 const pars0 = (d: Duel): number[] => { const g = (d.course ? awayGeos(d.course) : dayGeos()).map((x) => x.hole.par), o = d.course ? awayRound(d.id)?.order ?? [] : d.players[0].holes.map((_, i) => (d.back ? 9 : 0) + i); return o.map((i) => g[i] ?? 4); };
 
-export interface MatchState { code: string; vs: string; line: string; own: boolean; at: number; done: boolean; joined: boolean; /** What it wants from this player, if anything. */ wants: "" | "turn" | "play" | "result"; }
+/** One line of a match's scoreboard. */
+export interface MatchRow { n: string; c: string; me: boolean; info: string; s: string; }
+export interface MatchState { /** Days left, if it's getting close. */ note: string; about: string; rows: MatchRow[]; code: string; vs: string; line: string; own: boolean; at: number; done: boolean; joined: boolean; /** What it wants from this player, if anything. */ wants: "" | "turn" | "play" | "result"; }
+function rowsOf(d: Duel): MatchRow[] {
+  const own = d.by === "own", pars = pars0(d), v = visible(d), t = tally(v, pars), me = d.seat ?? 0, secret = !!d.hide && !d.done, col = bandsOf(d);
+  return (secret ? d.players.map((_, i) => i) : ranked(v, t, pars)).filter((i) => d.players[i].name).map((i) => { const p = d.players[i], h = holeNow(d, i); return { n: p.name, c: col[i], me: i === me, info: d.done || p.out ? "" : own ? h ? `on ${h}` : "Done" : i === d.turn ? "up next" : "", s: secret && i !== me ? "–" : secret ? fmtToPar(toParOf(p, pars)) : standingOf(v, t, i, pars) }; });
+}
+const aboutOf = (d: Duel): string => `${DUEL_GAMES.find((g) => g.id === d.game)?.name ?? "Match"}, ${duelPlace(d)}`;
 /** Looks up every open match, and recent finished ones in case a friend wants a rematch. */
 export async function matchStates(skip = ""): Promise<MatchState[]> {
   await flushOut(skip).catch(() => {}); const out: MatchState[] = [], day = 864e5;
@@ -125,31 +134,14 @@ export async function matchStates(skip = ""): Promise<MatchState[]> {
     const s0 = await pull(m.code); if (!s0) continue; const since = Date.parse(s0.ver), s = await settleLate(s0), d = seated(s.d, m.seat), gone = d.done || !!d.players[m.seat].out; if (d.course) await loadAway(d.course); const vs = othersOf(d) || m.vs;
     if (d.done) { noteResult(m.code, resultsFor(d, pars0(d))); patchMatch(m.code, { vs, done: true, next: d.next, line: matchLine(d) }); if (d.next && !matches().some((x) => x.code === d.next)) noteMatch({ code: d.next, seat: m.seat, vs, at: Date.now(), done: false }); }
     else if (vs !== m.vs) patchMatch(m.code, { vs });
-    out.push({ code: m.code, vs, own: d.by === "own", at: m.at, done: gone, joined: !!othersOf(d), line: matchLine(d) + (gone ? "" : daysLeft(d, since)), wants: d.done ? (m.seen ? "" : "result") : !othersOf(d) ? "" : d.by === "own" ? (imIn(d) ? "" : "play") : d.turn === m.seat ? "turn" : "" });
-    if (d.next && !out.some((x) => x.code === d.next)) { const r = await pull(d.next); if (r && !r.d.done) { const x = seated(r.d, m.seat); out.push({ code: d.next, vs, own: x.by === "own", at: Date.now(), done: false, joined: true, line: matchLine(x), wants: x.by === "own" ? (isIn(x.players[m.seat]) ? "" : "play") : x.turn === m.seat ? "turn" : "" }); } }
+    out.push({ code: m.code, vs, own: d.by === "own", at: m.at, done: gone, joined: !!othersOf(d), line: matchLine(d) + (gone ? "" : daysLeft(d, since)), note: gone ? "" : daysLeft(d, since).slice(2), about: aboutOf(d), rows: rowsOf(d), wants: d.done ? (m.seen ? "" : "result") : !othersOf(d) ? "" : d.by === "own" ? (imIn(d) ? "" : "play") : d.turn === m.seat ? "turn" : "" });
+    if (d.next && !out.some((x) => x.code === d.next)) { const r = await pull(d.next); if (r && !r.d.done) { const x = seated(r.d, m.seat); out.push({ code: d.next, vs, own: x.by === "own", at: Date.now(), done: false, joined: true, line: matchLine(x), note: "", about: aboutOf(x), rows: rowsOf(x), wants: x.by === "own" ? (isIn(x.players[m.seat]) ? "" : "play") : x.turn === m.seat ? "turn" : "" }); } }
   } catch { break; }
   const seen = new Set<string>(); return out.filter((x) => !seen.has(x.code) && seen.add(x.code));
 }
-const RecordList = ({ rows }: { rows: Tab[] }) => rows.length ? <><h4>Your record</h4><ul className="duel-rec">{rows.slice(0, 8).map((r) => <li key={r.name}>{recordLine(r)}</li>)}</ul></> : null;
+export const RecordList = ({ rows }: { rows: Tab[] }) => rows.length ? <><h4>Your record</h4><ul className="duel-rec">{rows.slice(0, 8).map((r) => <li key={r.name}>{recordLine(r)}</li>)}</ul></> : null;
 
-/** The to-do list on the Multiplayer page: matches waiting on you first, then the ones you're waiting on, then results. */
-export function MatchHub({ gone, states, open, busy, tick, plays, play, pass }: { /** Invites from friends. */ plays: { code: string; name: string }[]; play: (code: string) => void; pass: (code: string) => void; states: MatchState[]; open: (code: string) => void; busy: boolean; tick: number; /** A match was quit from here. */ gone: (code: string) => void }) {
-  const [, redraw] = useState(tick), st = new Map(states.map((s) => [s.code, s])), rank = (c: string) => { const s = st.get(c); return s?.wants === "turn" ? 0 : s?.wants === "play" ? 1 : s?.wants === "result" ? 2 : s && !s.done ? 3 : 4; };
-  const all = matches().map((m) => ({ m, s: st.get(m.code) })).sort((a, b) => rank(a.m.code) - rank(b.m.code) || b.m.at - a.m.at), live = all.filter(({ m, s }) => !(s?.done ?? m.done) || s?.wants === "result"), past = all.filter((x) => !live.includes(x));
-  const [fail, setFail] = useState("");
-  const x = async (m: typeof all[number]["m"], s?: MatchState) => {
-    setFail(""); if (!(s?.done ?? m.done) && m.vs) { if (!window.confirm(quitAsk({ players: m.vs.split(/, | and /).map((name) => ({ name })) }))) return; try { await giveUp(m.code, m.seat); } catch { setFail(m.code); return; } gone(m.code); }
-    else { if (!(s?.done ?? m.done) && !window.confirm("Remove this match? You can only get back in with the invite link.")) return; dropMatch(m.code); } redraw((n) => n + 1);
-  };
-  const row = ({ m, s }: typeof all[number]) => <li key={m.code} className={s?.wants ? "hot" : ""}><button type="button" disabled={busy} onClick={() => open(m.code)}><b>{m.vs ? `vs ${m.vs}` : "Waiting for a friend"}</b><small>{s?.line ?? m.line ?? (m.done ? "Finished" : "Checking…")}</small></button>{s && !s.wants && !s.done && s.joined ? <Nudge code={m.code} own={s.own} /> : null}<button type="button" className="duel-x" aria-label={`${s && !s.done && s.joined ? "Quit" : "Remove"} match with ${m.vs || "a friend"}`} onClick={() => { void x(m, s); }}>×</button>{fail === m.code && <p role="alert">No signal, so you're still in. Try again in a moment.</p>}</li>;
-  return <div className="duel duel-hub">
-    {plays.length > 0 && <><h4>Challenges</h4><ul className="duel-list">{plays.map((x) => <li key={x.code} className="hot"><button type="button" disabled={busy} onClick={() => play(x.code)}><b>{x.name}</b><small>Challenged you. Tap to play</small></button><button type="button" className="duel-x" aria-label={`Turn down ${x.name}`} onClick={() => pass(x.code)}>×</button></li>)}</ul></>}
-    {live.length > 0 && <><h4>Your matches</h4><ul className="duel-list">{live.map(row)}</ul></>}
-    {past.length > 0 && <details><summary>Finished matches ({past.length})</summary><ul className="duel-list">{past.map(row)}</ul></details>}
-    <RecordList rows={records()} /></div>;
-}
-
-export function H2HSetup({ account, foe, me, tee, diff, open, code: first, join: joinFirst, guest, msg }: { /** Signed-in name, if any. */ account?: string; /** A friend picked from the Friends list. */ foe?: string; /** Start on the code box. */ join: boolean; /** `me` is a made-up name. */ guest: boolean; me: string; tee: number; diff: number; /** Opens a match on this phone. */ open: (s: Seen, fresh: boolean) => void; code: string; msg: string }) {
+export function H2HSetup({ cup, account, foe, me, tee, diff, open, code: first, join: joinFirst, guest, msg }: { /** The number belongs to a group tournament. */ cup: (code: string) => void; /** Signed-in name, if any. */ account?: string; /** A friend picked from the Friends list. */ foe?: string; /** Start on the code box. */ join: boolean; /** `me` is a made-up name. */ guest: boolean; me: string; tee: number; diff: number; /** Opens a match on this phone. */ open: (s: Seen, fresh: boolean) => void; code: string; msg: string }) {
   const [tab, setTab] = useState<"new" | "join">(first || joinFirst ? "join" : "new"), [name, setName] = useState(me.slice(0, 14)), [t, setT] = useState(tee), [lv, setLv] = useState(diff);
   const [coloring, setColoring] = useState(false), [band, setBand] = useState<Band>(myBand() ?? [tab === "new" ? 0 : 4, tab === "new" ? 4 : 0]), [browsing, setBrowsing] = useState(false), [w, setW] = useState<Where>({ course: "", layout: "front" }), [game, setGame] = useState<DuelGame>("match"), [style, setStyle] = useState<"shot" | "live" | "end">("shot");
   const [code, setCode] = useState(first), [found, setFound] = useState<Seen | null>(null), [claim, setClaim] = useState<Seen | null>(null), [note, setNote] = useState(""), [busy, setBusy] = useState(false);
@@ -163,7 +155,7 @@ export function H2HSetup({ account, foe, me, tee, diff, open, code: first, join:
   const look = (typed: string) => act(async () => { let c = typed;
     if (okPin(c)) { const k = await findPin(c); if (!k) { setNote("No match with that code. Check it with your friend."); return; } c = k; }
     if (!okCode(c)) { setNote("Codes are three digits."); return; }
-    await flushOut().catch(() => {}); const s = await pull(c); if (!s) { setNote("No match with that code. Check it with your friend."); return; }
+    await flushOut().catch(() => {}); const s = await pull(c); if (!s) { if (await loadCup(c)) { cup(c); return; } setNote("No match with that code. Check it with your friend."); return; }
     const had = matches().find((m) => m.code === c); if (had) { open({ ...s, d: seated(s.d, had.seat) }, false); return; }
     if (freeSeat(s.d) < 0 && typed === first) { setClaim(s); return; }
     if (freeSeat(s.d) < 0) { setNote(s.d.done ? "That match has finished." : "Someone has already joined that match."); return; } setFound(s);

@@ -1,0 +1,26 @@
+// The first thing someone sees when they open an invite and have never played: a golfer of their own, with nothing filled in for them.
+import { useRef, useState } from "react";
+import { AUTO_CARRY, AUTO_LEVELS, autoTee, DIFFS } from "./engine/engine";
+import { SwingPick } from "./Pickers";
+
+const LEVELS = ["Smallest misses, putting line shown", "Smaller misses, putting line shown", "Normal misses, no putting line", "Bigger misses, no putting line"], MIN = 100, MAX = 340;
+export interface Golfer1 { name: string; carry: number; tee: number; ladies: boolean; diff: number; swing: "Tap" | "Meter"; }
+export function Welcome({ title, line, done, signIn, close }: { title: string; line: string; done: (g: Golfer1) => void; signIn: () => void; close: () => void }) {
+  const [name, setName] = useState(""), [yd, setYd] = useState(""), [tee, setTee] = useState<string>(""), [diff, setDiff] = useState(-1), [swing, setSwing] = useState<"" | "Tap" | "Meter">(""), [help, setHelp] = useState(false), [who, setWho] = useState(""), [tried, setTried] = useState(false), top = useRef<HTMLDivElement>(null);
+  const carry = Math.round(Number(yd)), okYd = !!yd && carry >= MIN && carry <= MAX, need: [string, boolean][] = [["name", !name.trim()], ["yards", !okYd], ["tees", !tee], ["level", diff < 0], ["swing", !swing]], left = need.filter((x) => x[1]).length, miss = (k: string) => tried && need.some((x) => x[0] === k && x[1]);
+  const go = () => { if (left) { setTried(true); const k = need.find((x) => x[1])![0]; top.current?.querySelector(`[data-k=${k}]`)?.scrollIntoView({ block: "start", behavior: "smooth" }); return; } done({ name: name.trim().slice(0, 14), carry, tee: tee === "Blue" ? 0 : tee === "White" ? 1 : 2, ladies: tee === "Ladies", diff, swing: swing as "Tap" | "Meter" }); };
+  const Pick = ({ on, set, a, b }: { on: boolean; set: () => void; a: string; b: string }) => <button type="button" className={on ? "on" : ""} aria-pressed={on} onClick={set}><b>{a}</b><small>{b}</small></button>;
+  return <div className="welcome" ref={top} role="dialog" aria-label="Set up your golfer">
+    <div className="wl-top"><button type="button" className="mc-close" aria-label="Close" onClick={close}>×</button><h1>{title}</h1><p>{line}</p></div>
+    <p className="wl-lead">It takes a minute, and the game uses it to pick your clubs.</p>
+    <section data-k="name" className={miss("name") ? "miss" : ""}><h2><label htmlFor="wl-name">Your name</label></h2><input id="wl-name" value={name} maxLength={14} autoComplete="nickname" placeholder="What your friends call you" onChange={(e) => setName(e.target.value)} />{miss("name") && <p role="alert">Add your name.</p>}</section>
+    <section data-k="yards" className={miss("yards") ? "miss" : ""}><h2><label htmlFor="wl-yards">How far do you hit your driver?</label></h2><div className="wl-yd"><input id="wl-yards" inputMode="numeric" value={yd} maxLength={3} placeholder="–" onChange={(e) => setYd(e.target.value.replace(/\D/g, ""))} /><span>yards in the air</span></div>
+      {(miss("yards") || yd.length === 3 && !okYd) && <p role="alert">Use a number from {MIN} to {MAX}.</p>}
+      <button type="button" className="wl-help" aria-expanded={help} onClick={() => setHelp(!help)}>Not sure? Work it out for me</button>
+      {help && <div className="wl-auto"><div className="seg" role="group" aria-label="Who's playing">{Object.keys(AUTO_CARRY).map((w) => <button key={w} type="button" className={who === w ? "on" : ""} aria-pressed={who === w} onClick={() => setWho(w)}>{w}</button>)}</div>
+        {who && <><p>How often do you play?</p><div className="seg" role="group" aria-label="How often">{AUTO_LEVELS.map((l, i) => <button key={l} type="button" onClick={() => { const c = AUTO_CARRY[who][i], t = autoTee(c, who); setYd(String(c)); if (!tee) setTee(t.ladies ? "Ladies" : ["Blue", "White", "Gold"][t.tee]); setHelp(false); }}>{l}</button>)}</div></>}</div>}</section>
+    <section data-k="tees" className={miss("tees") ? "miss" : ""}><h2>Which tees?</h2><div className="wl-pick two">{([["Blue", "The longest"], ["White", "Medium"], ["Gold", "Shorter"], ["Ladies", "Shorter, women's"]] as const).map(([t, b]) => <Pick key={t} on={tee === t} set={() => setTee(t)} a={t} b={b} />)}</div>{miss("tees") && <p role="alert">Pick your tees.</p>}</section>
+    <section data-k="level" className={miss("level") ? "miss" : ""}><h2>How hard?</h2><div className="wl-pick">{DIFFS.map((d, i) => <Pick key={d} on={diff === i} set={() => setDiff(i)} a={d} b={LEVELS[i]} />)}</div>{miss("level") && <p role="alert">Pick a level.</p>}</section>
+    <section data-k="swing" className={miss("swing") ? "miss" : ""}><h2>How do you want to swing?</h2>{swing ? <SwingPick value={swing} set={(x) => setSwing(x as "Tap" | "Meter")} /> : <div className="wl-pick"><Pick on={false} set={() => setSwing("Tap")} a="Tap" b="One tap. The easy way to start" /><Pick on={false} set={() => setSwing("Meter")} a="Swing meter" b="Three taps. Your timing decides the shot" /></div>}{miss("swing") && <p role="alert">Pick one.</p>}</section>
+    <div className="wl-end"><button type="button" className="mc-big" onClick={go}>{left ? `${left} ${left === 1 ? "thing" : "things"} to go` : "Save my golfer"}</button><button type="button" className="wl-help" onClick={signIn}>I already have an account</button></div></div>;
+}
