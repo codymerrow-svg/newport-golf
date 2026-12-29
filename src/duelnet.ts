@@ -2,7 +2,7 @@
 // that only travels in the invite link. A three-digit number points to it until a friend joins, then the number is free for someone else.
 // Only the player whose turn it is writes, and only over the exact version they last saw, so the two phones can't overwrite each other.
 import { myBand, okBand, setMyBand } from "./bands";
-import { okCoin, pickedCoin, setMyCoin } from "./coin";
+import { keepCoins, wonCoins, okCoin, pickedCoin, setMyCoin } from "./coin";
 import { clocks, freeSeat, mergeOwn, packDuel, readDuel, rematchOf, withdraw, type Duel, type Result, type Tab } from "./duel";
 
 const DOCS = "projects/newport-golf/databases/(default)/documents", BASE = "https://firestore.googleapis.com/v1/" + DOCS;
@@ -115,12 +115,12 @@ export function records(): Tab[] {
 }
 export const dropMatch = (code: string): void => { try { localStorage.setItem(KEY, JSON.stringify(matches().filter((x) => x.code !== code))); } catch { /* optional */ } };
 /** Matches and record as text, to travel with a signed-in profile. */
-export const packStore = (): string => JSON.stringify({ m: matches(), r: book(), b: myBand(), k: pickedCoin() });
+export const packStore = (): string => JSON.stringify({ m: matches(), r: book(), b: myBand(), k: pickedCoin(), e: wonCoins() });
 export function mergeStore(text: string | undefined): void {
   try {
-    const x = JSON.parse(text || "{}") as { m?: Match[]; r?: Book; b?: unknown; k?: unknown }, all = new Map(matches().map((m) => [m.code, m]));
+    const x = JSON.parse(text || "{}") as { m?: Match[]; r?: Book; b?: unknown; k?: unknown; e?: unknown }, all = new Map(matches().map((m) => [m.code, m]));
     for (const m of Array.isArray(x.m) ? x.m : []) { if (!m || !okCode(m.code) || ![0, 1, 2, 3].includes(m.seat) || typeof m.vs !== "string") continue; const h = all.get(m.code); all.set(m.code, h ? { ...m, ...h, done: h.done || !!m.done, seen: h.seen || !!m.seen } : m); }
-    if (okBand(x.b) && !myBand()) setMyBand(x.b); if (okCoin(x.k) && !pickedCoin()) setMyCoin(x.k);
+    if (okBand(x.b) && !myBand()) setMyBand(x.b); keepCoins(x.e); if (okCoin(x.k) && !pickedCoin()) setMyCoin(x.k);
     localStorage.setItem(KEY, JSON.stringify([...all.values()].sort((a, b) => b.at - a.at).slice(0, 24))); if (x.r && typeof x.r === "object" && !Array.isArray(x.r)) localStorage.setItem(REC, JSON.stringify({ ...x.r, ...book() }));
   } catch { /* what's on this phone stays */ }
 }

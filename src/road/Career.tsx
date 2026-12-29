@@ -1,4 +1,5 @@
 // Road to the Tour's own screens, in a TV-broadcast look: Home (what's next), Golfer (skills and bag), Season (schedule and points) and Messages.
+import { CoinPic, DESIGNS } from "../coin";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { schools } from "../bonus28";
 import { SchoolMark } from "../SchoolMark";
@@ -66,7 +67,7 @@ function Leaders({ b }: { b: Board }) {
   return <ol className="tv-tower">{show.map(({ x, i }, k) => <li key={i} className={(x.you ? "me" : "") + (k && show[k - 1].i !== i - 1 ? " gap" : "")} style={{ "--i": k } as CSSProperties}><i>{(x.tied ? "T" : "") + x.place}</i><span>{x.you ? "You" : x.name}</span><b>{fmtToPar(x.toPar)}</b></li>)}</ol>;
 }
 
-export default function RoadPage({ road, keep, start, busy, playing, resume, last, card, name, close }: { road: Road | undefined; keep: (r: Road | undefined) => void; start: (e: RoadEvent) => void; busy: string; playing: boolean; resume: () => void; last: Board | null; card?: () => void; name: string; close: () => void }) {
+export default function RoadPage({ road, coins, coinsSeen, keep, start, busy, playing, resume, last, card, name, close }: { road: Road | undefined; coins: string[]; coinsSeen: () => void; keep: (r: Road | undefined) => void; start: (e: RoadEvent) => void; busy: string; playing: boolean; resume: () => void; last: Board | null; card?: () => void; name: string; close: () => void }) {
   const [tab, setTab] = useState<Tab>("home"), [slot, setSlot] = useState<Slot | "">(""), [sure, setSure] = useState<"" | "erase" | "retire">(""), [lvl, setLvl] = useState(-1), [page, setPage] = useState<Page>("wins"), [all, setAll] = useState(false), [seen, setSeen] = useState<Board | null>(null), [gain, setGain] = useState(""), [boxUp, setBoxUp] = useState(false), top = useRef<HTMLDivElement>(null), n = road?.results.length ?? 0;
   useLayoutEffect(() => { top.current?.scrollTo(0, 0); }, [tab, road?.college, seen, n, road?.tour?.n, boxUp, road?.picked]);
   useEffect(() => { setSlot(""); setGain(""); }, [tab, n]);
@@ -76,7 +77,7 @@ export default function RoadPage({ road, keep, start, busy, playing, resume, las
   const stage = !sc ? schools[r.school][0] : ev?.year ? `${sc.nick} ${YEARS[ev.year].toLowerCase()}` : ev?.stage === "tour" ? "Pro Tour player" : "Turning pro";
   const won = last?.ev.host ? lastSide : res, sideBox = sides[pendingSide(r)], opened = box.length > 0, toOpen = picks(r) - r.picked + (sideBox ? 1 : 0), showRes = !!last && !!won && last.ev.id === won.ev && last !== seen;
   const who = <header className="tv-top"><span className="tv-logo">{sc ? <img src={logo(sc.key)} alt="" width="46" height="42" /> : <SchoolMark i={r.school} />}</span><span className="tv-who"><b>{r.name}</b><small>{stage}</small></span><span className="tv-ovr"><b>{ovr}</b><small>Overall</small></span><button type="button" className="road-x" onClick={box.length && showRes ? () => setBoxUp(true) : close} aria-label={box.length && showRes ? "Next: your new item" : "Close"}>×</button></header>;
-  const shell = (body: ReactNode, tabs = true) => <div className="road" ref={top} role="dialog" aria-label="Road to the Tour" style={team}>{body}
+  const shell = (body: ReactNode, tabs = true) => <div className="road" ref={top} role="dialog" aria-label="Road to the Tour" style={team}>{coins.length > 0 && <button type="button" className="road-coin" onClick={coinsSeen}><CoinPic coin={{ c: 11, r: 0, d: DESIGNS.indexOf(coins[coins.length - 1]) }} size={44} /><span>{coins.length > 1 ? `${coins.length} new coin icons` : `New coin icon: ${coins[0]}`}<small>Find it in Options, Ball marker</small></span></button>}{body}
     {tabs && <nav className="tv-tabs" aria-label="Road to the Tour">{([["home", "Home"], ["golfer", "Golfer"], ["season", "Season"], ["mail", "Messages"]] as [Tab, string][]).map(([k, t]) => { const dot = k === "golfer" ? left : k === "mail" ? mail.length + signers.length : 0; return <button key={k} type="button" className={"tab-" + k + (tab === k ? " sel" : "")} aria-current={tab === k ? "page" : undefined} onClick={() => setTab(k)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICON[k]} /></svg>{t}{dot > 0 && <u aria-label={k === "mail" ? `${dot} new` : `${points(dot)} to spend`}>{dot}</u>}</button>; })}</nav>}</div>;
   const hero = (e: RoadEvent | null, bar: string, title: string, sub: string) => <div className="tv-hero"><Pic id={e?.course ?? "newport"} />{who}<div className="tv-third"><span className="tv-bar">{bar}</span><h2>{title}</h2><p>{sub}</p></div></div>;
 

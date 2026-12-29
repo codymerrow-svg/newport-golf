@@ -57,14 +57,14 @@ import { emptySave, storage } from "./engine/save";
 import { EVENTS, Event, unlocked, wonKey, roundPrefix, pinFor, bestIn, DailyEvent, dailyLoop, localDateKey, dailyKey, dailyRoundId, dailyResult, dailyStreak, dailyAward, dailyResultText , fmtDate } from "./season";
 import { bagFromDriver, tidyBag, DRIVER_MIN, DRIVER_MAX } from "./bag";
 import { BagEntry } from "./engine/save";
-import { asTour, finish as finishRoad, golfer as roadGolfer, canPlay as canRoad, roadBoard, roadDiff, roadId, roadRound, type Board as RoadBoard, type Road, type RoadEvent } from "./road/rules";
+import { asTour, finish as finishRoad, roadCoins, golfer as roadGolfer, canPlay as canRoad, roadBoard, roadDiff, roadId, roadRound, type Board as RoadBoard, type Road, type RoadEvent } from "./road/rules";
 import { colorsOf as roadColors, shade } from "./road/colors";
 import { finishMajorRound, keepMajor, loadMajor, majorBoard, majorId, majorPin, majorRound, newTag, setupOf, MAJOR } from "./major";
 import { boardLine, MajorPage, MajorResult, MajorStrip, MajorTable } from "./MajorPage";
 import { WindDial } from "./WindDial";
 import { lineOf, muted } from "./say";
 import { BandSheet, myBand } from "./bands";
-import { CoinRow, CoinSheet } from "./coin";
+import { CoinRow, CoinSheet, keepCoins } from "./coin";
 import { withSay, differs, afterShot, DUEL_COLORS, duelPin, imIn, mergeOwn, othersOf, newDuel, newPlayer, shareLine, tally, type Duel, type DuelShot } from "./duel";
 import { WeekCover, WeekPage, WeekStrip, weekPlace } from "./WeekPage";
 import { openWeek, postRow, loadWeek, rowOf, thisWeek, withRow, type WeekRow } from "./weeklyOpen";
@@ -133,7 +133,8 @@ export default function App() {
   const away = awayRound(roundId.current); // another course: nothing here may reach Newport's records
   const maj = majorRound(roundId.current), majLoan = !!maj && setupOf(maj.tag).tee === 0; // the spring major
   const roadEv = roadRound(roundId.current); // Road to the Tour: its own golfer, clubs, tees and swing
-  const [road, setRoad] = useState<Road | undefined>(save0.road), [roadOpen, setRoadOpen] = useState(false), [roadLast, setRoadLast] = useState<RoadBoard | null>(null), [roadBusy, setRoadBusy] = useState("");
+  const [road, setRoad] = useState<Road | undefined>(save0.road), [roadOpen, setRoadOpen] = useState(false), [roadLast, setRoadLast] = useState<RoadBoard | null>(null), [roadBusy, setRoadBusy] = useState(""), [roadWon, setRoadWon] = useState<string[]>([]);
+  useEffect(() => { if (!road) return; const add = keepCoins(roadCoins(road)); if (add.length) setRoadWon((x) => [...x, ...add]); }, [road]);
   const roadMe = useMemo(() => roadEv && road ? roadGolfer(road) : null, [roadEv?.id, road]);
   const [between, setBetween] = useState<Between | null>(null), betweenGo = useRef<(() => void) | null>(null), [towerLeft, setTowerLeft] = useState(false); // Road to the Tour: the board between holes, and which side the small one sits on
   const roadHue = roadEv && road ? roadColors(road) : null;
@@ -1633,7 +1634,7 @@ export default function App() {
           </div>
         );
       })()}
-      {roadOpen && !setupOpen && <Suspense fallback={<div className="road" role="status" />}><RoadPage road={road} keep={keepRoad} start={(e) => { void startRoad(e); }} busy={roadBusy} playing={!!roadEv && !finishedScore && home} resume={() => { setRoadOpen(false); setHome(false); setSheet(null); }} last={roadLast} card={finishedScore && roadRound(finishedScore.again) ? () => { setRoadOpen(false); setHome(false); setSheet("scorecard"); } : undefined} name={myName} close={() => setRoadOpen(false)} /></Suspense>}
+      {roadOpen && !setupOpen && <Suspense fallback={<div className="road" role="status" />}><RoadPage road={road} coins={roadWon} coinsSeen={() => setRoadWon([])} keep={keepRoad} start={(e) => { void startRoad(e); }} busy={roadBusy} playing={!!roadEv && !finishedScore && home} resume={() => { setRoadOpen(false); setHome(false); setSheet(null); }} last={roadLast} card={finishedScore && roadRound(finishedScore.again) ? () => { setRoadOpen(false); setHome(false); setSheet("scorecard"); } : undefined} name={myName} close={() => setRoadOpen(false)} /></Suspense>}
       {setupOpen && (
         <div className="setup setup-a">
           <small className="sa-kicker">Player setup</small>

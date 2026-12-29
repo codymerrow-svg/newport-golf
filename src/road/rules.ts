@@ -382,6 +382,12 @@ export function milestones(r: Road): Milestone[] {
   const on = (name: (n: number) => string, now: number, first: number, each: number) => { for (let n = first; ; n += each) { out.push(m(name(n), now, n)); if (now < n) break; } };
   on((n) => `Win ${n} events`, t.wins, 20, 10); on((n) => `Win ${n} majors`, t.majors, 5, 3); on((n) => `Beat your rival ${n} times`, t.beat, 40, 25); on((n) => `Meet ${n} sponsor goals`, t.goals, 25, 15); on((n) => `Keep your card ${n} times`, spot.kept, 5, 3); on((n) => `Win $${n} million`, Math.floor(t.money / 1e6), 50, 40); on((n) => `Play ${n} side events`, t.sides, 25, 15); return out;
 }
+/** Which of the 25 ball marker icons this career has earned, by number. Same order as WON in coinIcons.ts. */
+export function roadCoins(r: Road): number[] {
+  const t = totals(r), xs = r.results, p = r.past, won = (...ids: string[]) => xs.some((x) => x.place === 1 && ids.includes(x.ev)), lv = Object.values(r.use ?? {}).map(brandLevel), spot = spotOf(r), best = Math.min(p?.best || 999, worldRank(r) || 999), fame = r.fame ?? [], old = (k: "wins" | "majors" | "money" | "seasons") => Math.max(0, ...fame.map((x) => x[k])), hof = Math.max(fameOf(r), 0, ...fame.map((x) => x.hof));
+  return [!!p || fame.length > 0 || xs.length >= HIGH_SCHOOL.length, t.wins + old("wins") > 0, t.beat >= 5, t.goals >= 3, t.sideWins > 0, (p?.deals ?? 0) + (r.deals?.length ?? 0) > 0, t.low <= -5, won("c3", "c6", "c10", "c13", "c14"), won("c14"), !!p || old("seasons") > 0 || spot.season > 0 || spot.next[0] === "t", lv.some((x) => x >= 3), spot.kept > 0,
+    t.tour + old("wins") > 0, Math.max(t.money, old("money")) >= 5e6, Math.max(t.wins, old("wins")) >= 10, t.rosin > 0, best <= 50, t.majors + old("majors") > 0, t.cups > 0, t.low <= -10, Math.max(t.money, old("money")) >= 2e7, best <= 10, (p?.no1 ?? 0) > 0, hof >= 700, hof >= 2800].flatMap((x, i) => x ? [i] : []);
+}
 export function wear(r: Road, id: string): Road { const it = item(id); if (!it || !r.owned.includes(id)) return r; const gear = { ...r.gear }; if (gear[it.slot] === id) delete gear[it.slot]; else gear[it.slot] = id; return { ...r, gear }; }
 
 // ---------- what it does on the course ----------
