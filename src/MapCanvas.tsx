@@ -12,12 +12,14 @@ import { drawFlow } from "./flow";
 import { aimLine, DROP, isPuttRoll, rollAt, rollLine } from "./roll";
 
 import { drawRead } from "./greenRead";
+import Ambient, { drawFlag, type Stage } from "./Ambient";
 
 export type PuttReadMode = "flow" | "contours" | "off";
 export interface Flight { r: ShotResult; t0: number; d1: number; d2: number; }
 interface Props {
   h: HoleCtx; ball: BallState; clubs: Club[]; s: Setup; wind: Wind; diff: Diff; shape: string; boost: boolean;
   /** True when the small leaderboard should sit on the left, because the pin, ball or aim is up in the right corner. */ onSide?: (left: boolean) => void;
+  /** Moving scenery: flag, clouds, water. */ scenery?: boolean; rain?: boolean; gust?: number;
   onImpact?: (stage: "land" | "cup", lie: Lie) => void;
   flight: Flight | null; onFlightDone: () => void; onAim: (p: Pt, ft?: number) => void; onPuttPreview?: (ft: number | null) => void; showRead: boolean; puttReadMode: PuttReadMode; ballColor?: string; night?: boolean; frozen?: boolean; zoom?: number; meter?: boolean; /** Nothing to aim: hides the aim and ignores touches. */ still?: boolean; /** Friends' balls lying on this hole. */ others?: { pos: Pt; color: string; name: string }[];
 }
@@ -182,7 +184,7 @@ export default function MapCanvas(p: Props) {
     id: number; x0: number; y0: number; moved: boolean; h: HoleCtx; ball: BallState; s: Setup; zoom: number | undefined; size: typeof sizeRef.current;
     putt: PuttDrag | null;
   } | null>(null);
-  const rafRef = useRef(0);
+  const rafRef = useRef(0), stageRef = useRef<Stage | null>(null), cloth = useRef(false), labelY = useRef(0);
   const flowTimer = useRef(0);
   const doneRef = useRef<ShotResult | null>(null);
   const impacts = useRef<{ result: ShotResult | null; seen: Set<string>; rings: Impact[] }>({ result: null, seen: new Set(), rings: [] });
@@ -322,11 +324,13 @@ export default function MapCanvas(p: Props) {
     const cx = X(P.h.cup), cy = Y(P.h.cup), CUP = green ? Math.max(7, Math.min(24, PUTT_CAP[P.diff][0] * v.s)) : 3 /* the hole you see is the hole that counts */, F = P.flight, line = F && isPuttRoll(F.r) ? rollLine(F.r.path!, F.r.holed) : null;
     ctx.fillStyle = "#111"; ctx.beginPath(); ctx.arc(cx, cy, CUP, 0, Math.PI * 2); ctx.fill();
     if (green) { ctx.strokeStyle = "rgba(255,255,255,.95)"; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(cx, cy, CUP, 0, Math.PI * 2); ctx.stroke(); }
+    const [wx, wy] = P.wind.v, wl = Math.hypot(wx, wy) || 1, air: [number, number] = [(wx * TC - wy * TS) / wl, -(wx * TS + wy * TC) / wl], flagColor = P.h.g.hole.tour28 ? "#ff8114" : "#ff5a4e";
     const rolled = line ? rollAt(line, (performance.now() - F!.t0) / 1000 / F!.d2) : null;
     if (!(rolled && dist(rolled, P.h.cup) < 2.5)) { // someone pulls the flag as the ball gets there
       ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx, cy - 26 - CUP); ctx.stroke();
-      ctx.fillStyle = P.h.g.hole.tour28 ? "#ff8114" : "#ff5a4e"; ctx.beginPath(); ctx.moveTo(cx, cy - 26 - CUP); ctx.lineTo(cx + 14, cy - 21 - CUP); ctx.lineTo(cx, cy - 16 - CUP); ctx.closePath(); ctx.fill();
+      if (!cloth.current) drawFlag(ctx, [cx, cy - 26 - CUP], flagColor, air, 12, 0); // the moving one is drawn by Ambient
     }
+    stageRef.current = { W, H, dpr, s: v.s, key, g: P.h.g, green, night: !!P.night, frozen: !!P.frozen, toWorld, flag: rolled && dist(rolled, P.h.cup) < 2.5 ? null : [cx, cy - 26 - CUP], color: flagColor, air, mph: P.wind.mph, gust: Math.max(P.wind.mph, P.gust ?? 0) };
 
     let puttSmoothing = false;
     if (!F && !ball.holed && !P.still) {
@@ -434,24 +438,11 @@ export default function MapCanvas(p: Props) {
           bp=p;lift=height(p,z)
           pts.push([X(p),j===0?Y(p):Y(p)-lift])
         }
-        const coreColor=P.h.g.hole.tour28?'#ff891d':P.frozen?'#142d55':'#f4ffb0'
-        const haloColor=P.h.g.hole.tour28?'rgba(255,137,29,.24)':P.frozen?'rgba(20,45,85,.24)':'rgba(237,255,135,.24)'
+        const coreColor=P.frozen?'#142d55':'#ffffff' // one thin line, the way a broadcast draws it
         ctx.beginPath()
         for(let j=0;j<pts.length;j++){if(j===0)ctx.moveTo(pts[j][0],pts[j][1]);else ctx.lineTo(pts[j][0],pts[j][1])}
-        ctx.strokeStyle=P.frozen?'rgba(255,255,255,.78)':'rgba(4,29,23,.68)';ctx.lineWidth=still?5:6;ctx.stroke()
-        if(still){
-          ctx.strokeStyle=coreColor;ctx.lineWidth=2.5;ctx.stroke()
-        }else{
-          ctx.strokeStyle=haloColor;ctx.lineWidth=10;ctx.stroke()
-          ctx.strokeStyle=coreColor
-          for(let j=1;j<pts.length;j++){
-            const frac=j/(pts.length-1)
-            ctx.lineWidth=1.2+frac*2.5
-            ctx.beginPath();ctx.moveTo(pts[j-1][0],pts[j-1][1]);ctx.lineTo(pts[j][0],pts[j][1]);ctx.stroke()
-          }
-          const head=pts[pts.length-1]
-          ctx.fillStyle=coreColor;ctx.beginPath();ctx.arc(head[0],head[1],3.4,0,Math.PI*2);ctx.fill()
-        }
+        ctx.strokeStyle=P.frozen?'rgba(255,255,255,.7)':'rgba(4,29,23,.42)';ctx.lineWidth=4.2;ctx.stroke()
+        ctx.strokeStyle=coreColor;ctx.lineWidth=2.1;ctx.stroke()
         if(u===1){
           const dx=r.end[0]-r.land[0],dy=r.end[1]-r.land[1]
           const rl=r.roll
@@ -462,7 +453,12 @@ export default function MapCanvas(p: Props) {
           ctx.beginPath();ctx.moveTo(X(r.land),Y(r.land))
           if(rl&&rl.length>1){const n=Math.floor(ease*(rl.length-1));for(let i=1;i<=n;i++)ctx.lineTo(X(rl[i]),Y(rl[i]))}
           ctx.lineTo(X(bp),Y(bp))
-          ctx.strokeStyle='#ffbd54';ctx.lineWidth=3;ctx.stroke()
+          ctx.strokeStyle='rgba(4,29,23,.42)';ctx.lineWidth=4.2;ctx.stroke();ctx.strokeStyle=coreColor;ctx.globalAlpha=.8;ctx.lineWidth=2.1;ctx.stroke();ctx.globalAlpha=1
+        }
+        if(r.carry>=30){ // height and distance, counting up beside the shot
+          if(!labelY.current)labelY.current=(document.querySelector('.hud')?.getBoundingClientRect().bottom??96)-cv.getBoundingClientRect().top+24
+          const ft=Math.round(3*r.apex*(u<.5?4*u*(1-u):1)),yds=Math.round(dist(ball.pos,bp));ctx.font="800 17px Inter, system-ui, sans-serif";ctx.textBaseline='middle';ctx.textAlign='right'
+          ;[`${yds} yds`,`${ft} ft high`].forEach((s,i)=>{const w=ctx.measureText(s).width+20,y=labelY.current+i*34,right=W>H?382:W-12;ctx.fillStyle='rgba(6,17,11,.82)';ctx.beginPath();if(ctx.roundRect)ctx.roundRect(right-w,y-14,w,28,7);else ctx.rect(right-w,y-14,w,28);ctx.fill();ctx.fillStyle='#fff';ctx.fillText(s,right-10,y+.5)})
         }
         ctx.restore()
         animating=still?t<1.15:t<F.d1+F.d2+.24
@@ -508,6 +504,8 @@ export default function MapCanvas(p: Props) {
     upd(); const ro = new ResizeObserver(upd); ro.observe(el); window.addEventListener("resize", upd); return () => { ro.disconnect(); window.removeEventListener("resize", upd); };
   }, []);
   useEffect(() => { impacts.current.rings = []; for (const b of burstPool.current) b.active = false; }, [p.h.holeIdx, p.night]);
+  useEffect(() => { labelY.current = 0; }, [p.flight]);
+  useEffect(() => { const again = () => request(); window.addEventListener("newport-redraw", again); return () => window.removeEventListener("newport-redraw", again); }, []);
   // redraw whenever game state changes
   useEffect(() => {
     if (!dragRef.current) { aimRef.current = null; paceRef.current = null; }
@@ -579,6 +577,7 @@ export default function MapCanvas(p: Props) {
   return (
     <div ref={wrapRef} className="map" onPointerDown={pDown} onPointerMove={pMove} onPointerUp={pUp} onPointerCancel={pCancel} onLostPointerCapture={pCancel}>
       <canvas ref={cvRef} aria-label="Hole map. Tap or drag to aim." />
+      <Ambient stage={stageRef} live={cloth} on={p.scenery !== false} rain={!!p.rain} />
     </div>
   );
 }

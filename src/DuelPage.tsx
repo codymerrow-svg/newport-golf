@@ -11,6 +11,7 @@ import { CoursePick, HZ30, PlaceButton } from "./CoursePick";
 import { BandPick, BANDS, bandsOf, myBand, okBand, setMyBand, type Band } from "./bands";
 import { lineOf, muted, SAY, setMuted } from "./say";
 import { fmtDate } from "./season";
+import { nameKey } from "./career";
 
 const NEWPORT_NAME = "Newport Golf Club", KEY = "newport-pass-setup-v1";
 export const duelPlace = (d: Pick<Duel, "course" | "map">): string => d.course ? awayCourse(d.course)?.name ?? "another course" : d.map ? "Horizon Golf 2030" : "Newport";
@@ -132,14 +133,14 @@ export function MatchHub({ states, open, busy, tick, plays, play, pass }: { /** 
     <RecordList rows={records()} /></div>;
 }
 
-export function H2HSetup({ foe, me, tee, diff, open, code: first, join: joinFirst, guest, msg }: { /** A friend picked from the Friends list. */ foe?: string; /** Start on the code box. */ join: boolean; /** `me` is a made-up name. */ guest: boolean; me: string; tee: number; diff: number; /** Opens a match on this phone. */ open: (s: Seen, fresh: boolean) => void; code: string; msg: string }) {
+export function H2HSetup({ account, foe, me, tee, diff, open, code: first, join: joinFirst, guest, msg }: { /** Signed-in name, if any. */ account?: string; /** A friend picked from the Friends list. */ foe?: string; /** Start on the code box. */ join: boolean; /** `me` is a made-up name. */ guest: boolean; me: string; tee: number; diff: number; /** Opens a match on this phone. */ open: (s: Seen, fresh: boolean) => void; code: string; msg: string }) {
   const [tab, setTab] = useState<"new" | "join">(first || joinFirst ? "join" : "new"), [name, setName] = useState(me.slice(0, 14)), [t, setT] = useState(tee), [lv, setLv] = useState(diff);
   const [coloring, setColoring] = useState(false), [band, setBand] = useState<Band>(myBand() ?? [tab === "new" ? 0 : 4, tab === "new" ? 4 : 0]), [browsing, setBrowsing] = useState(false), [w, setW] = useState<Where>({ course: "", layout: "front" }), [game, setGame] = useState<DuelGame>("match"), [style, setStyle] = useState<"shot" | "live" | "end">("shot");
   const [code, setCode] = useState(first), [found, setFound] = useState<Seen | null>(null), [claim, setClaim] = useState<Seen | null>(null), [note, setNote] = useState(""), [busy, setBusy] = useState(false);
   const nm = name.trim().slice(0, 14), act = async (f: () => Promise<void>) => { if (busy) return; setBusy(true); setNote(""); try { await f(); } catch { setNote("Couldn't connect. Check your signal and try again."); } setBusy(false); };
   const who = <><h4>You</h4><section className="duel-row"><div><Dot i={tab === "new" ? 0 : 1} /><input value={name} maxLength={14} placeholder="Your name" aria-label="Your name" onChange={(e) => setName(e.target.value)} /><Swatch c={band[0]} on={coloring} go={() => setColoring(!coloring)} label="Your color" /></div><div><Pick label="Tees" value={t} set={setT}>{teeOptions}</Pick><Pick label="Level" value={lv} set={setLv}>{diffOptions}</Pick></div>{coloring && <BandPick value={band} name={nm} set={(b) => { setBand(b); setMyBand(b); }} />}</section>{guest && <p className="muted small">Playing as a guest. Change the name if you like.</p>}</>;
   const create = () => act(async () => {
-    const c = newCode(), n = count(w), d0: Duel = { ...newDuel({ id: idFor(w, "h2h", c), game, seed: seed(), ...whereOf(w), back: backOf(w), by: style === "shot" ? "shot" : "own", ...(style === "end" ? { hide: true } : {}), players: [{ ...newPlayer(nm, t, lv, 0, n), ...mineBand() }, newPlayer("", t, lv, 0, n)] }), code: c }, first = await push(d0, null); // the match is saved before its number, so a number never points at nothing
+    const c = newCode(), n = count(w), d0: Duel = { ...newDuel({ id: idFor(w, "h2h", c), game, seed: seed(), ...whereOf(w), back: backOf(w), by: style === "shot" ? "shot" : "own", ...(style === "end" ? { hide: true } : {}), players: [{ ...newPlayer(nm, t, lv, 0, n), ...mineBand(), ...(account ? { who: account } : {}) }, newPlayer("", t, lv, 0, n)] }), code: c }, first = await push(d0, null); // the match is saved before its number, so a number never points at nothing
     if (first === "moved") { setNote("That didn't go through. Try again."); return; } const d: Duel = { ...d0, pin: await claimPin(c) }, r = await push(d, first.ver); if (r === "moved") { setNote("That didn't go through. Try again."); return; }
     noteMatch({ code: c, seat: 0, vs: "", at: Date.now(), done: false }); open({ d: { ...d, seat: 0 }, ver: r.ver }, true);
   });
@@ -155,7 +156,7 @@ export function H2HSetup({ foe, me, tee, diff, open, code: first, join: joinFirs
   const join = () => act(async () => {
     let s: Seen | null = found; for (let i = 0; i < 4 && s; i++) { // the host may be mid-shot: look again and retry
       const at = freeSeat(s.d); if (at < 0) { setNote("Someone has already joined that match."); setFound(null); return; }
-      const nm2 = s.d.players.some((p) => p.name === nm) ? `${nm.slice(0, 12)} ${at + 1}` : nm, me2 = { ...newPlayer(nm2, t, lv, 0, s.d.players[0].holes.length), ...mineBand() }, players = s.d.players.slice(); players[at] = me2;
+      const nm2 = s.d.players.some((p) => p.name === nm) ? `${nm.slice(0, 12)} ${at + 1}` : nm, me2 = { ...newPlayer(nm2, t, lv, 0, s.d.players[0].holes.length), ...mineBand(), ...(account ? { who: account } : {}) }, players = s.d.players.slice(); players[at] = me2;
       const d: Duel = { ...s.d, players, order: players.map((_, k) => s!.d.order[k] ?? k) }, r = await push(d, s.ver);
       if (r !== "moved") { const x = seated(d, at); noteMatch({ code: d.code!, seat: at, vs: othersOf(x), at: Date.now(), done: false }); open({ d: x, ver: r.ver }, false); return; }
       s = await pull(d.code!);
@@ -261,6 +262,14 @@ export function DuelIn({ d, layout, note }: { d: Duel; layout: { n: number; par:
     {alone && <SendInvite code={d.code!} d={d} />}<DuelCard d={d} layout={layout} /><p className="muted small">You can leave. Find this match again under Head to head.</p></>;
 }
 
+/** After a match: one button for each opponent who isn't a friend yet. */
+export function AddFriends({ d, account, friends, ask }: { d: Duel; account?: string; /** Name keys of friends already made. */ friends: string[]; ask: (name: string) => Promise<string> }) {
+  const [said, setSaid] = useState<Record<string, string>>({}), [busy, setBusy] = useState(""); if (!d.code || d.seat === undefined) return null;
+  const them = d.players.filter((p, i) => i !== d.seat && p.name && (p.who && said[p.who] || !(p.who && (friends.includes(nameKey(p.who)) || nameKey(p.who) === nameKey(account ?? ""))))); if (!them.length) return null;
+  const go = async (n: string) => { setBusy(n); let s = ""; try { s = await ask(n); } catch { s = "Couldn't connect. Check your signal and try again."; } setSaid((x) => ({ ...x, [n]: s })); setBusy(""); };
+  if (!account) return them.some((p) => p.who) ? <p className="muted small add-friend">Sign in from the main menu to add {them.filter((p) => p.who).map((p) => p.name).join(" and ")} as a friend.</p> : null;
+  return <div className="add-friend">{them.map((p) => !p.who ? <p key={p.name} className="muted small">{p.name} played as a guest. You can add them once they sign in and play you again.</p> : said[p.who] && !said[p.who].startsWith("Couldn't") ? <p key={p.name} role="status">{said[p.who]}</p> : <div key={p.name}><button type="button" className="duel-more" disabled={!!busy} onClick={() => void go(p.who!)}>{busy === p.who ? "Asking…" : `Add ${p.name} as a friend`}</button>{said[p.who] && <p role="alert">{said[p.who]}</p>}</div>)}</div>;
+}
 export function DuelResult({ d, layout, asked }: { d: Duel; layout: { n: number; par: number }[]; /** A friend has already set up the rematch. */ asked: boolean }) {
   const t = tally(d, layout.map((l) => l.par)), one = t.winners.length === 1 ? t.winners[0] : -1;
   const [tabs, setTabs] = useState<Tab[]>([]); useEffect(() => { if (!d.code) return; patchMatch(d.code, { line: t.line }); noteResult(d.code, resultsFor(d, layout.map((l) => l.par))); const names = d.players.filter((_, i) => i !== d.seat).map((p) => p.name.toLowerCase()); setTabs(records().filter((r) => names.includes(r.name.toLowerCase()))); }, [d.code]); // eslint-disable-line react-hooks/exhaustive-deps
