@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import {build} from 'esbuild'
 import {createRequire} from 'node:module'
-await build({stdin:{contents:"export * from './src/duel';export * from './src/duelnet';export * from './src/game';export * from './src/weather';export * from './src/resume';export {initEngine,mulberry,setRng,getGeos,DEFAULT_CLUBS,GOLFER0} from './src/engine/engine'",resolveDir:'.'},bundle:true,platform:'node',format:'cjs',outfile:'/tmp/duel-test.cjs',logLevel:'error'})
+await build({stdin:{contents:"export * from './src/duel';export * from './src/duelnet';export * from './src/game';export * from './src/weather';export * from './src/resume';export {initEngine,mulberry,setRng,getGeos,build2030,DEFAULT_CLUBS,GOLFER0} from './src/engine/engine'",resolveDir:'.'},bundle:true,platform:'node',format:'cjs',outfile:'/tmp/duel-test.cjs',logLevel:'error'})
 const F=createRequire(import.meta.url)('/tmp/duel-test.cjs');F.initEngine(JSON.parse(fs.readFileSync('public/course.json','utf8')));F.setRng(F.mulberry(3))
 const geos=F.getGeos(),mk=(k,n,game,by,i=0)=>F.newDuel({id:(i%2?'h2h-':'pass-')+'t'+i,game,seed:1234567+i*999,course:'',back:false,by,players:Array.from({length:k},(_,j)=>F.newPlayer('P'+j,j%3,(j+1)%4,0,n))})
 // Scores fed straight in: known results.
@@ -24,6 +24,8 @@ for(const [k,n,game,by] of [[2,9,'stroke','hole'],[2,9,'match','shot'],[3,9,'ski
  const t=F.tally(d,pars);assert(t.over&&t.winners.length);assert(d.players.every(p=>new Set(p.holes.slice(0,t.holes.length).map(h=>h.score===null)).size<2));assert(F.shareLine(d,t,pars,'Newport').length<260)}
 // Same seed, same pins and wind on any phone
 assert.deepEqual(F.conditionsFor(geos[3],55,3,false,'simulated'),F.conditionsFor(geos[3],55,3,false,'simulated'))
+// Horizon 2030 travels with the match and its rematch, and never with another course
+{const g=F.newDuel({...mk(2,3,'match','shot',1),map:2030});assert.equal(F.readDuel(JSON.parse(F.packDuel({...g,code:'AAAAAA'}))).map,2030);assert.equal(F.rematchOf({...g,code:'AAAAAA'},'BBBBBB',5).map,2030);assert.equal(F.readDuel({...g,map:2031}),null);assert.equal(F.readDuel({...g,course:'claremont'}),null);const now=geos.map(x=>x.hole.par);assert.deepEqual(F.build2030().map(x=>x.hole.par),now,'same pars, so menus score it right')}
 // Damage is refused whole
 const good=mk(2,9,'match','shot',1);assert(F.readDuel(good));for(const [k,v] of Object.entries({v:2,id:'x',game:'poker',seed:-1,course:'../x',back:1,by:'x',players:[],hole:9,turn:2,order:[0,0],pass:-1,n:1.5,shots:[{}],done:'no',code:'abc',seat:4}))assert.equal(F.readDuel({...good,[k]:v}),null,k)
 assert.equal(F.readDuel({...good,players:[{...good.players[0],name:'x'.repeat(15)},good.players[1]]}),null);assert.equal(F.readDuel(null),null);assert.equal(F.readDuel({...good,players:[{...good.players[0],ball:{pos:['a',1]}},good.players[1]]}),null)
@@ -37,7 +39,13 @@ for(let k=0;k<500;k++){const c=F.newCode();assert(F.okCode(c),c);assert.equal(F.
  assert.equal(await F.claimPin('AAAAAA',five),'555');await host('AAAAAA');assert.equal(await F.findPin('555'),'AAAAAA');assert.equal(await F.findPin('700'),null)
  assert.equal(await F.claimPin('BBBBBB',seq),'556','an open invite keeps its number');await host('BBBBBB');await assert.rejects(F.claimPin('CCCCCC',five))
  const s=await F.pull('AAAAAA');s.d.players[1].name='Dad';assert.notEqual(await F.push(s.d,s.ver),'moved');assert.equal(await F.claimPin('CCCCCC',five),'555','free once a friend joins');assert.equal(await F.findPin('555'),'CCCCCC');await host('CCCCCC')
- const now=Date.now;Date.now=()=>now()+25*3600e3;assert.equal(await F.findPin('555'),null,'a day old');assert.equal(await F.claimPin('DDDDDD',five),'555');Date.now=now
+ const now=Date.now;Date.now=()=>now()+25*3600e3;assert.equal(await F.findPin('555'),'CCCCCC','a wrong clock never hides an invite');assert.equal(await F.claimPin('DDDDDD',five),'555','a day-old number can be reused');Date.now=now
+ // Found in review: a slot whose match can't be read stays taken; a shot hit while an older one is being sent stays queued; seven waiting matches all survive
+ docs.clear();await host('GGGGGG');await F.claimPin('GGGGGG',five);const real=globalThis.fetch;let bad=0;globalThis.fetch=async(u,o)=>{if(!o?.method&&++bad===2)throw new Error('signal');return real(u,o)};let q2=['555','556'];assert.equal(await F.claimPin('HHHHHH',()=>q2.shift()),'556');globalThis.fetch=real;assert.equal(await F.findPin('555'),'GGGGGG')
+ const ls=new Map();globalThis.localStorage={getItem:k=>ls.get(k)??null,setItem:(k,v)=>void ls.set(k,String(v)),removeItem:k=>void ls.delete(k)};const out=()=>JSON.parse(ls.get('newport-h2h-out-v1')||'[]'),own=(c,n)=>{const d={...mk(2,9,'stroke','shot',1),by:'own',code:c,seat:0,n};d.players=d.players.map((p,i)=>i?p:{...p,ball:{...F.freshBall(F.holeCtx(0,1,0)),pos:[n,n],strokes:n}});return d}
+ {const b=own('JJJJJJ',1);assert(F.readDuel(JSON.parse(JSON.stringify(b))),'fixture');const c={...b};delete c.seat;c.n=0;c.players=c.players.map(p=>({...p,ball:null}));await F.push(c,null);F.stash(b);let once=0;globalThis.fetch=async(u,o)=>{const r=await real(u,o);if(!once++)F.stash(own('JJJJJJ',2));return r};await F.flushOut();globalThis.fetch=real;assert.equal(out().length,1,'the newer shot waits');assert.equal(out()[0].n,2);await F.flushOut();assert.equal(out().length,0);assert.equal((await F.pull('JJJJJJ')).d.players[0].ball.strokes,2);F.stash(own('JJJJJJ',5));F.stash(own('JJJJJJ',4));assert.equal(out()[0].n,5,'an old copy never replaces a newer one');ls.clear()}
+ for(const c of ['AAAAAB','AAAAAC','AAAAAD','AAAAAE','AAAAAF','AAAAAG','AAAAAH'])F.stash(own(c,3));assert.equal(out().length,7);ls.clear()
+ {const a=own('JJJJJJ',1).players[0],b={...a,ball:{...a.ball,pos:[7,7]}};assert(F.differs(a,b));assert(!F.differs(a,{...a,ball:{...a.ball,pos:[1.01,1]}}));assert(F.differs(a,own('JJJJJJ',2).players[0]))}
  docs.clear();const two=await Promise.all([F.claimPin('EEEEEE',(l=>()=>l.shift()??'802')(['801'])),F.claimPin('FFFFFF',(l=>()=>l.shift()??'802')(['801']))]);await 0;assert.equal(new Set(two).size,2,'two hosts at once never share: '+two)}
 // Own pace: each phone keeps its own round and takes everyone else's
 {const n=9,fill=(p,k,s)=>({...p,holes:p.holes.map((h,i)=>({...h,score:i<k?s:null}))}),base={...mk(3,n,'stroke','shot',1),by:'own',code:'AAAAAA'},pars=Array(n).fill(4);base.players[2].name='';

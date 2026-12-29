@@ -9,8 +9,9 @@ const BASE = "https://firestore.googleapis.com/v1/projects/newport-golf/database
 export interface Card { name: string; level: number; title: string; hcp: number | null; best: number | null; avg: number | null; rounds: number; fir: number | null; gir: number | null; last: { label: string; toPar: number; date: string } | null; }
 export interface Friend { key: string; name: string; card: string; }
 export interface Ask { key: string; name: string; card: string; id: string; }
-interface Box { v: 1; priv: JsonWebKey; pub: JsonWebKey; epoch: number; friends: Friend[]; sent: { key: string; name: string }[]; asks: Ask[]; since: string; }
-type Note = { t: "ask" | "yes" | "move" | "bye"; name: string; card: string };
+interface Box { v: 1; priv: JsonWebKey; pub: JsonWebKey; epoch: number; friends: Friend[]; sent: { key: string; name: string }[]; asks: Ask[]; since: string; /** Matches friends have invited this player to. */ plays?: Play[]; }
+export interface Play { key: string; name: string; code: string; at: string; }
+type Note = { t: "ask" | "yes" | "move" | "bye" | "play"; name: string; card: string; /** "play" only: the key of the match. */ play?: string };
 export const MAX_FRIENDS = 50;
 
 const enc = new TextEncoder(), dec = new TextDecoder(), S = () => crypto.subtle;
@@ -38,8 +39,8 @@ export async function unseal(mine: JsonWebKey, data: string, keyOf: (key: string
     if (typeof o.from !== "string" || nameKey(o.from) !== o.from) return null;
     const k = await keyOf(o.from); if (!k) return null;
     const n = JSON.parse(await open(await shared(mine, k), o.inner)) as Note;
-    if (!["ask", "yes", "move", "bye"].includes(n.t) || typeof n.name !== "string" || nameKey(n.name) !== o.from || !/^([0-9a-f]{64})?$/.test(n.card)) return null;
-    return { from: o.from, note: { ...n, name: n.name.slice(0, 20) } };
+    if (!["ask", "yes", "move", "bye", "play"].includes(n.t) || (n.t === "play" && !/^[A-HJKMNP-Z2-9]{6}$/.test(n.play ?? "")) || typeof n.name !== "string" || nameKey(n.name) !== o.from || !/^([0-9a-f]{64})?$/.test(n.card)) return null;
+    return { from: o.from, note: { t: n.t, card: n.card, name: n.name.slice(0, 20), ...(n.t === "play" ? { play: n.play } : {}) } };
   } catch { return null; }
 }
 
@@ -68,6 +69,7 @@ export class Friends {
   get friends() { return this.box.friends.slice().sort((a, b) => a.name.localeCompare(b.name)); }
   get asks() { return this.box.asks; }
   get sent() { return this.box.sent; }
+  get plays(): Play[] { return this.box.plays ?? []; }
   /** Opens (or sets up) this player's friends list, reads new notes and refreshes their own card. */
   static async start(login: CareerLogin, mine: Card): Promise<Friends> {
     const f = await get("social/" + await boxId(login.id)); let box: Box | null = null;
@@ -85,9 +87,9 @@ export class Friends {
   }
   private async save() { await put("social/" + await boxId(this.login.id), { data: str(await lock(await boxKey(this.login.id), JSON.stringify(this.box))) }); }
   private async post() { await put("social/" + await cardId(this.login.id, this.box.epoch), { data: str(JSON.stringify(this.mine)) }); }
-  private async send(to: string, t: Note["t"], card = "") {
+  private async send(to: string, t: Note["t"], card = "", play?: string) {
     const k = await keyOf(to); if (!k) throw new Error("gone");
-    await put(`mail/${to}/in/${hex(crypto.getRandomValues(new Uint8Array(32)).buffer)}`, { data: str(await seal({ key: this.key, priv: this.box.priv }, k, { t, name: this.login.name, card })) }, true);
+    await put(`mail/${to}/in/${hex(crypto.getRandomValues(new Uint8Array(32)).buffer)}`, { data: str(await seal({ key: this.key, priv: this.box.priv }, k, { t, name: this.login.name, card, ...(play ? { play } : {}) })) }, true);
   }
   private myCard() { return cardId(this.login.id, this.box.epoch); }
   private join(f: Friend) { const b = this.box; b.friends = b.friends.filter((x) => x.key !== f.key).concat(f); b.asks = b.asks.filter((x) => x.key !== f.key); b.sent = b.sent.filter((x) => x.key !== f.key); }
@@ -99,7 +101,8 @@ export class Friends {
       else if (note.t === "ask") { if (b.asks.length < 30) b.asks = b.asks.filter((x) => x.key !== from).concat({ key: from, name: note.name, card: note.card, id: m.id }); }
       else if (note.t === "yes" && (asked || known)) this.join({ key: from, name: note.name, card: note.card });
       else if (note.t === "move" && known) known.card = note.card;
-      else if (note.t === "bye") { b.friends = b.friends.filter((x) => x.key !== from); b.asks = b.asks.filter((x) => x.key !== from); }
+      else if (note.t === "play" && known) b.plays = [{ key: from, name: known.name, code: note.play!, at: m.at }, ...(b.plays ?? []).filter((x) => x.code !== note.play)].slice(0, 8);
+      else if (note.t === "bye") { b.plays = (b.plays ?? []).filter((x) => x.key !== from); b.friends = b.friends.filter((x) => x.key !== from); b.asks = b.asks.filter((x) => x.key !== from); }
     }
     b.since = fresh[fresh.length - 1].at || b.since; const card = await this.myCard(); for (const k of back) await this.send(k, "yes", card); await this.save();
   }
@@ -112,6 +115,10 @@ export class Friends {
     const shown = f.name?.stringValue ?? name.trim(); await this.send(key, "ask", await this.myCard()); b.sent.push({ key, name: shown }); await this.save(); return `Asked ${shown}. You'll see their stats once they accept.`;
   }
   async accept(key: string): Promise<void> { const a = this.box.asks.find((x) => x.key === key); if (!a) return; await this.send(key, "yes", await this.myCard()); this.join({ key, name: a.name, card: a.card }); await this.save(); }
+  /** Invites a friend to a match that is already saved. */
+  async challenge(key: string, code: string): Promise<void> { if (!this.box.friends.some((x) => x.key === key)) throw new Error("not friends"); await this.send(key, "play", "", code); }
+  /** Takes an invite off the list, played or not. */
+  async answered(code: string): Promise<void> { if (!this.plays.some((x) => x.code === code)) return; this.box.plays = this.plays.filter((x) => x.code !== code); await this.save(); }
   async decline(key: string): Promise<void> { this.box.asks = this.box.asks.filter((x) => x.key !== key); await this.save(); }
   /** They lose access at once: my card moves to a new address that only the friends I keep are told. */
   async remove(key: string): Promise<void> {

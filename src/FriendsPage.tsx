@@ -5,7 +5,7 @@ import { fmtToPar } from "./game";
 
 const pct = (v: number | null) => v === null ? "–" : v + "%", num = (v: number | null) => v === null ? "–" : String(v), par = (v: number | null) => v === null ? "–" : fmtToPar(Math.round(v));
 type Cards = Record<string, { card: Card; at: number }>;
-export default function FriendsPage({ login, me, signIn, asks }: { login: CareerLogin | null; me: Card; signIn: () => void; asks: (n: number) => void }) {
+export default function FriendsPage({ login, me, signIn, asks, challenge }: { challenge: (f: { key: string; name: string }) => void; login: CareerLogin | null; me: Card; signIn: () => void; asks: (n: number) => void }) {
   const f = useRef<Friends | null>(null), [, tick] = useState(0), [cards, setCards] = useState<Cards>({}), [state, setState] = useState<"load" | "ok" | "fail">("load"), [name, setName] = useState(""), [msg, setMsg] = useState(""), [busy, setBusy] = useState(false), [open, setOpen] = useState<string | null>(null);
   const load = async () => { if (!login) return; setState("load"); try { f.current = await Friends.start(login, me); setCards(await f.current.cards()); try { localStorage.setItem("newport-friends-on", "1"); } catch { /* checks only while this page is open */ } asks(f.current.asks.length); setState("ok"); } catch { setState("fail"); } };
   useEffect(() => { void load(); }, [login?.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -22,6 +22,7 @@ export default function FriendsPage({ login, me, signIn, asks }: { login: Career
       <button className="fr-row" aria-expanded={on} onClick={() => setOpen(on ? null : x.key)}><span><b>{x.name}</b><small className={seen === "Playing now" ? "live" : ""}>{c ? `${c.title}, level ${c.level}${seen ? ". " + seen : ""}` : "No stats yet"}</small></span><span className="fr-hcp"><b>{c ? num(c.hcp) : "–"}</b><small>Handicap</small></span></button>
       {on && <div className="fr-more">{c && <><div className="fr-vs"><i /><b>{x.name}</b><b>You</b>{([["Handicap", num(c.hcp), num(me.hcp)], ["Best round", par(c.best), par(me.best)], ["Average", par(c.avg), par(me.avg)], ["Rounds", num(c.rounds), num(me.rounds)], ["Fairways hit", pct(c.fir), pct(me.fir)], ["Greens a round", num(c.gir), num(me.gir)]] as const).map(([l, a, b]) => [<i key={l}>{l}</i>, <span key={l + 1}>{a}</span>, <span key={l + 2}>{b}</span>])}</div>
         {c.last && <p>Last round: {c.last.label}, {fmtToPar(c.last.toPar)}, {c.last.date}</p>}</>}
+        <button className="primary fr-play" onClick={() => challenge({ key: x.key, name: x.name })}>Challenge {x.name}</button>
         <button className="fr-drop" disabled={busy} onClick={() => { if (window.confirm(`Remove ${x.name}? They won't be able to see your stats anymore.`)) void run(async () => { await F.remove(x.key); setOpen(null); return `${x.name} is removed.`; }); }}>Remove friend</button></div>}</li>; })}</ul>
       : !F.asks.length && <p className="fr-none">No friends yet. Ask someone above. They need to be signed in and open Friends once.</p>}
     {!!F.sent.length && <><h4>Waiting for an answer</h4><ul className="fr-sent">{F.sent.map((x) => <li key={x.key}><b>{x.name}</b><button disabled={busy} onClick={() => run(async () => { await F.remove(x.key); return `Took back your request to ${x.name}.`; })}>Take back</button></li>)}</ul></>}

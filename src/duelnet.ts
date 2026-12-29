@@ -26,44 +26,47 @@ async function slot(pin: string): Promise<Slot | null> {
   const j = await r.json() as { fields?: { data?: { stringValue?: string } }; updateTime?: string }; let x: Partial<Slot> = {}; try { x = JSON.parse(j.fields?.data?.stringValue || "{}") as Partial<Slot>; } catch { /* a damaged slot is a free one */ }
   return { code: typeof x.code === "string" && okCode(x.code) ? x.code : "", at: typeof x.at === "number" ? x.at : 0, ver: j.updateTime ?? "" };
 }
-const live = (s: Slot, now: number): boolean => !!s.code && now - s.at < PIN_LIFE && s.at < now + PIN_LIFE;
-/** Takes a free three-digit number for this match. One in use by a friendless match is left alone. */
+/** How far this phone's clock is from the server's, learned from every save. A wrong clock must never cut an invite short. */
+let skew = 0;
+const ageOf = (s: Slot): number => Date.now() + skew - (Date.parse(s.ver) || s.at);
+/** Takes a free three-digit number for a match that is already saved. One whose match is still open, or can't be checked, is left alone. */
 export async function claimPin(code: string, pick = newPin): Promise<string> {
   for (let i = 0; i < 12; i++) {
-    const pin = pick(), s = await slot(pin); if (s && live(s, Date.now())) { const m = await pull(s.code).catch(() => null); if (m && freeSeat(m.d) >= 0) continue; }
+    const pin = pick(), s = await slot(pin); if (s?.code && s.code !== code) { const age = ageOf(s); if (age < PIN_LIFE) { let m: Seen | null; try { m = await pull(s.code); } catch { continue; } if (m ? freeSeat(m.d) >= 0 : age < 300_000) continue; } }
     if (await write("invite|" + pin, JSON.stringify({ code, at: Date.now() }), s ? s.ver : null) !== "moved") return pin;
   }
   throw new Error("h2h busy");
 }
-/** The match behind a three-digit number, or null when it's unused or a day old. */
-export async function findPin(pin: string): Promise<string | null> { const s = await slot(pin); return s && live(s, Date.now()) ? s.code : null; }
+/** The match behind a three-digit number, or null when it's unused. */
+export async function findPin(pin: string): Promise<string | null> { return (await slot(pin))?.code || null; }
 /** Saves the round. "moved" means the other phone got there first: pull and look again. */
 export const push = (d: Duel, ver: string | null): Promise<{ ver: string } | "moved"> => write(d.code!, packDuel(d), ver);
 async function write(where: string, data: string, ver: string | null): Promise<{ ver: string } | "moved"> {
   const r = await fetch(BASE + ":commit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ writes: [{ update: { name: `${DOCS}/social/${await addr(where)}`, fields: { data: { stringValue: data } } }, updateTransforms: [{ fieldPath: "at", setToServerValue: "REQUEST_TIME" }], currentDocument: ver ? { updateTime: ver } : { exists: false } }] }) });
-  if (r.ok) { const j = await r.json() as { writeResults?: { updateTime?: string }[]; commitTime?: string }; return { ver: j.writeResults?.[0]?.updateTime ?? j.commitTime ?? "" }; }
+  if (r.ok) { const j = await r.json() as { writeResults?: { updateTime?: string }[]; commitTime?: string }, at = Date.parse(j.commitTime ?? ""); if (at) skew = at - Date.now(); return { ver: j.writeResults?.[0]?.updateTime ?? j.commitTime ?? "" }; }
   if (r.status === 409 || r.status === 400 || r.status === 412) return "moved"; throw new Error("h2h " + r.status);
 }
 // Shots waiting for a signal. They outlive the round itself, so closing the game after the last putt can't lose the result.
 const OUT = "newport-h2h-out-v1";
 const waiting = (): Duel[] => { try { const x = JSON.parse(localStorage.getItem(OUT) || "[]") as unknown[]; return Array.isArray(x) ? x.map(readDuel).filter((d): d is Duel => !!d?.code && d.seat !== undefined) : []; } catch { return []; } };
-const keep = (l: Duel[]) => { try { if (l.length) localStorage.setItem(OUT, JSON.stringify(l.slice(-6))); else localStorage.removeItem(OUT); } catch { /* the open round still holds it */ } };
-export const stash = (d: Duel): void => keep([...waiting().filter((x) => x.code !== d.code), d]);
-export const unstash = (code: string): void => { const w = waiting(); if (w.some((x) => x.code === code)) keep(w.filter((x) => x.code !== code)); };
+const keep = (l: Duel[]) => { try { if (l.length) localStorage.setItem(OUT, JSON.stringify(l.slice(-24))); else localStorage.removeItem(OUT); } catch { /* the open round still holds it */ } };
+export const stash = (d: Duel): void => { const w = waiting(); if (!w.some((x) => x.code === d.code && x.n > d.n)) keep([...w.filter((x) => x.code !== d.code), d]); };
+/** Forgets what the server now has, up to shot `n`. A shot hit while that was on its way stays queued. */
+export const unstash = (code: string, n: number): void => { const w = waiting(); if (w.some((x) => x.code === code && x.n <= n)) keep(w.filter((x) => x.code !== code || x.n > n)); };
 /** Sends anything still waiting, except the round being played right now. */
 export async function flushOut(skip = ""): Promise<void> {
   for (const d of waiting()) { if (d.code === skip) continue;
     for (let i = 0; i < 4; i++) {
-      const s = await pull(d.code!); if (!s) { unstash(d.code!); break; }
+      const s = await pull(d.code!); if (!s) { unstash(d.code!, d.n); break; }
       const m = d.by === "own" ? mergeOwn(d, s.d, d.seat!) : { ahead: d.n > s.d.n, d: { ...d, players: d.players.map((p, k) => p.name ? p : { ...p, name: s.d.players[k].name, tee: s.d.players[k].tee, diff: s.d.players[k].diff }) } };
-      if (!m.ahead || await push(m.d, s.ver) !== "moved") { unstash(d.code!); break; }
+      if (!m.ahead || await push(m.d, s.ver) !== "moved") { unstash(d.code!, d.n); break; }
     } }
 }
 const KEY = "newport-h2h-v1";
-export interface Match { code: string; seat: number; vs: string; at: number; done: boolean; /** The final result has been looked at. */ seen?: boolean; next?: string; /** How it ended. */ line?: string; }
+export interface Match { code: string; seat: number; vs: string; at: number; done: boolean; /** The final result has been looked at. */ seen?: boolean; next?: string; /** How it ended. */ line?: string; /** How many quick lines from friends this phone has shown. */ heard?: number; }
 /** Matches this phone is in, newest first. */
 export function matches(): Match[] { try { const x = JSON.parse(localStorage.getItem(KEY) || "[]") as Match[]; return Array.isArray(x) ? x.filter((m) => m && okCode(m.code) && [0, 1, 2, 3].includes(m.seat) && typeof m.vs === "string").slice(0, 24) : []; } catch { return []; } }
-export function noteMatch(m: Match): void { try { localStorage.setItem(KEY, JSON.stringify([m, ...matches().filter((x) => x.code !== m.code)].slice(0, 24))); } catch { /* the code still opens it */ } }
+export function noteMatch(m: Match): void { try { const had = matches().find((x) => x.code === m.code)?.heard; if (had !== undefined) m = { heard: had, ...m }; localStorage.setItem(KEY, JSON.stringify([m, ...matches().filter((x) => x.code !== m.code)].slice(0, 24))); } catch { /* the code still opens it */ } }
 /** Changes one match without moving it up the list. */
 export const patchMatch = (code: string, to: Partial<Match>): void => { try { localStorage.setItem(KEY, JSON.stringify(matches().map((x) => x.code === code ? { ...x, ...to } : x))); } catch { /* optional */ } };
 /** Plays it again. Whoever taps first makes the match; the other phone finds it from the old one. */
