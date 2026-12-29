@@ -8,6 +8,7 @@ import { DUEL_COLORS, DUEL_GAMES, freeSeat, holeLine, isIn, MAX_OWN, othersOf, p
 import { claimPin, cleanCode, dropMatch, findPin, flushOut, matches, newCode, noteMatch, noteResult, okCode, okPin, patchMatch, pull, push, records, type Seen } from "./duelnet";
 import { GAME_URL } from "./Share";
 import { CoursePick, HZ30, PlaceButton } from "./CoursePick";
+import { BandPick, BANDS, bandsOf, myBand, okBand, setMyBand, type Band } from "./bands";
 import { lineOf, muted, SAY, setMuted } from "./say";
 import { fmtDate } from "./season";
 
@@ -38,25 +39,29 @@ const Pick = ({ label, value, set, children }: { label: string; value: number; s
 const teeOptions = TEES.map((t, i) => <option key={t} value={i}>{t}</option>), diffOptions = DIFFS.map((d, i) => <option key={d} value={i}>{d}</option>);
 const CARRY = Array.from({ length: 21 }, (_, i) => 120 + i * 10);
 
-interface Row { name: string; tee: number; diff: number; carry: number; }
-const lastRows = (): Row[] => { try { const x = JSON.parse(localStorage.getItem(KEY) || "[]") as Row[]; return Array.isArray(x) && x.length >= 2 && x.length <= 4 && x.every((r) => r && typeof r.name === "string" && [0, 1, 2].includes(r.tee) && [0, 1, 2, 3].includes(r.diff) && (r.carry === 0 || CARRY.includes(r.carry))) ? x : []; } catch { return []; } };
+interface Row { name: string; tee: number; diff: number; carry: number; band?: Band; }
+const Swatch = ({ c, on, go, label }: { c: number; on: boolean; go: () => void; label: string }) => <button type="button" className="band-sw" style={{ background: BANDS[c][1] }} aria-expanded={on} aria-label={label} onClick={go} />;
+const mineBand = (): { band?: Band } => { const b = myBand(); return b ? { band: b } : {}; };
+const bandOf = (r: Row, i: number): Band => r.band ?? (i === 0 ? myBand() : undefined) ?? [[0, 4], [4, 6], [6, 9], [9, 0]][i] as Band;
+const lastRows = (): Row[] => { try { const x = JSON.parse(localStorage.getItem(KEY) || "[]") as Row[]; return Array.isArray(x) && x.length >= 2 && x.length <= 4 && x.every((r) => r && typeof r.name === "string" && [0, 1, 2].includes(r.tee) && [0, 1, 2, 3].includes(r.diff) && (r.carry === 0 || CARRY.includes(r.carry)) && (r.band === undefined || okBand(r.band))) ? x : []; } catch { return []; } };
 
 export function PassSetup({ me, tee, diff, start, msg }: { me: string; tee: number; diff: number; start: (d: Duel) => void; msg: string }) {
   const [rows, setRows] = useState<Row[]>(() => { const l = lastRows(); return l.length ? l : [{ name: me.slice(0, 14), tee, diff, carry: 0 }, { name: "", tee, diff, carry: 0 }]; });
-  const [browsing, setBrowsing] = useState(false), [w, setW] = useState<Where>({ course: "", layout: "front" }), [game, setGame] = useState<DuelGame>("stroke"), [by, setBy] = useState<"hole" | "shot">("hole");
+  const [coloring, setColoring] = useState(-1), [browsing, setBrowsing] = useState(false), [w, setW] = useState<Where>({ course: "", layout: "front" }), [game, setGame] = useState<DuelGame>("stroke"), [by, setBy] = useState<"hole" | "shot">("hole");
   const play: DuelGame = game === "match" && rows.length > 2 ? "stroke" : game, edit = (i: number, x: Partial<Row>) => setRows((r) => r.map((y, k) => k === i ? { ...y, ...x } : y));
   const go = () => {
     const names: string[] = []; for (const [i, r] of rows.entries()) { const n = r.name.trim().slice(0, 14) || `Player ${i + 1}`; names.push(names.includes(n) ? `${n.slice(0, 12)} ${i + 1}` : n); }
     try { localStorage.setItem(KEY, JSON.stringify(rows)); } catch { /* optional */ }
-    start(newDuel({ id: idFor(w, "pass", tag()), game: play, seed: seed(), ...whereOf(w), back: backOf(w), by, players: rows.map((r, i) => newPlayer(names[i], r.tee, r.diff, r.carry, count(w))) }));
+    start(newDuel({ id: idFor(w, "pass", tag()), game: play, seed: seed(), ...whereOf(w), back: backOf(w), by, players: rows.map((r, i) => ({ ...newPlayer(names[i], r.tee, r.diff, r.carry, count(w)), band: bandOf(r, i) })) }));
   };
   if (browsing) return <Browse w={w} set={setW} back={() => setBrowsing(false)} />;
   return <div className="duel">
     <p className="small">Two to four people, one phone. Everyone gets the same pins and wind.</p>
     <h4>Who's playing</h4>
     {rows.map((r, i) => <section key={i} className="duel-row">
-      <div><Dot i={i} /><input value={r.name} maxLength={14} placeholder={`Player ${i + 1}`} aria-label={`Player ${i + 1} name`} autoComplete="off" onChange={(e) => edit(i, { name: e.target.value })} />{rows.length > 2 && <button type="button" className="duel-x" aria-label={`Remove player ${i + 1}`} onClick={() => setRows((x) => x.filter((_, k) => k !== i))}>×</button>}</div>
+      <div><Dot i={i} /><input value={r.name} maxLength={14} placeholder={`Player ${i + 1}`} aria-label={`Player ${i + 1} name`} autoComplete="off" onChange={(e) => edit(i, { name: e.target.value })} /><Swatch c={bandOf(r, i)[0]} on={coloring === i} go={() => setColoring(coloring === i ? -1 : i)} label={`Color for ${r.name || `player ${i + 1}`}`} />{rows.length > 2 && <button type="button" className="duel-x" aria-label={`Remove player ${i + 1}`} onClick={() => setRows((x) => x.filter((_, k) => k !== i))}>×</button>}</div>
       <div><Pick label="Tees" value={r.tee} set={(t) => edit(i, { tee: t })}>{teeOptions}</Pick><Pick label="Level" value={r.diff} set={(d) => edit(i, { diff: d })}>{diffOptions}</Pick><Pick label="Drives it" value={r.carry} set={(c) => edit(i, { carry: c })}><option value={0}>My bag</option>{CARRY.map((c) => <option key={c} value={c}>{c} yd</option>)}</Pick></div>
+      {coloring === i && <BandPick value={bandOf(r, i)} name={r.name} set={(b) => edit(i, { band: b })} />}
     </section>)}
     {rows.length < 4 && <button type="button" className="duel-more" onClick={() => setRows((r) => [...r, { name: "", tee, diff, carry: 0 }])}>+ Add a player</button>}
     <WherePick w={w} set={setW} browse={() => setBrowsing(true)} />
@@ -129,12 +134,12 @@ export function MatchHub({ states, open, busy, tick, plays, play, pass }: { /** 
 
 export function H2HSetup({ foe, me, tee, diff, open, code: first, join: joinFirst, guest, msg }: { /** A friend picked from the Friends list. */ foe?: string; /** Start on the code box. */ join: boolean; /** `me` is a made-up name. */ guest: boolean; me: string; tee: number; diff: number; /** Opens a match on this phone. */ open: (s: Seen, fresh: boolean) => void; code: string; msg: string }) {
   const [tab, setTab] = useState<"new" | "join">(first || joinFirst ? "join" : "new"), [name, setName] = useState(me.slice(0, 14)), [t, setT] = useState(tee), [lv, setLv] = useState(diff);
-  const [browsing, setBrowsing] = useState(false), [w, setW] = useState<Where>({ course: "", layout: "front" }), [game, setGame] = useState<DuelGame>("match"), [style, setStyle] = useState<"shot" | "live" | "end">("shot");
+  const [coloring, setColoring] = useState(false), [band, setBand] = useState<Band>(myBand() ?? [tab === "new" ? 0 : 4, tab === "new" ? 4 : 0]), [browsing, setBrowsing] = useState(false), [w, setW] = useState<Where>({ course: "", layout: "front" }), [game, setGame] = useState<DuelGame>("match"), [style, setStyle] = useState<"shot" | "live" | "end">("shot");
   const [code, setCode] = useState(first), [found, setFound] = useState<Seen | null>(null), [claim, setClaim] = useState<Seen | null>(null), [note, setNote] = useState(""), [busy, setBusy] = useState(false);
   const nm = name.trim().slice(0, 14), act = async (f: () => Promise<void>) => { if (busy) return; setBusy(true); setNote(""); try { await f(); } catch { setNote("Couldn't connect. Check your signal and try again."); } setBusy(false); };
-  const who = <><h4>You</h4><section className="duel-row"><div><Dot i={tab === "new" ? 0 : 1} /><input value={name} maxLength={14} placeholder="Your name" aria-label="Your name" onChange={(e) => setName(e.target.value)} /></div><div><Pick label="Tees" value={t} set={setT}>{teeOptions}</Pick><Pick label="Level" value={lv} set={setLv}>{diffOptions}</Pick></div></section>{guest && <p className="muted small">Playing as a guest. Change the name if you like.</p>}</>;
+  const who = <><h4>You</h4><section className="duel-row"><div><Dot i={tab === "new" ? 0 : 1} /><input value={name} maxLength={14} placeholder="Your name" aria-label="Your name" onChange={(e) => setName(e.target.value)} /><Swatch c={band[0]} on={coloring} go={() => setColoring(!coloring)} label="Your color" /></div><div><Pick label="Tees" value={t} set={setT}>{teeOptions}</Pick><Pick label="Level" value={lv} set={setLv}>{diffOptions}</Pick></div>{coloring && <BandPick value={band} name={nm} set={(b) => { setBand(b); setMyBand(b); }} />}</section>{guest && <p className="muted small">Playing as a guest. Change the name if you like.</p>}</>;
   const create = () => act(async () => {
-    const c = newCode(), n = count(w), d0: Duel = { ...newDuel({ id: idFor(w, "h2h", c), game, seed: seed(), ...whereOf(w), back: backOf(w), by: style === "shot" ? "shot" : "own", ...(style === "end" ? { hide: true } : {}), players: [newPlayer(nm, t, lv, 0, n), newPlayer("", t, lv, 0, n)] }), code: c }, first = await push(d0, null); // the match is saved before its number, so a number never points at nothing
+    const c = newCode(), n = count(w), d0: Duel = { ...newDuel({ id: idFor(w, "h2h", c), game, seed: seed(), ...whereOf(w), back: backOf(w), by: style === "shot" ? "shot" : "own", ...(style === "end" ? { hide: true } : {}), players: [{ ...newPlayer(nm, t, lv, 0, n), ...mineBand() }, newPlayer("", t, lv, 0, n)] }), code: c }, first = await push(d0, null); // the match is saved before its number, so a number never points at nothing
     if (first === "moved") { setNote("That didn't go through. Try again."); return; } const d: Duel = { ...d0, pin: await claimPin(c) }, r = await push(d, first.ver); if (r === "moved") { setNote("That didn't go through. Try again."); return; }
     noteMatch({ code: c, seat: 0, vs: "", at: Date.now(), done: false }); open({ d: { ...d, seat: 0 }, ver: r.ver }, true);
   });
@@ -150,7 +155,7 @@ export function H2HSetup({ foe, me, tee, diff, open, code: first, join: joinFirs
   const join = () => act(async () => {
     let s: Seen | null = found; for (let i = 0; i < 4 && s; i++) { // the host may be mid-shot: look again and retry
       const at = freeSeat(s.d); if (at < 0) { setNote("Someone has already joined that match."); setFound(null); return; }
-      const nm2 = s.d.players.some((p) => p.name === nm) ? `${nm.slice(0, 12)} ${at + 1}` : nm, me2 = newPlayer(nm2, t, lv, 0, s.d.players[0].holes.length), players = s.d.players.slice(); players[at] = me2;
+      const nm2 = s.d.players.some((p) => p.name === nm) ? `${nm.slice(0, 12)} ${at + 1}` : nm, me2 = { ...newPlayer(nm2, t, lv, 0, s.d.players[0].holes.length), ...mineBand() }, players = s.d.players.slice(); players[at] = me2;
       const d: Duel = { ...s.d, players, order: players.map((_, k) => s!.d.order[k] ?? k) }, r = await push(d, s.ver);
       if (r !== "moved") { const x = seated(d, at); noteMatch({ code: d.code!, seat: at, vs: othersOf(x), at: Date.now(), done: false }); open({ d: x, ver: r.ver }, false); return; }
       s = await pull(d.code!);
@@ -180,10 +185,10 @@ export function H2HSetup({ foe, me, tee, diff, open, code: first, join: joinFirs
 const ranked = (d: Duel, t: ReturnType<typeof tally>, pars: number[]): number[] => { const v = (i: number) => !d.players[i].name ? 999 : d.game === "skins" ? -t.skins[i] : d.game === "match" ? (i === 0 ? -t.up : t.up) : toParOf(d.players[i], pars); return d.players.map((_, i) => i).sort((a, b) => v(a) - v(b) || a - b); };
 /** The small TV scoreboard on the map. It slides away while a shot is on. */
 export function DuelStrip({ d, pars, open, left, away }: { d: Duel; pars: number[]; open: () => void; left: boolean; away: boolean }) {
-  const own = d.by === "own", v = visible(d), t = tally(v, pars), me = own ? d.seat ?? d.turn : d.turn, secret = !!d.hide && !d.done;
+  const own = d.by === "own", v = visible(d), t = tally(v, pars), me = own ? d.seat ?? d.turn : d.turn, secret = !!d.hide && !d.done, col = bandsOf(d);
   return <button type="button" className={"tower duel-strip" + (own ? " own" : "") + (left ? " left" : "") + (away ? " gone" : "")} onClick={open} tabIndex={away ? -1 : undefined} aria-label={`${t.line}. Tap for the scorecard.`}>
     {(secret ? d.players.map((_, i) => i) : ranked(v, t, pars)).map((i) => { const p = d.players[i], h = holeNow(d, i), sc = !p.name || secret && i !== me ? "–" : secret ? fmtToPar(toParOf(p, pars)) : standingOf(v, t, i, pars);
-      return <span key={i} className={i === me && !d.done ? "you" : ""}><i><Dot i={i} /></i><em>{p.name || "Friend"}</em>{own && <u>{!p.name ? "" : h ? `on ${h}` : "Done"}</u>}<b>{sc}</b></span>; })}</button>;
+      return <span key={i} className={i === me && !d.done ? "you" : ""} style={{ background: col[i] }}><i>{i === me && !d.done ? <svg viewBox="0 0 10 12" width="10" height="12" aria-hidden="true"><path d="M1 0l9 6-9 6z" fill="#fff" /></svg> : <Dot i={i} />}</i><em>{p.name || "Friend"}</em>{own && <u>{!p.name ? "" : h ? `on ${h}` : "Done"}</u>}<b>{sc}</b></span>; })}</button>;
 }
 
 /** What a friend just said, under the scoreboard for a few seconds. */
@@ -204,22 +209,22 @@ export function SayPad({ d, send }: { d: Duel; send: (i: number) => void }) {
 function DuelBoard({ d: full, layout, prev, ready, dist }: { d: Duel; layout: { n: number; par: number }[]; prev: number; ready: () => void; dist: string }) {
   const d = visible(full), own = full.by === "own", net = full.seat !== undefined, pars = layout.map((l) => l.par), t = tally(d, pars), me = full.seat ?? full.turn, mine = own ? d.players[me].holes[prev].score : null, end = useRef(ready); end.current = ready;
   useEffect(() => { if (!own) return; const k = setTimeout(() => end.current(), 3800); return () => clearTimeout(k); }, [own]);
-  const head = mine !== null ? wordFor(mine, pars[prev]) : holeLine(d, t, prev).replace(/\.$/, ""), both = t.holes.length, low = mine !== null ? mine - pars[prev] : 0, p = full.players[full.turn], now = layout[full.hole];
+  const head = mine !== null ? wordFor(mine, pars[prev]) : holeLine(d, t, prev).replace(/\.$/, ""), both = t.holes.length, low = mine !== null ? mine - pars[prev] : 0, p = full.players[full.turn], now = layout[full.hole], col = bandsOf(full);
   const bar = d.game === "skins" ? `Next hole is worth ${t.pot} skin${t.pot > 1 ? "s" : ""}` : own ? (both ? `${t.line} after ${both}` : `Hole ${layout[prev].n} is in`) : t.line;
   return <div className="hole-board duel-board" role="dialog" aria-modal="true" aria-label={`${head}. ${t.line}`} onClick={own ? () => end.current() : undefined} style={full.course ? { background: `linear-gradient(${awayCourse(full.course)?.c1 ?? "#1c2750"}, #0b1022 46%)` } : undefined}>
     <img src={`./road/hero/${full.course || "newport"}.webp`} alt="" onError={(e) => { e.currentTarget.style.visibility = "hidden"; }} />
     <div className="db-top"><small>{(full.course || full.map) && <ModeMark id={full.course || "maple"} size={26} />}{duelPlace(full)}, hole {layout[prev].n}, par {layout[prev].par}</small><h2 className={head.length > 11 ? "long" : ""}>{head}</h2>{own && <Bits n={mine === 1 ? 44 : low <= -2 ? 28 : low === -1 ? 14 : 0} />}</div>
     <p className="hb-bar">{bar}</p>
-    <ol className="duel-hole">{ranked(d, t, pars).map((i, k) => { const x = d.players[i], s = x.holes[prev].score, h = holeNow(full, i); return <li key={i} className={(i === me && net ? "you " : "") + (t.holes[prev] === i ? "won" : "")} style={{ "--from": 0, "--i": k } as CSSProperties}><div><i><Dot i={i} /></i><span>{x.name || "Friend"}</span><em>{s !== null ? `made ${s}` : !x.name ? "" : h ? `on ${h}` : ""}</em><b>{x.name ? standingOf(d, t, i, pars) : "–"}</b></div></li>; })}</ol>
+    <ol className="duel-hole">{ranked(d, t, pars).map((i, k) => { const x = d.players[i], s = x.holes[prev].score, h = holeNow(full, i); return <li key={i} className={(i === me && net ? "you " : "") + (t.holes[prev] === i ? "won" : "")} style={{ "--from": 0, "--i": k } as CSSProperties}><div style={{ background: col[i] }}><i><Dot i={i} /></i><span>{x.name || "Friend"}</span><em>{s !== null ? `made ${s}` : !x.name ? "" : h ? `on ${h}` : ""}</em><b>{x.name ? standingOf(d, t, i, pars) : "–"}</b></div></li>; })}</ol>
     {!net && <p className="db-next">Pass the phone to <b>{p.name}</b><small>Hole {now.n}, par {now.par}. {TEES[p.tee]} tees, {dist}.</small></p>}
     <button type="button" className={"hb-go" + (!net && p.name.length > 8 ? " long" : "")} onClick={(e) => { e.stopPropagation(); end.current(); }}>{net ? `Play ${now.n}` : `${p.name}, I'm ready`}</button></div>;
 }
 
 export function DuelCard({ d: full, layout, bare }: { d: Duel; bare?: boolean; layout: { n: number; par: number }[] }) {
-  const d = visible(full), secret = d !== full, pars = layout.map((l) => l.par), t = tally(d, pars), row = (a: number, b: number, name: string) => layout.length === 18 ? <tr className="sum" key={name}><td>{name}</td><td>{pars.slice(a, b).reduce((x, y) => x + y, 0)}</td>{d.players.map((p, i) => <td key={i}>{p.holes.slice(a, b).reduce((x, h) => x + (h.score ?? 0), 0) || ""}</td>)}</tr> : null;
+  const bands = bandsOf(full), d = visible(full), secret = d !== full, pars = layout.map((l) => l.par), t = tally(d, pars), row = (a: number, b: number, name: string) => layout.length === 18 ? <tr className="sum" key={name}><td>{name}</td><td>{pars.slice(a, b).reduce((x, y) => x + y, 0)}</td>{d.players.map((p, i) => <td key={i}>{p.holes.slice(a, b).reduce((x, h) => x + (h.score ?? 0), 0) || ""}</td>)}</tr> : null;
   const line = (l: { n: number; par: number }, i: number) => <tr key={i}><td>{l.n}</td><td>{l.par}</td>{d.players.map((p, k) => { const s = p.holes[i].score, x = s === null ? 0 : s - l.par; return <td key={k} className={(t.holes[i] === k ? "won " : "") + (s === null ? "" : x < 0 ? "under" : x > 0 ? "over" : "")}>{s ?? ""}</td>; })}</tr>;
   return <section className="duel-card">{!bare && <strong>{secret ? "Scores show when everyone finishes" : full.by === "own" && !full.done ? (t.holes.length ? `${t.line} after ${t.holes.length}` : "Nothing to compare yet") : t.line}</strong>}
-    <table><thead><tr><th>Hole</th><th>Par</th>{d.players.map((p, i) => <th key={i}><Dot i={i} />{p.name || "Friend"}{full.by === "own" && !full.done && p.name && <small>{holeNow(full, i) ? `Hole ${holeNow(full, i)}` : "Done"}</small>}</th>)}</tr></thead>
+    <table><thead><tr><th>Hole</th><th>Par</th>{d.players.map((p, i) => <th key={i} style={{ borderBottom: `4px solid ${bands[i]}` }}><Dot i={i} />{p.name || "Friend"}{full.by === "own" && !full.done && p.name && <small>{holeNow(full, i) ? `Hole ${holeNow(full, i)}` : "Done"}</small>}</th>)}</tr></thead>
       <tbody>{layout.slice(0, 9).map(line)}{row(0, 9, "Out")}{layout.slice(9).map((l, i) => line(l, i + 9))}{row(9, 18, "In")}
         <tr className="sum"><td>Total</td><td>{pars.reduce((a, b) => a + b, 0)}</td>{d.players.map((p, i) => <td key={i}>{totalOf(p) || ""}{totalOf(p) ? <small>{fmtToPar(toParOf(p, pars))}</small> : null}</td>)}</tr>
         {d.game === "skins" && <tr className="sum"><td>Skins</td><td />{t.skins.map((s, i) => <td key={i}>{s}</td>)}</tr>}</tbody></table>

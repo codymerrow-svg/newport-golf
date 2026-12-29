@@ -35,3 +35,7 @@
 @media (max-width: 345px) { .tower.duel-strip { width: 140px; } .tower.duel-strip.own { width: 176px; } .duel-board li > div { grid-template-columns: 40px minmax(0, 1fr) auto 74px; } }
 .db-top small { display: flex; align-items: center; gap: 8px; }
 .duel-board .hb-go.long { font-size: min(24px, 7vw); }
+/* Each player's own band. A white frame and arrow mark whose shot it is, or you when nobody waits. */
+.tower.duel-strip b, .duel-board li b { background: #fff !important; } .tower.duel-strip u { color: #fff; } .tower.duel-strip .you { box-shadow: 0 0 0 2px #fff; position: relative; z-index: 1; } .duel-board li em { color: #fff !important; } .duel-board li.you > div { box-shadow: inset 5px 0 0 #fff; }
+.band-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 14px 0 18px; } .band-grid button { min-height: 56px; border: 0; border-radius: 13px; color: #fff; font-weight: 800; font-size: 14px; } .band-grid .sel { outline: 4px solid #ffc531; outline-offset: 3px; } .tower.band-show { width: 210px; margin: 0 0 12px; pointer-events: none; } .band-sw { flex: none; width: 46px; min-height: 46px; padding: 0; border-radius: 12px; border: 2px solid rgba(255,255,255,.65); }
+.duel-row > div.band-pick { display: block; margin-top: 12px; }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import {build} from 'esbuild'
 import {createRequire} from 'node:module'
-await build({stdin:{contents:"export * from './src/duel';export * from './src/duelnet';export * from './src/game';export * from './src/weather';export * from './src/resume';export {initEngine,mulberry,setRng,getGeos,build2030,DEFAULT_CLUBS,GOLFER0} from './src/engine/engine'",resolveDir:'.'},bundle:true,platform:'node',format:'cjs',outfile:'/tmp/duel-test.cjs',logLevel:'error'})
+await build({stdin:{contents:"export * from './src/duel';export * from './src/duelnet';export * from './src/bands';export * from './src/game';export * from './src/weather';export * from './src/resume';export {initEngine,mulberry,setRng,getGeos,build2030,DEFAULT_CLUBS,GOLFER0} from './src/engine/engine'",resolveDir:'.'},bundle:true,platform:'node',format:'cjs',outfile:'/tmp/duel-test.cjs',logLevel:'error'})
 const F=createRequire(import.meta.url)('/tmp/duel-test.cjs');F.initEngine(JSON.parse(fs.readFileSync('public/course.json','utf8')));F.setRng(F.mulberry(3))
 const geos=F.getGeos(),mk=(k,n,game,by,i=0)=>F.newDuel({id:(i%2?'h2h-':'pass-')+'t'+i,game,seed:1234567+i*999,course:'',back:false,by,players:Array.from({length:k},(_,j)=>F.newPlayer('P'+j,j%3,(j+1)%4,0,n))})
 // Scores fed straight in: known results.
@@ -26,6 +26,9 @@ for(const [k,n,game,by] of [[2,9,'stroke','hole'],[2,9,'match','shot'],[3,9,'ski
 assert.deepEqual(F.conditionsFor(geos[3],55,3,false,'simulated'),F.conditionsFor(geos[3],55,3,false,'simulated'))
 // Horizon 2030 travels with the match and its rematch, and never with another course
 {const g=F.newDuel({...mk(2,3,'match','shot',1),map:2030});assert.equal(F.readDuel(JSON.parse(F.packDuel({...g,code:'AAAAAA'}))).map,2030);assert.equal(F.rematchOf({...g,code:'AAAAAA'},'BBBBBB',5).map,2030);assert.equal(F.readDuel({...g,map:2031}),null);assert.equal(F.readDuel({...g,course:'claremont'}),null);const now=geos.map(x=>x.hole.par);assert.deepEqual(F.build2030().map(x=>x.hole.par),now,'same pars, so menus score it right')}
+// Bands: always different, first choice wins by seat, chosen beats default, and they survive the trip and a rematch
+{const d=mk(4,9,'stroke','shot',1),b=(...l)=>({...d,players:d.players.map((p,i)=>l[i]?{...p,band:l[i]}:p)}),C=F.BANDS.map(x=>x[1]);assert.deepEqual(F.bandsOf(d),[C[0],C[4],C[6],C[9]]);assert.deepEqual(F.bandsOf(b([1,2],[1,3],[1,3])).slice(0,2),[C[1],C[3]]);for(let q=0;q<4000;q++){const x=b(...[0,1,2,3].map(()=>Math.random()<.3?0:[Math.floor(Math.random()*12),Math.floor(Math.random()*12)]));assert.equal(new Set(F.bandsOf(x)).size,4)}assert.deepEqual(F.bandsOf(b(0,[0,5])).slice(0,2),[C[4],C[0]])
+ const g={...b([1,6]),code:'AAAAAA'};assert.deepEqual(F.readDuel(JSON.parse(F.packDuel(g))).players[0].band,[1,6]);assert.deepEqual(F.rematchOf(g,'BBBBBB',2).players[0].band,[1,6]);assert.equal(F.readDuel(b([1,12])),null)}
 // Damage is refused whole
 const good=mk(2,9,'match','shot',1);assert(F.readDuel(good));for(const [k,v] of Object.entries({v:2,id:'x',game:'poker',seed:-1,course:'../x',back:1,by:'x',players:[],hole:9,turn:2,order:[0,0],pass:-1,n:1.5,shots:[{}],done:'no',code:'abc',seat:4}))assert.equal(F.readDuel({...good,[k]:v}),null,k)
 assert.equal(F.readDuel({...good,players:[{...good.players[0],name:'x'.repeat(15)},good.players[1]]}),null);assert.equal(F.readDuel(null),null);assert.equal(F.readDuel({...good,players:[{...good.players[0],ball:{pos:['a',1]}},good.players[1]]}),null)
