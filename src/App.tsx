@@ -62,8 +62,8 @@ import { finishMajorRound, keepMajor, loadMajor, majorBoard, majorId, majorPin, 
 import { boardLine, MajorPage, MajorResult, MajorStrip, MajorTable } from "./MajorPage";
 import { WindDial } from "./WindDial";
 import { afterShot, DUEL_COLORS, duelPin, imIn, mergeOwn, othersOf, newDuel, newPlayer, shareLine, tally, type Duel, type DuelShot } from "./duel";
-import { DuelCard, DuelCover, DuelIn, DuelLobby, duelPlace, DuelResult, DuelStrip, DuelWait, H2HSetup, PassSetup } from "./DuelPage";
-import { cleanCode, flushOut, noteMatch, okCode, pollGap, pull, push, stash, unstash, type Seen } from "./duelnet";
+import { DuelCard, DuelCover, DuelIn, DuelLobby, duelPlace, DuelResult, DuelStrip, DuelWait, H2HSetup, matchStates, PassSetup, seated, type MatchState } from "./DuelPage";
+import { cleanCode, flushOut, matches, noteMatch, okCode, patchMatch, pollGap, pull, push, rematch, stash, unstash, type Seen } from "./duelnet";
 import { GreenDial } from "./GreenDial";
 import { rollLine, rollTime } from "./roll";
 import { conditionsFor, springConditions, frozenConditions, windArrowDeg, caddieWeatherCacheKey, WeatherMode } from "./weather";
@@ -134,8 +134,9 @@ export default function App() {
   const vs = versus(roundId.current);
   // Rounds with friends. `dp` is whoever's shot it is; on a head-to-head round that may be the other phone.
   const [duelSt, setDuel] = useState<Duel | null>(resume?.duel ?? null), duel = duelSt?.id === roundId.current ? duelSt : null, dp = duel?.players[duel.turn] ?? null;
-  const theirs = !!duel && duel.seat !== undefined && duel.turn !== duel.seat;
+  const theirs = !!duel && !duel.done && duel.seat !== undefined && duel.turn !== duel.seat;
   const [cover, setCover] = useState<{ prev: number | null; lobby?: boolean } | null>(resume?.duel && resume.duel.seat === undefined ? { prev: null } : null);
+  const [waiting, setWaiting] = useState<MatchState[]>([]), [opening, setOpening] = useState(false), [asked, setAsked] = useState(false);
   const [duelMsg, setDuelMsg] = useState(""), [playCode, setPlayCode] = useState(() => { const m = /[#&]play=([^&]+)/.exec(location.hash), c = m ? cleanCode(m[1]) : ""; return okCode(c) ? c : ""; });
   const inv = invite(roundId.current);
   const scr = inv?.kind === "scramble";
@@ -427,7 +428,7 @@ export default function App() {
   };
   /** The round moves to its next state. After a finished hole both phones see the result first. */
   const settleDuel = (d: Duel, was: Duel, wait: number) => {
-    saveDuel(d); const over = d.done || d.hole !== was.hole; if (d.code) noteMatch({ code: d.code, seat: d.seat ?? 0, vs: othersOf(d), at: Date.now(), done: d.done });
+    saveDuel(d); const over = d.done || d.hole !== was.hole; if (d.code) noteMatch({ code: d.code, seat: d.seat ?? 0, vs: othersOf(d), at: Date.now(), done: d.done, seen: d.done && !home });
     if (!over && d.pass === was.pass) { setDuel(d); const b = d.players[d.turn].ball; if (d.seat !== undefined && d.seat !== d.turn && b) { setBall(b); setS(autoSetup(h, b, clubs, wind, diff, true)); } return; }
     turning.current = true;
     setTimeout(() => {
@@ -449,7 +450,7 @@ export default function App() {
     const d0 = duelNow.current; if (!d0 || s.d.id !== d0.id) return; net.current.ver = s.ver; const d: Duel = { ...s.d, seat: d0.seat };
     if (d0.by === "own") { // nobody waits: take everyone else's progress and keep this phone's own round
       const { d: m, ahead } = mergeOwn(d0, d, d0.seat!); net.current.unsent = ahead; const was = d0.players.map((p) => p.name + p.holes.filter((x) => x.score !== null).length).join(), now = m.players.map((p) => p.name + p.holes.filter((x) => x.score !== null).length).join(); if (was === now && !(m.done && !d0.done)) return;
-      net.current.moved = Date.now(); duelNow.current = m; noteMatch({ code: m.code!, seat: m.seat!, vs: othersOf(m), at: Date.now(), done: m.done }); saveOthers(m); if (turning.current) return; setDuel(m);
+      net.current.moved = Date.now(); duelNow.current = m; noteMatch({ code: m.code!, seat: m.seat!, vs: othersOf(m), at: Date.now(), done: m.done, seen: m.done && !home }); saveOthers(m); if (turning.current) return; setDuel(m);
       const joined = m.players.find((p, i) => p.name && !d0.players[i]?.name); if (joined && !home) setChip({ text: `${joined.name} joined.`, key: Date.now() });
       if (m.done) { clearResume(); if (!home) setSheet("duel"); } return;
     }
@@ -486,7 +487,16 @@ export default function App() {
     setCover(d.done || imIn(d) ? null : lobby ? { prev: null, lobby: true } : d.seat === undefined ? { prev: null } : null); saveDuel(d); setPlayCode(""); if (/play=/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search);
     setHome(false); setSheet(d.done || imIn(d) ? "duel" : null); setChip(null);
   };
-  const duelAgain = () => { const d = duel; if (!d) return; if (d.code) { startQuick(18, false); setHome(true); setSheet("h2h"); return; } const t = Math.random().toString(36).slice(2, 10); void openDuel(newDuel({ ...d, id: d.id.replace(/pass-?[a-z0-9]+$/, (x) => (x.startsWith("pass-") ? "pass-" : "pass") + t), seed: Math.floor(Math.random() * 1e9), players: d.players.map((p) => newPlayer(p.name, p.tee, p.diff, p.carry, p.holes.length)) })); };
+  /** Opens one of this phone's matches from the menu. */
+  const openMatch = async (code: string) => {
+    if (duel?.code === code && !duel.done) { setHome(false); return; } const m = matches().find((x) => x.code === code); if (!m || opening) return; setOpening(true);
+    try { const s = await pull(code); if (s) { const d = seated(s.d, m.seat); if (d.done) patchMatch(code, { seen: true }); await openDuel(d, s.ver); } } catch { setHomeTip("No signal. Try again in a moment."); } setOpening(false);
+  };
+  const playRematch = async () => {
+    const d = duel; if (!d?.code || opening) return; setOpening(true); setDuelMsg("");
+    try { await flushOut(); const s = await rematch(d.code), x = seated(s.d, d.seat ?? 0); patchMatch(d.code, { next: x.code }); noteMatch({ code: x.code!, seat: d.seat ?? 0, vs: othersOf(x), at: Date.now(), done: false }); await openDuel(x, s.ver); } catch { setDuelMsg("Couldn't set up the rematch. Check your signal and try again."); } setOpening(false);
+  };
+  const duelAgain = () => { const d = duel; if (!d) return; if (d.code) { void playRematch(); return; } const t = Math.random().toString(36).slice(2, 10); void openDuel(newDuel({ ...d, id: d.id.replace(/pass-?[a-z0-9]+$/, (x) => (x.startsWith("pass-") ? "pass-" : "pass") + t), seed: Math.floor(Math.random() * 1e9), players: d.players.map((p) => newPlayer(p.name, p.tee, p.diff, p.carry, p.holes.length)) })); };
 
   const holeLive = !!flight || (ball.strokes > 0 && !ball.holed); // mid-hole: no restarting it from the tee
   const cycleAim = () => {
@@ -892,6 +902,23 @@ export default function App() {
   const visited=useRef(new Set<number>(resume ? [courseHoleIdx] : []))
   const [setupOpen, setSetupOpen] = useState<boolean>(false); // bag setup waits until the player leaves the main menu
   const [home, setHome] = useState(true); // main menu on launch
+  // The menu shows what's waiting. Looked up when it opens, then once in a while.
+  useEffect(() => {
+    if (!home || sheet) return; let live = true; const look = () => { if (document.hidden || !matches().length) return; void matchStates(duelNow.current?.code).then((l) => { if (live) setWaiting(l.filter((x) => x.wants)); }); };
+    look(); const t = window.setInterval(look, 45_000); document.addEventListener("visibilitychange", look); return () => { live = false; window.clearInterval(t); document.removeEventListener("visibilitychange", look); };
+  }, [home, !!sheet]);
+  // On the result, listen a while for a friend asking to go again.
+  useEffect(() => {
+    setAsked(!!duel?.next); if (!duel?.done || !duel.code || home) return; const code = duel.code, end = Date.now() + 600_000; let live = true;
+    const t = window.setInterval(() => { if (document.hidden || Date.now() > end) return; void pull(code).then((s) => { if (live && s?.d.next) { setAsked(true); window.clearInterval(t); } }).catch(() => { /* next time */ }); }, 4000); return () => { live = false; window.clearInterval(t); };
+  }, [duel?.code, duel?.done, home]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Keep the screen lit during a match on two phones, where nobody may touch it for a minute.
+  const lit = !!duel?.code && !duel.done && !home;
+  useEffect(() => {
+    const w = (navigator as { wakeLock?: { request(k: "screen"): Promise<{ release(): Promise<void> }> } }).wakeLock; if (!lit || !w) return; let lock: { release(): Promise<void> } | null = null, live = true;
+    const hold = () => { if (!document.hidden) void w.request("screen").then((l) => { if (live) lock = l; else void l.release(); }).catch(() => { /* low battery, or not allowed */ }); };
+    hold(); document.addEventListener("visibilitychange", hold); return () => { live = false; document.removeEventListener("visibilitychange", hold); void lock?.release().catch(() => {}); };
+  }, [lit]);
   // A shot was in the air when the page closed: it flies again and counts.
   const replayed = useRef(false);
   useEffect(() => {
@@ -1291,9 +1318,9 @@ export default function App() {
       })()}
       {sheet === "pass" && <div className="sheet tall"><SheetHeader title="Pass and play" onClose={() => setSheet(null)} /><PassSetup me={login?.name || myName} tee={teePref} diff={DIFFS.indexOf(diffPref)} msg={duelMsg} start={(d) => { void openDuel(d); }} /></div>}
       {sheet === "h2h" && <div className="sheet tall"><SheetHeader title="Head to head" onClose={() => { setSheet(null); setPlayCode(""); }} /><H2HSetup key={playCode} code={playCode} me={login?.name || myName} tee={teePref} diff={DIFFS.indexOf(diffPref)} msg={duelMsg} open={(x, fresh) => { void openDuel(x.d, x.ver, fresh); }} /></div>}
-      {sheet === "duel" && duel && <div className="sheet tall"><SheetHeader title={duel.done ? "Final result" : "You're done"} />{duel.done ? <DuelResult d={duel} layout={roundLayout()} /> : <DuelIn d={duel} layout={roundLayout()} note={duelMsg} />}
+      {sheet === "duel" && duel && <div className="sheet tall"><SheetHeader title={duel.done ? "Final result" : "You're done"} />{duel.done ? <><DuelResult key={duel.code ?? duel.id} d={duel} layout={roundLayout()} asked={asked} />{duelMsg && <p role="alert">{duelMsg}</p>}</> : <DuelIn d={duel} layout={roundLayout()} note={duelMsg} />}
         {duel.done && <ShareButton label="Send the result" text={shareLine(duel, tally(duel, roundLayout().map((l) => l.par)), roundLayout().map((l) => l.par), duelPlace(duel))} />}
-        <div className="next-bar row">{duel.done && <button type="button" className="again-btn" onClick={duelAgain}>{duel.code ? "New match" : "Play again"}</button>}<button type="button" className="primary next-btn" onClick={() => { startQuick(18, false); setHome(true); }}>Main menu ›</button></div></div>}
+        <div className="next-bar row">{duel.done && <button type="button" className="again-btn" disabled={opening} onClick={duelAgain}>{opening ? "Setting up…" : duel.code ? "Rematch" : "Play again"}</button>}<button type="button" className="primary next-btn" onClick={() => { startQuick(18, false); setHome(true); }}>Main menu ›</button></div></div>}
       {sheet === "friends" && <div className="sheet tall"><SheetHeader title="Friends" onClose={() => setSheet(null)} /><Suspense fallback={<p>Loading…</p>}><FriendsPage login={login} me={myCard()} signIn={() => { setCMsg(""); setSheet("career"); }} asks={setFriendAsks} /></Suspense></div>}
       {sheet === "career" && (() => {
         const c = playerCard(golfer.xp, save.rounds); const day = dayGeos();
@@ -1490,6 +1517,7 @@ export default function App() {
               </div> : homeMenu === "bonus"
               ? <div className="home-brand bonus-brand"><img src="ngc-wordmark.png" alt="Newport Golf Club" width={86} height={72} /><small>BONUS MODES</small></div>
               : <div className="home-brand"><small>NEWPORT, NEW HAMPSHIRE</small><h1>Newport<br />Golf Club</h1></div>}
+            {homeMenu === "main" && waiting[0] && (() => { const m = waiting.find((x) => x.wants === "turn") ?? waiting.find((x) => x.wants === "result") ?? waiting[0]; return <button type="button" className="home-turn" disabled={opening} onClick={() => void openMatch(m.code)}><b>{m.wants === "turn" ? `Your turn vs ${m.vs}` : m.wants === "result" ? m.line : `Your round vs ${m.vs}`}</b><small>{opening ? "Opening…" : m.wants === "result" ? `Match vs ${m.vs} is over` : m.wants === "play" ? m.line : "Tap to play"}{waiting.length > 1 ? ` · ${waiting.length - 1} more` : ""}</small></button>; })()}
             <nav className="home-nav">
               {items.map((it, i) => {
                 const m = it.mode ? modeById(it.mode) : null, pr = (homeMenu === "tour" || homeMenu === "match" || homeMenu === "nassau") ? PROS.findIndex((x) => x.name === it.label) : -1, sc = homeMenu === "schools" ? schools.findIndex((x) => x[0] === it.label) : -1, aw = homeMenu === "away" ? AWAY.find((x) => x.name === it.label) ?? (it.mark === "island" ? { c1: "#0a5a4a", c2: "#1690c4", ink: "#f2fff0" } : undefined) : undefined, back = it.label === "‹ Back", more = !!(it.mark || m || pr >= 0 || sc >= 0);
@@ -1499,7 +1527,7 @@ export default function App() {
                   {(m || it.mark) && <ModeMark id={m ? m.id : it.mark!} size={m ? 42 : 34} />}
                   {pr >= 0 && <img className="pro-pic" src={PROS[pr].img} alt="" />}
                   {sc >= 0 && <SchoolMark i={sc} />}
-                  <span>{it.label}{more && <small>{it.tip}</small>}</span>
+                  <span>{it.label}{it.label === "Head to head" && waiting.length > 0 && <i className="duel-badge" aria-label={`${waiting.length} waiting on you`}>{waiting.length}</i>}{more && <small>{it.tip}</small>}</span>
                 </button>; })}
             </nav>
             {finishedScore && <button type="button" className="home-recap" onClick={() => setSheet("scorecard")} aria-label="View your last round's scorecard">

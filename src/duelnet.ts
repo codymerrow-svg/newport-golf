@@ -1,7 +1,7 @@
 // Head to head between two phones. The round sits at one secret address in the friends collection, made from a random six-letter key
 // that only travels in the invite link. A three-digit number points to it until a friend joins, then the number is free for someone else.
 // Only the player whose turn it is writes, and only over the exact version they last saw, so the two phones can't overwrite each other.
-import { freeSeat, mergeOwn, packDuel, readDuel, type Duel } from "./duel";
+import { freeSeat, mergeOwn, packDuel, readDuel, rematchOf, type Duel, type Result, type Tab } from "./duel";
 
 const DOCS = "projects/newport-golf/databases/(default)/documents", BASE = "https://firestore.googleapis.com/v1/" + DOCS;
 const ABC = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // no look-alikes
@@ -60,10 +60,32 @@ export async function flushOut(skip = ""): Promise<void> {
     } }
 }
 const KEY = "newport-h2h-v1";
-export interface Match { code: string; seat: number; vs: string; at: number; done: boolean; }
+export interface Match { code: string; seat: number; vs: string; at: number; done: boolean; /** The final result has been looked at. */ seen?: boolean; next?: string; /** How it ended. */ line?: string; }
 /** Matches this phone is in, newest first. */
 export function matches(): Match[] { try { const x = JSON.parse(localStorage.getItem(KEY) || "[]") as Match[]; return Array.isArray(x) ? x.filter((m) => m && okCode(m.code) && [0, 1, 2, 3].includes(m.seat) && typeof m.vs === "string").slice(0, 12) : []; } catch { return []; } }
 export function noteMatch(m: Match): void { try { localStorage.setItem(KEY, JSON.stringify([m, ...matches().filter((x) => x.code !== m.code)].slice(0, 12))); } catch { /* the code still opens it */ } }
+/** Changes one match without moving it up the list. */
+export const patchMatch = (code: string, to: Partial<Match>): void => { try { localStorage.setItem(KEY, JSON.stringify(matches().map((x) => x.code === code ? { ...x, ...to } : x))); } catch { /* optional */ } };
+/** Plays it again. Whoever taps first makes the match; the other phone finds it from the old one. */
+export async function rematch(code: string): Promise<Seen> {
+  for (let i = 0; i < 5; i++) {
+    const old = await pull(code); if (!old) throw new Error("h2h gone");
+    if (old.d.next) { const s = await pull(old.d.next); if (s) return s; }
+    const d = rematchOf(old.d, newCode(), crypto.getRandomValues(new Uint32Array(1))[0] % 1e9), r = await push(d, null); if (r === "moved") continue;
+    if (await push({ ...old.d, next: d.code }, old.ver) !== "moved") return { d, ver: r.ver };
+  }
+  throw new Error("h2h busy");
+}
+const REC = "newport-h2h-record-v1";
+type Book = Record<string, { at: number; vs: Record<string, Result> }>;
+const book = (): Book => { try { const x = JSON.parse(localStorage.getItem(REC) || "{}") as Book; return x && typeof x === "object" && !Array.isArray(x) ? x : {}; } catch { return {}; } };
+/** Counts a finished match once, however many times it's opened. */
+export function noteResult(code: string, vs: Record<string, Result>): void { const b = book(); if (b[code]) return; b[code] = { at: Date.now(), vs }; try { localStorage.setItem(REC, JSON.stringify(Object.fromEntries(Object.entries(b).sort((x, y) => y[1].at - x[1].at).slice(0, 400)))); } catch { /* optional */ } }
+/** Wins and losses against each friend, most played first. */
+export function records(): Tab[] {
+  const m = new Map<string, Tab>(); for (const { vs } of Object.values(book()).sort((a, b) => b.at - a.at)) for (const [name, r] of Object.entries(vs ?? {})) { if (r !== "w" && r !== "l" && r !== "t") continue; const k = name.toLowerCase(), t = m.get(k) ?? { name, w: 0, l: 0, t: 0 }; t[r]++; m.set(k, t); }
+  return [...m.values()].sort((a, b) => b.w + b.l + b.t - a.w - a.l - a.t);
+}
 export const dropMatch = (code: string): void => { try { localStorage.setItem(KEY, JSON.stringify(matches().filter((x) => x.code !== code))); } catch { /* optional */ } };
 /** How long to wait before looking again: quick while a match is moving, slower when nobody is there. */
 export const pollGap = (quietMs: number): number => quietMs < 120_000 ? 2500 : quietMs < 600_000 ? 8000 : 20_000;

@@ -16,7 +16,7 @@ export interface Duel {
   /** Goes up every time the phone (or the turn) changes hands. */ pass: number;
   /** Goes up with every shot. */ n: number; shots: DuelShot[]; done: boolean;
   /** Head to head only: the code both phones share, and which player this phone is. The seat never leaves the phone. */
-  code?: string; /** The three digits a friend types to join. Only good until they do. */ pin?: string; seat?: number;
+  code?: string; /** The three digits a friend types to join. Only good until they do. */ pin?: string; /** The rematch, once either player asks for one. */ next?: string; seat?: number;
 }
 export const DUEL_COLORS = ["#ffffff", "#ffd23f", "#ff8ac2", "#7fd4ff"];
 export const DUEL_GAMES: { id: DuelGame; name: string; line: string }[] = [
@@ -76,7 +76,22 @@ const progress = (p: DuelPlayer) => p.holes.reduce((t, h) => t + (h.score ?? 0),
 /** Own pace: everyone else's round from the server, this player's from whichever copy is further along. `ahead` when the server still needs ours. */
 export function mergeOwn(mine: Duel, server: Duel, seat: number): { d: Duel; ahead: boolean } {
   const a = mine.players[seat], b = server.players[seat], ahead = !b || progress(a) > progress(b), players = server.players.map((p, i) => i === seat && ahead ? a : p); if (!b) players[seat] = a;
-  return { d: place({ ...mine, players }, seat), ahead };
+  return { d: place({ ...mine, next: server.next ?? mine.next, players }, seat), ahead };
+}
+/** The same match again, everyone already in their seats. Whoever teed off second goes first. */
+export function rematchOf(d: Duel, code: string, seed: number): Duel {
+  const order = d.players.map((_, i) => i).reverse(), n = d.players[0].holes.length;
+  return { ...newDuel({ id: d.id.replace(/h2h-?[A-Za-z0-9]+$/, (x) => (x.startsWith("h2h-") ? "h2h-" : "h2h") + code), game: d.game, seed, course: d.course, back: d.back, by: d.by, ...(d.hide ? { hide: true } : {}), players: d.players.map((p) => newPlayer(p.name, p.tee, p.diff, p.carry, n)) }), order, turn: order[0], code };
+}
+export type Result = "w" | "l" | "t";
+/** How this phone's player did against each friend in a finished round. */
+export function resultsFor(d: Duel, pars: number[]): Record<string, Result> {
+  const me = d.seat ?? 0, t = tally(d, pars), out: Record<string, Result> = {}, v = (i: number) => d.game === "skins" ? t.skins[i] : d.game === "match" ? (t.winners.length === 1 && t.winners[0] === i ? 1 : 0) : -toParOf(d.players[i], pars);
+  d.players.forEach((p, i) => { if (i !== me) out[p.name] = v(me) > v(i) ? "w" : v(me) < v(i) ? "l" : "t"; }); return out;
+}
+export interface Tab { name: string; w: number; l: number; t: number; }
+export function recordLine(r: Tab): string {
+  const ties = r.t ? `, ${r.t} tied` : ""; return r.w === r.l ? (r.w ? `You and ${r.name} are even, ${r.w}–${r.l}${ties}` : `You and ${r.name} have tied ${r.t === 1 ? "once" : r.t + " times"}`) : r.w > r.l ? `You lead ${r.name} ${r.w}–${r.l}${ties}` : `${r.name} leads you ${r.l}–${r.w}${ties}`;
 }
 export const MAX_OWN = 4;
 /** The seat a new friend would take, or -1 when the match is full or finished. */
@@ -129,7 +144,7 @@ export function readDuel(x: unknown): Duel | null {
     if (!int(d.hole, 0, n - 1) || !int(d.turn, 0, k - 1) || !Array.isArray(d.order) || d.order.length !== k || new Set(d.order).size !== k || !d.order.every((i) => int(i, 0, k - 1)) || !int(d.pass, 0, 1e6) || !int(d.n, 0, 1e6)) return null;
     if (!d.done && d.by !== "own" && d.players[d.turn].holes[d.hole].score !== null) return null;
     if (!Array.isArray(d.shots) || d.shots.length > 8 || !d.shots.every((s) => s && int(s.n, 1, 1e6) && int(s.by, 0, k - 1) && int(s.hole, 0, n - 1) && int(s.strokes, 0, 20) && typeof s.text === "string" && s.text.length <= 200 && okResult(s.r))) return null;
-    if (d.code !== undefined && !/^[A-Z2-9]{6}$/.test(d.code) || d.seat !== undefined && !int(d.seat, 0, d.players.length - 1) || d.pin !== undefined && !/^[1-9][0-9]{2}$/.test(d.pin)) return null;
+    if (d.code !== undefined && !/^[A-Z2-9]{6}$/.test(d.code) || d.seat !== undefined && !int(d.seat, 0, d.players.length - 1) || d.pin !== undefined && !/^[1-9][0-9]{2}$/.test(d.pin) || d.next !== undefined && !/^[A-Z2-9]{6}$/.test(d.next)) return null;
     return d;
   } catch { return null; }
 }
