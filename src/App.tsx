@@ -38,6 +38,7 @@ import {
   dist, norm, fmtDist, puttElevationInfo, treeAt, lieAt, add,
 } from "./engine/engine";
 import { SaveV1, loadSave, writeSave, profileByName, bagToClubs, exportSave, importSave, addRound } from "./engine/save";
+import { previewsLeft, spendPreview } from "./previews";
 import { knowsMeter, meterHole } from "./knows";
 import MapCanvas, { Flight, PuttReadMode } from "./MapCanvas";
 import SwingMeter, { MeterResult, type Read } from "./SwingMeter";
@@ -1031,10 +1032,11 @@ export default function App() {
   // The 1, 2, 3 on the swing meter goes away after 3 rounds.
   const knows = useMemo(() => knowsMeter(save.rounds), [save.rounds, save.rounds.length, holeIdx, home, islandOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   // What the invite is for, so the first page can say it, and nobody sets up a golfer for a tournament that's gone or full.
-  const [peek, setPeek] = useState<{ code: string; b: CupBoard | null } | null>(null);
-  const invited = peek?.code === cupCode ? peek.b : null, detour = useRef<Sheet>(null);
+  const [peek, setPeek] = useState("");
+  const [cupPeek, setCupPeek] = useState<{ code: string; b: CupBoard | null } | null>(null);
+  const invited = cupPeek?.code === cupCode ? cupPeek.b : null, detour = useRef<Sheet>(null);
   /** Opened an invite with no golfer yet: that comes first. */
-  const needGolfer = home && !setupOpen && prof.bag.length === 0 && (sheet === "cup" && peek?.code === cupCode && !(!peek.b || over(peek.b.cup) || peek.b.rows.length >= MAX_CUP) || sheet === "cupnew" || sheet === "h2h" && (!!playCode || joinTab));
+  const needGolfer = home && !setupOpen && prof.bag.length === 0 && (sheet === "cup" && cupPeek?.code === cupCode && !(!cupPeek.b || over(cupPeek.b.cup) || cupPeek.b.rows.length >= MAX_CUP) || sheet === "cupnew" || sheet === "h2h" && (!!playCode || joinTab));
   const [cardMsg, setCardMsg] = useState(false), [cardName, setCardName] = useState<string | null>(null), saveAs = (cardName ?? myName).trim();
   const saveCard = login ? (cardMsg ? <p className="save-card ok" role="status"><b>Saved, {login.name}</b>Your golfer, bag, colors and matches are on your account now. Sign in on any phone to pick up where you left off.</p> : null) : <section className="save-card"><h4>Save your golfer</h4><p>Make a free account so your golfer, bag, colors and results aren't lost. All it takes is a name and a PIN.</p>
     <label>Name<input value={cardName ?? myName} maxLength={20} autoComplete="username" onChange={(e) => setCardName(e.target.value)} /></label><label>PIN, 4 to 8 digits<input value={cPin} inputMode="numeric" type="password" maxLength={8} autoComplete="new-password" onChange={(e) => setCPin(e.target.value.replace(/\D/g, ""))} /></label>
@@ -1053,6 +1055,8 @@ export default function App() {
 
   const [ioText, setIoText] = useState(""); const [ioMsg, setIoMsg] = useState("");
   const showRead = diff === "Beginner" || diff === "Amateur";
+  // Pro and Tour: no line, but three previews a round. One shows this aim and pace, and goes when either changes.
+  const peekId = duel ? `${duel.id}-${duel.turn}` : roundId.current, peekNow = [peekId, holeIdx, ball.strokes, s.aim.join(), s.puttFt].join("|"), peeking = !showRead && putt && !flight && !ball.holed && peek === peekNow, left = showRead ? 0 : previewsLeft(peekId);
 
   useEffect(()=>{
     if(setupOpen || !prof.bag.length || home || sheet || flight || ball.strokes || night || away || duel || visited.current.has(courseHoleIdx))return
@@ -1081,7 +1085,7 @@ export default function App() {
       {flyAsk && !home && !flight && <SkipAsk yes={()=>{flyOff.current=roundId.current;try{localStorage.setItem('newport-fly-off',roundId.current)}catch{/* this visit only */}setFlyAsk(false)}} no={()=>setFlyAsk(false)}/>}
       {fly !== null && !flight && <Heritage hole={fly} tee={teeIdx} cup={dayGeos()[fly].center} geos={dayGeos()} onDone={() => setFly(null)} />}
       <MapCanvas h={h} ball={ball} clubs={clubs} s={s} wind={wind} diff={diff} shape={shape} boost={boost}
-        flight={flight} onImpact={onImpact} onFlightDone={onFlightDone} onAim={onAim} onPuttPreview={setDragPace} onLine={() => { if (haptics && typeof navigator.vibrate === "function") vibrate(14); else if (sfx) playLine(); }} showRead={showRead} puttReadMode={puttReadMode} ballColor={duel ? DUEL_COLORS[duel.turn] : ballColor} tracer={tracerHex(duel && duel.seat !== undefined && duel.turn !== duel.seat ? duel.players[duel.turn].tr : pickedTracer())} still={locked} others={duel?.players.flatMap((p, i) => duel.by !== "own" && i !== duel.turn && p.ball && !(p.holes[duel.hole].score !== null) ? [{ pos: p.ball.pos, color: DUEL_COLORS[i], name: p.name }] : [])} onSide={roadEv || duel ? setTowerLeft : undefined} night={night} frozen={frozen} zoom={putt ? puttZoom : 1} meter={swingMode === "Meter"} scenery={!home && !setupOpen} rain={cond.profileId === "light-rain"} gust={cond.gustMph} />
+        flight={flight} onImpact={onImpact} onFlightDone={onFlightDone} onAim={onAim} onPuttPreview={setDragPace} onLine={() => { if (haptics && typeof navigator.vibrate === "function") vibrate(14); else if (sfx) playLine(); }} showRead={showRead} peek={peeking} puttReadMode={puttReadMode} ballColor={duel ? DUEL_COLORS[duel.turn] : ballColor} tracer={tracerHex(duel && duel.seat !== undefined && duel.turn !== duel.seat ? duel.players[duel.turn].tr : pickedTracer())} still={locked} others={duel?.players.flatMap((p, i) => duel.by !== "own" && i !== duel.turn && p.ball && !(p.holes[duel.hole].score !== null) ? [{ pos: p.ball.pos, color: DUEL_COLORS[i], name: p.name }] : [])} onSide={roadEv || duel ? setTowerLeft : undefined} night={night} frozen={frozen} zoom={putt ? puttZoom : 1} meter={swingMode === "Meter"} scenery={!home && !setupOpen} rain={cond.profileId === "light-rain"} gust={cond.gustMph} />
       {bravo && !home && <Celebrate c={bravo} sound={sfx} done={() => setBravo(null)} />}
 
       {crowdOn && !home && (pro >= 0 || maj || inv || roadEv?.big) && <Crowd m={crowdUp} burst={burst} sound={sfx} />}
@@ -1135,7 +1139,9 @@ export default function App() {
       </div>
 
       {!setupOpen && !putt && !ball.holed && !(theirs && !dp?.name) && <WindDial deg={windArrowDeg(wind, norm(ball.pos, target))} range={cond.windRangeLabel} from={cond.fromDeg} meter={swingMode === "Meter"} />}
-      {!setupOpen && putt && !ball.holed && <GreenDial g={h.g} ball={ball.pos} cup={h.cup} meter={swingMode === "Meter"} />}
+      {!setupOpen && putt && !ball.holed && <GreenDial g={h.g} ball={ball.pos} cup={h.cup} meter={swingMode === "Meter"}>
+        {!showRead && !flight && !locked && <button type="button" className={"peek-btn" + (peeking ? " peeking" : "")} disabled={peeking || meterActive || !left} onClick={() => { if (spendPreview(peekId)) { setPeek(peekNow); if (haptics) vibrate(12); } }}><b>Putt preview</b><small>{left} left</small></button>}
+      </GreenDial>}
 
       {/* side buttons */}
       {!setupOpen && <div className={"side" + (meterActive ? " side-locked" : "") + (theirs && !dp?.name ? " side-up" : "")} aria-hidden={meterActive || undefined}>
@@ -1423,7 +1429,7 @@ export default function App() {
       {sheet === "duel" && duel?.week && !cupIn && <div className="sheet tall"><SheetHeader title="Newport Weekly" /><WeekPage me={login ? nameKey(login.name) : ""} rows={duel?.week === thisWeek() ? weekRows : null} busy={opening} play={() => void playWeek()} signIn={() => { setCMsg(""); setSheet("career"); }} msg={weekMsg} playing={duel?.week === thisWeek()} /><DuelCard bare d={{ ...duel, players: duel.players.slice(0, 1), order: [0], turn: 0 }} layout={roundLayout()} /><div className="next-bar"><button type="button" className="primary next-btn" onClick={leaveDuel}>Main menu ›</button></div></div>}
       {sheet === "cupnew" && !needGolfer && <div className="sheet tall"><SheetHeader title="Group tournament" onClose={() => setSheet(null)} /><CupSetup login={login?.id} me={{ name: login?.name || myName, tee: teePref, diff: DIFFS.indexOf(diffPref) }} made={(c) => { setCupCode(c); setWeekMsg(""); setSheet("cup"); }} /></div>}
       {(sheet === "cup" && cupCode || sheet === "duel" && cupIn) && !needGolfer && <div className="sheet tall"><SheetHeader title="Group tournament" onClose={sheet === "cup" ? () => { setSheet(null); if (home) { setCupCode(""); if (/cup=/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search); } } : undefined} />
-        <CupPage key={sheet === "cup" ? cupCode : cupIn!.code} code={sheet === "cup" ? cupCode : cupIn!.code} me={{ name: login?.name || myName, tee: teePref, diff: DIFFS.indexOf(diffPref) }} login={login?.id} rows={cupIn?.code === (sheet === "cup" ? cupCode : cupIn?.code) ? weekRows as CupRow[] | null : null} playing={duel?.week === cupCode && !!duel && !imIn(duel)} busy={opening} msg={weekMsg} play={(e, b) => void playGroup(e, b)} saveCard={saveCard} seen={prof.bag.length ? undefined : (b) => setPeek({ code: cupCode, b })} />
+        <CupPage key={sheet === "cup" ? cupCode : cupIn!.code} code={sheet === "cup" ? cupCode : cupIn!.code} me={{ name: login?.name || myName, tee: teePref, diff: DIFFS.indexOf(diffPref) }} login={login?.id} rows={cupIn?.code === (sheet === "cup" ? cupCode : cupIn?.code) ? weekRows as CupRow[] | null : null} playing={duel?.week === cupCode && !!duel && !imIn(duel)} busy={opening} msg={weekMsg} play={(e, b) => void playGroup(e, b)} saveCard={saveCard} seen={prof.bag.length ? undefined : (b) => setCupPeek({ code: cupCode, b })} />
         {sheet === "duel" && <><DuelCard bare d={{ ...duel!, players: duel!.players.slice(0, 1), order: [0], turn: 0 }} layout={roundLayout()} /><div className="next-bar"><button type="button" className="primary next-btn" onClick={leaveDuel}>Main menu ›</button></div></>}</div>}
       {needGolfer && <Welcome title={sheet === "cupnew" || !cupCode && !playCode ? "Set up your golfer" : cupCode ? invited?.cup.name ?? "You're invited to a tournament" : "You've been challenged"} line={sheet === "cupnew" ? "Then set up your tournament and send the link." : cupCode ? invited ? `${invited.cup.by} invited you to play ${cupPlace(invited.cup)}. ${invited.rows.length} ${invited.rows.length === 1 ? "player" : "players"} in so far.` : "Play your round and see who in the group chat wins." : "Play your friend, each on your own phone."} signIn={() => { detour.current = sheet; setCMsg(""); setSheet("career"); }} close={() => { setSheet(null); setPlayCode(""); setCupCode(""); setJoinTab(false); if (location.hash) history.replaceState(null, "", location.pathname + location.search); }}
         done={(g) => { const p = profileByName(save, PLAYER); p.bag = tidyBag(bagFromDriver(g.carry)); setDrv(g.carry); setDraft(p.bag); setMyName(g.name); setTeeIdx(g.tee); setLadies(g.ladies); setDiff(DIFFS[g.diff]); setSwingMode(g.swing); const n = { ...save, prefs: { ...save.prefs, name: g.name, teeIdx: g.tee, ladies: g.ladies, diff: DIFFS[g.diff] } }; setSave(n); persist(n); }} />}

@@ -20,11 +20,15 @@ import Ambient, { drawFlag, type Stage } from "./Ambient";
 function speedLine(c: CanvasRenderingContext2D, q: number[][], good: boolean): void {
   const n = q.length; if (n < 2) return; const step = (i: number) => Math.hypot(q[i][0] - q[i - 1][0], q[i][1] - q[i - 1][1]); let top = 0; for (let i = 1; i < n; i++) top = Math.max(top, step(i)); if (!top) return;
   const all = () => { c.beginPath(); q.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.stroke(); }; c.save(); c.lineJoin = "round"; c.lineCap = "butt"; c.setLineDash([]);
-  c.strokeStyle = `rgba(4,28,12,${good ? .72 : .6})`; c.lineWidth = good ? 9.5 : 7; all();
-  c.lineWidth = good ? 5.6 : 3.8; if (!good) c.setLineDash([9, 5]);
+  if (!good) { // still aiming: a clean line that fades as the putt runs out
+    const [ax, ay] = q[0], [bx, by] = q[n - 1], fade = (rgb: string, from: number, to: number, w: number) => { const g = c.createLinearGradient(ax, ay, bx, by); g.addColorStop(0, `rgba(${rgb},${from})`); g.addColorStop(1, `rgba(${rgb},${to})`); c.strokeStyle = g; c.lineWidth = w; all(); };
+    c.lineCap = "round"; fade("4,28,12", .5, 0, 6); fade("255,255,255", 1, .18, 3.6); c.restore(); return;
+  }
+  c.strokeStyle = "rgba(4,28,12,.72)"; c.lineWidth = 9.5; all();
+  c.lineWidth = 5.6;
   // one smooth fade from the ball to where it stops, so no seams show
   const [ax, ay] = q[0], dx = q[n - 1][0] - ax, dy = q[n - 1][1] - ay, l2 = dx * dx + dy * dy || 1, g = c.createLinearGradient(ax, ay, q[n - 1][0], q[n - 1][1]), m = Math.min(24, n - 1); let at = 0;
-  for (let b = 1; b <= m; b++) { const e = Math.round(b * (n - 1) / m), f = Math.round((b - 1) * (n - 1) / m) + 1; let len = 0; for (let k = f; k <= e; k++) len += step(k); const k = Math.min(1, len / Math.max(1, e - f + 1) / top); at = Math.max(at, Math.min(1, ((q[f - 1][0] - ax) * dx + (q[f - 1][1] - ay) * dy) / l2)); g.addColorStop(at, good ? `rgb(${Math.round(190 - 133 * k)},255,${Math.round(170 - 150 * k)})` : `rgb(${Math.round(196 + 59 * k)},${Math.round(208 + 47 * k)},${Math.round(200 + 55 * k)})`); }
+  for (let b = 1; b <= m; b++) { const e = Math.round(b * (n - 1) / m), f = Math.round((b - 1) * (n - 1) / m) + 1; let len = 0; for (let k = f; k <= e; k++) len += step(k); const k = Math.min(1, len / Math.max(1, e - f + 1) / top); at = Math.max(at, Math.min(1, ((q[f - 1][0] - ax) * dx + (q[f - 1][1] - ay) * dy) / l2)); g.addColorStop(at, `rgb(${Math.round(190 - 133 * k)},255,${Math.round(170 - 150 * k)})`); }
   c.strokeStyle = g; all();
   c.restore();
 }
@@ -35,7 +39,7 @@ interface Props {
   /** True when the small leaderboard should sit on the left, because the pin, ball or aim is up in the right corner. */ onSide?: (left: boolean) => void;
   /** Moving scenery: flag, clouds, water. */ scenery?: boolean; rain?: boolean; gust?: number;
   onImpact?: (stage: "land" | "cup", lie: Lie) => void;
-  flight: Flight | null; onFlightDone: () => void; onAim: (p: Pt, ft?: number) => void; onPuttPreview?: (ft: number | null) => void; /** The line being dragged just found the hole. */ onLine?: () => void; showRead: boolean; puttReadMode: PuttReadMode; ballColor?: string; /** Shot tracer color, or "" for the classic line. */ tracer?: string; night?: boolean; frozen?: boolean; zoom?: number; meter?: boolean; /** Nothing to aim: hides the aim and ignores touches. */ still?: boolean; /** Friends' balls lying on this hole. */ others?: { pos: Pt; color: string; name: string }[];
+  flight: Flight | null; onFlightDone: () => void; onAim: (p: Pt, ft?: number) => void; onPuttPreview?: (ft: number | null) => void; /** The line being dragged just found the hole. */ onLine?: () => void; showRead: boolean; /** A putt preview is on: show the line for this aim, once. */ peek?: boolean; puttReadMode: PuttReadMode; ballColor?: string; /** Shot tracer color, or "" for the classic line. */ tracer?: string; night?: boolean; frozen?: boolean; zoom?: number; meter?: boolean; /** Nothing to aim: hides the aim and ignores touches. */ still?: boolean; /** Friends' balls lying on this hole. */ others?: { pos: Pt; color: string; name: string }[];
 }
 type Impact = { stage: "land" | "cup"; lie: Lie; pos: Pt; at: number };
 const IMPACT_MS = 320;
@@ -370,7 +374,7 @@ export default function MapCanvas(p: Props) {
       const aim = aimRef.current || P.s.aim; const sAim = { ...P.s, aim, puttFt: paceRef.current ?? P.s.puttFt };
       const target = putt ? puttTarget(ball, sAim, P.h.cup) : aim;
       if (putt) {
-        if (P.showRead && readMode !== "off") {
+        if (P.peek && !dragRef.current || P.showRead && readMode !== "off") {
           const pr = rollPutt(P.h.g, ball.pos, target, P.h.cup, 1, 0, PUTT_CAP[P.diff], P.wind.greenFrictionMult ?? 1);
           const dg = dragRef.current?.putt ? dragRef.current : null; if (dg?.moved && pr.holed && !inRef.current && performance.now() - tickRef.current > 180) { tickRef.current = performance.now(); setTimeout(() => propsRef.current.onLine?.(), 0); } inRef.current = pr.holed;
 speedLine(ctx, aimLine(pr.path, pr.holed).map((q) => [X(q), Y(q)]), pr.holed);
