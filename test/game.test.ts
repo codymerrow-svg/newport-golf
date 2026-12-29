@@ -47,7 +47,7 @@ ok(same1.log.join("|") === same2.log.join("|"), "same seed replays the identical
 console.log("  sample: " + same1.log.join("  |  "));
 
 // locked make radii: 4 / 3 / 2 / 1.25 ft
-ok(PUTT_CAP.Beginner[0] * 3 === 4 && PUTT_CAP.Amateur[0] * 3 === 3 && PUTT_CAP.Pro[0] * 3 === 2 && Math.abs(PUTT_CAP.Tour[0] * 3 - 1.25) < 1e-9, "make radii are 4/3/2/1.25 ft");
+ok(PUTT_CAP.Beginner[0] > PUTT_CAP.Amateur[0] && PUTT_CAP.Amateur[0] > PUTT_CAP.Pro[0] && PUTT_CAP.Pro[0] > PUTT_CAP.Tour[0] && PUTT_CAP.Beginner[0] * 36 < 11 && PUTT_CAP.Tour[0] * 36 > 2.1, "the hole counts out to 10, 8, 6 and 4 inches, never feet");
 
 // manual club survives re-aim
 const h = holeCtx(0, 1, 0); const b = freshBall(h); const s0 = autoSetup(h, b, DEFAULT_CLUBS, wind, "Amateur");

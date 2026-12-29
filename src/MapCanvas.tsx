@@ -9,7 +9,7 @@ import {
 } from "./engine/engine";
 import { HoleCtx, Setup, lieForShot, puttTarget, Diff } from "./game";
 import { drawFlow } from "./flow";
-import { DROP, isPuttRoll, rollAt, rollLine } from "./roll";
+import { aimLine, DROP, isPuttRoll, rollAt, rollLine } from "./roll";
 
 import { drawRead } from "./greenRead";
 
@@ -19,10 +19,8 @@ interface Props {
   h: HoleCtx; ball: BallState; clubs: Club[]; s: Setup; wind: Wind; diff: Diff; shape: string; boost: boolean;
   /** True when the small leaderboard should sit on the left, because the pin, ball or aim is up in the right corner. */ onSide?: (left: boolean) => void;
   onImpact?: (stage: "land" | "cup", lie: Lie) => void;
-  celebration?: { tier: CelebrationTier; key: number } | null;
   flight: Flight | null; onFlightDone: () => void; onAim: (p: Pt, ft?: number) => void; onPuttPreview?: (ft: number | null) => void; showRead: boolean; puttReadMode: PuttReadMode; ballColor?: string; night?: boolean; frozen?: boolean; zoom?: number; meter?: boolean; /** Nothing to aim: hides the aim and ignores touches. */ still?: boolean; /** Friends' balls lying on this hole. */ others?: { pos: Pt; color: string; name: string }[];
 }
-export type CelebrationTier = "birdie" | "eagle" | "ace";
 type Impact = { stage: "land" | "cup"; lie: Lie; pos: Pt; at: number };
 const IMPACT_MS = 320;
 function drawImpact(ctx: CanvasRenderingContext2D, impact: Impact, x: number, y: number, elapsed: number, reduced: boolean) {
@@ -84,29 +82,6 @@ function spawnBurst(pool: BurstParticle[], stage: Impact["stage"], lie: Lie, x: 
     p.at = now; p.life = lifeMin + Math.random() * (lifeMax - lifeMin);
     p.color = colors[spawned % colors.length];
     p.gravity = gravity; p.grow = grow;
-    spawned++;
-  }
-}
-function spawnCelebrationBurst(pool: BurstParticle[], tier: CelebrationTier, x: number, y: number, now: number) {
-  const count = tier === "ace" ? 80 : tier === "eagle" ? 44 : 26;
-  const speedMin = tier === "birdie" ? 40 : 60;
-  const speedMax = tier === "birdie" ? 125 : tier === "eagle" ? 155 : 190;
-  const lifeMin = tier === "birdie" ? 750 : 1100;
-  const lifeMax = tier === "ace" ? 2000 : tier === "eagle" ? 1600 : 1150;
-  const colors = ["#ffd21f", "#e3262e", "#ffffff", "#1d5fd1", "#0b3d2a"]; // strong enough to show on a green
-  let spawned = 0;
-  for (let i = 0; i < pool.length && spawned < count; i++) {
-    const p = pool[i];
-    if (p.active && tier !== "ace") continue;
-    const angle = (spawned / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
-    const spd = speedMin + Math.random() * (speedMax - speedMin);
-    p.active = true; p.x = x; p.y = y;
-    p.vx = Math.cos(angle) * spd;
-    p.vy = Math.sin(angle) * spd - 38;
-    p.r = 2.6 + Math.random() * 2.2;
-    p.at = now; p.life = lifeMin + Math.random() * (lifeMax - lifeMin);
-    p.color = colors[spawned % colors.length];
-    p.gravity = 95; p.grow = 0;
     spawned++;
   }
 }
@@ -212,7 +187,6 @@ export default function MapCanvas(p: Props) {
   const doneRef = useRef<ShotResult | null>(null);
   const impacts = useRef<{ result: ShotResult | null; seen: Set<string>; rings: Impact[] }>({ result: null, seen: new Set(), rings: [] });
   const burstPool = useRef<BurstParticle[]>(createBurstPool());
-  const celebSeenRef = useRef<number>(0);
   const puttSmoothRef = useRef<{ sx: number; sy: number; tx: number; ty: number; t: number } | null>(null);
   const propsRef = useRef(p); propsRef.current = p;
 
@@ -345,7 +319,7 @@ export default function MapCanvas(p: Props) {
       if (sideRef.current !== left) { sideRef.current = left; setTimeout(() => propsRef.current.onSide?.(left), 0); }
     }
     // pin
-    const cx = X(P.h.cup), cy = Y(P.h.cup), CUP = green ? 8 : 3, F = P.flight, line = F && isPuttRoll(F.r) ? rollLine(F.r.path!, F.r.holed) : null;
+    const cx = X(P.h.cup), cy = Y(P.h.cup), CUP = green ? Math.max(7, Math.min(24, PUTT_CAP[P.diff][0] * v.s)) : 3 /* the hole you see is the hole that counts */, F = P.flight, line = F && isPuttRoll(F.r) ? rollLine(F.r.path!, F.r.holed) : null;
     ctx.fillStyle = "#111"; ctx.beginPath(); ctx.arc(cx, cy, CUP, 0, Math.PI * 2); ctx.fill();
     if (green) { ctx.strokeStyle = "rgba(255,255,255,.95)"; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(cx, cy, CUP, 0, Math.PI * 2); ctx.stroke(); }
     const rolled = line ? rollAt(line, (performance.now() - F!.t0) / 1000 / F!.d2) : null;
@@ -379,7 +353,7 @@ export default function MapCanvas(p: Props) {
         if (P.showRead && readMode !== "off") {
           const pr = rollPutt(P.h.g, ball.pos, target, P.h.cup, 1, 0, PUTT_CAP[P.diff], P.wind.greenFrictionMult ?? 1);
           ctx.strokeStyle = P.frozen ? (pr.holed ? "#d0108a" : "rgba(208,16,138,0.75)") : pr.holed ? "rgba(255,255,255,0.95)" : "rgba(255,255,255,0.6)"; ctx.lineWidth = P.frozen ? 3 : 2; ctx.setLineDash([4, 5]);
-          ctx.beginPath(); rollLine(pr.path, pr.holed).forEach((q, i) => (i ? ctx.lineTo(X(q), Y(q)) : ctx.moveTo(X(q), Y(q)))); ctx.stroke(); ctx.setLineDash([]);
+          ctx.beginPath(); aimLine(pr.path, pr.holed).forEach((q, i) => (i ? ctx.lineTo(X(q), Y(q)) : ctx.moveTo(X(q), Y(q)))); ctx.stroke(); ctx.setLineDash([]);
         }
       } else {
         const di = dispersionInfo(P.h.g, ball.pos, aim, lieForShot(ball), club, P.s.power, P.wind, P.shape, P.diff, P.boost);
@@ -427,14 +401,6 @@ export default function MapCanvas(p: Props) {
     const now = performance.now(), reduceImpact = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const fx = impacts.current;
     if (F && fx.result !== F.r) { fx.result = F.r; fx.seen.clear(); fx.rings = []; }
-    if (P.celebration && celebSeenRef.current !== P.celebration.key) {
-      celebSeenRef.current = P.celebration.key;
-      fx.rings.push({ stage: "cup", lie: "green", pos: P.h.cup, at: now });
-      if (!reduceImpact) spawnCelebrationBurst(burstPool.current, P.celebration.tier, cx, cy, now);
-    } else if (!P.celebration && celebSeenRef.current !== 0) {
-      celebSeenRef.current = 0;
-      for (let i = 0; i < burstPool.current.length; i++) burstPool.current[i].active = false;
-    }
     const impact = (stage: Impact["stage"], lie: Lie, pos: Pt) => {
       if (fx.seen.has(stage)) return;
       fx.seen.add(stage); fx.rings.push({ stage, lie, pos, at: now });

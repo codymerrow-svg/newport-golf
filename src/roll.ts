@@ -2,16 +2,18 @@
 import { dist, type Pt, type ShotResult } from "./engine/engine";
 
 const STEP = 0.04; // seconds between physics samples
-const PACE = 0.62; // shown a little quicker than real life
+const PACE = 0.72; // shown a little quicker than real life
 export const DROP = 0.36; // seconds for the ball to fall in
 
-/** A putt that counts from the edge of the make circle is eased onto the cup over its last stretch, never jumped there. */
+/** The line shown while aiming: exactly where the ball rolls, up to the edge of the hole. Nothing is bent toward the cup. */
+export const aimLine = (path: Pt[], holed: boolean): Pt[] => holed && path.length > 2 ? path.slice(0, -1) : path;
+/** A putt that catches the edge slides to the middle of the hole as it drops. */
 export function rollLine(path: Pt[], holed: boolean): Pt[] {
   if (!holed || path.length < 3) return path;
   if (path.length < 16) { const a = path[0], z = path[path.length - 1]; return Array.from({ length: 24 }, (_, i): Pt => { const k = i / 23, e = k * (1.5 - 0.5 * k); return [a[0] + (z[0] - a[0]) * e, a[1] + (z[1] - a[1]) * e]; }); } // a tap-in counts almost at once: roll it in anyway
   const p = path.slice(0, -1), cup = path[path.length - 1], last = p[p.length - 1], off: Pt = [cup[0] - last[0], cup[1] - last[1]], miss = Math.hypot(off[0], off[1]);
   const to = new Array<number>(p.length).fill(0); for (let i = p.length - 2; i >= 0; i--) to[i] = to[i + 1] + dist(p[i], p[i + 1]);
-  const S = Math.min(to[0], Math.max(1.5, miss * 7)); if (S < 0.05) return path;
+  const S = Math.min(to[0], Math.max(.3, miss * 2.5)); if (S < 0.05) return path;
   return p.map((q, i): Pt => { const k = Math.max(0, 1 - to[i] / S), e = k * k * (3 - 2 * k); return [q[0] + off[0] * e, q[1] + off[1] * e]; });
 }
 /** Seconds the roll takes on screen, from the drawn line. */

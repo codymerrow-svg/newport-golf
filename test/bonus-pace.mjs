@@ -13,6 +13,6 @@ for (const weather of [1, 0.93, 1.08]) {
   assert.deepEqual(E.puttElevationInfo(mode,from,cup,weather),E.puttElevationInfo(day,from,cup,weather*0.88));
   assert.deepEqual(E.rollPutt(mode,from,cup,cup,1,0,E.PUTT_CAP.Tour,weather),E.rollPutt(day,from,cup,cup,1,0,E.PUTT_CAP.Tour,weather*0.88));
 }
-assert.equal(Math.round(E.puttElevationInfo(day,from,cup).playsFt),69);
-assert.equal(Math.round(E.puttElevationInfo(mode,from,cup).playsFt),73);
+assert.equal(Math.round(E.puttElevationInfo(day,from,cup).playsFt),62);
+assert.equal(Math.round(E.puttElevationInfo(mode,from,cup).playsFt),65);
 console.log('PASS day unchanged, 2028 pace matches roll and compounds weather friction once');

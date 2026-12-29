@@ -19,8 +19,10 @@ for(const [W,H] of [[390,844],[320,568]]){
  // moments: hole 10 is a par 5, hole 4 a par 3, hole 2 a par 3 in the par check below
  const par=n=>E.dayGeos()[n-1].hole.par
  for(const [n,h,want] of [['par',2,''],['birdie',2,''],['eagle',10,'Eagle!'],['ace',4,'Hole in one!']]){ await near(h,n==='ace'?0:par(h)-1-(n==='birdie'?1:n==='eagle'?2:0)); await p.locator('.hit').tap()
-  if(want){await p.locator('.cheer').waitFor(); assert((await p.locator('.cheer').textContent()).includes(want)); await p.waitForTimeout(420); await fits('.cheer'); await shot(n); await p.locator('.cheer').tap(); await p.waitForTimeout(100); assert.equal(await p.locator('.cheer').count(),0)}
-  else{for(let i=0;i<14;i++){await p.waitForTimeout(120); assert.equal(await p.locator('.cheer').count(),0,n+' shows no badge'); if(i===8)await shot(n)}} }
+  if(want){const q=p.locator('.show'); await q.waitFor(); assert((await q.getAttribute('aria-label')).includes(want)); assert.equal(await p.locator('.cheer').count(),0); await p.waitForTimeout(n==='ace'?4300:1500); assert.equal(await q.count(),1,n+' still playing'); const r=await q.locator('canvas').evaluate(e=>{const b=e.getBoundingClientRect();return [b.left,b.top,b.width-innerWidth,b.height-innerHeight]}); assert.deepEqual(r,[0,0,0,0],n+' fills the screen'); await shot(n)
+   if(n==='ace'){await q.tap(); await p.waitForTimeout(120); assert.equal(await q.count(),0,'a tap closes it')} else await q.waitFor({state:'detached',timeout:3500})
+   await p.emulateMedia({reducedMotion:'reduce'}); await near(h,n==='ace'?0:par(h)-3); await p.locator('.hit').tap(); await p.locator('.cheer').waitFor(); assert((await p.locator('.cheer').textContent()).includes(want)); assert.equal(await q.count(),0); await p.waitForTimeout(300); await fits('.cheer'); await p.locator('.cheer').tap(); await p.emulateMedia({reducedMotion:null})}
+  else{for(let i=0;i<14;i++){await p.waitForTimeout(120); assert.equal(await p.locator('.cheer,.show').count(),0,n+' shows nothing'); if(i===8)await shot(n)}} }
  // no signal at the end of a round
  const left=posts.length; await near(18,3); mode='off'; await p.locator('.hit').tap(); await p.locator('.waiting').waitFor(); assert.equal((await pend()).length,1); await p.locator('.waiting').scrollIntoViewIfNeeded(); await fits('.waiting'); await shot('waiting')
  await p.locator('.waiting button').tap(); await p.waitForTimeout(400); assert.equal((await pend()).length,1,'still waiting without a signal'); assert.equal(await p.getByText(/^On the /).count(),0,'never claims it posted')

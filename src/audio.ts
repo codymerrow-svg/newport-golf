@@ -151,6 +151,20 @@ export function playReaction(kind: "roar" | "cheer" | "groan", big: number) {
   });
 }
 
+/** Sound for the two celebrations: a falling cry for the bird; a climb, a dive, the cup, then the bang and the crowd for a hole in one. */
+export function playShow(kind: "eagle" | "albatross" | "ace") {
+  play((ctx) => {
+    const t = ctx.currentTime;
+    if (kind !== "ace") { for (const [at, from, to, len] of [[.75, 2500, 1500, .55], [1.45, 2300, 1350, .7]]) { tone(ctx, t + at, len, from, to, .035, "triangle"); tone(ctx, t + at, len, from * 1.51, to * 1.5, .012); } return; }
+    for (let i = 0; i < 26; i++) texture(ctx, t + i * .1, .14, i < 19 ? 300 + i * 110 : 2400 - (i - 19) * 260, .03 + i * .002, "bandpass");
+    tone(ctx, t + .05, 1.8, 90, 420, .05, "triangle"); tone(ctx, t + 1.95, .75, 1500, 180, .05, "triangle");
+    tone(ctx, t + 2.76, .05, 900, 640, .09, "triangle"); tone(ctx, t + 2.83, .09, 210, 110, .12); // in the cup
+    tone(ctx, t + 3.05, .9, 110, 32, .26); tone(ctx, t + 3.05, .5, 64, 38, .2, "triangle"); for (let i = 0; i < 7; i++) texture(ctx, t + 3.05 + i * .07, .14, 900 - i * 90, .16 - i * .02);
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => { tone(ctx, t + 3.4 + i * .16, i === 3 ? 1.1 : .3, f, f, .055, "triangle"); if (i === 3) tone(ctx, t + 3.88, 1.1, f / 1.5, f / 1.5, .04, "triangle"); });
+    window.setTimeout(() => playReaction("roar", 3), 3100);
+  });
+}
+
 export function vibrate(pattern: number | number[]) {
   try { navigator.vibrate?.(pattern); } catch { /* unsupported or disabled */ }
 }

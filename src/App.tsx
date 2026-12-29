@@ -44,7 +44,8 @@ import { meterOutcome, METER_TOL, LIE_LABEL, styledAim, teeReason, type AimStyle
 import { ScorecardView, SGStrip } from "./ScorecardView";
 import { scorecard, recordHole, teesText } from "./scorecard";
 import { clearPendingScore, flushPendingScores, pendingScores, postScore, queuePendingScore, WAITING_EVENT } from "./leaderboard";
-import { CheerBadge, cheerFor, type Cheer } from "./Cheer";
+import { Celebrate, cheerFor, type Cheer } from "./Cheer";
+import { SHOW_MS } from "./Show";
 import { ShareButton, scoreText } from "./Share";
 import { whyShot } from "./why";
 import { callHole, callShot, warmBooth } from "./announcer";
@@ -631,10 +632,10 @@ export default function App() {
     setChip({ text: out.chip + " · " + out.note + foeSaid + (said && !calls && quip ? ` ${CADDIES.find((c) => c.id === caddie)!.name}: “${said}”` : ""), why, call, key: Date.now(), shotHole: h });
     if (duel) { // friends: nothing here reaches the records, the boards or this phone's career
       const pars = roundLayout().map((l) => l.par), rec = out.holeRec ? after[holeIdx] : null, { d } = afterShot(duel, { r: out.r, text: `${out.chip} · ${out.note}`.slice(0, 200), ball: out.ball, rec }, h.cup, pars);
-      if (rec?.score) { const j = cheerFor(rec.score, h.par, h.g.hole.n); setBravo(j); }
+      const j = rec ? cheerFor(rec.score, h.par, h.g.hole.n, dist(h.tee, h.cup)) : null; if (j) setBravo(j);
       if (d.code) { net.current.unsent = true; net.current.moved = Date.now(); stash(d); }
       if (d.pass === duel.pass && !d.done) setS(autoSetup(h, out.ball, clubs, wind, diff, true));
-      duelNow.current = d; settleDuel(d, duel, rec ? 2000 : 1300); if (d.code) void syncNow.current(); return;
+      duelNow.current = d; settleDuel(d, duel, j ? SHOW_MS[j.kind] : rec ? 2000 : 1300); if (d.code) void syncNow.current(); return;
     }
     // Shared boards: only the regular course with the player's own bag.
     if (pro < 0 && !tiger && team < 0 && !night && !challenge && !scr && !away && !roadEv) {
@@ -649,7 +650,7 @@ export default function App() {
     const p2 = profileByName(save, PLAYER); p2.golfer = out.golfer;
     let completedRound = false;
     if (out.holeRec) {
-      if (!roadEv) setBravo(cheerFor(out.holeRec.score, h.par, h.g.hole.n)); // Road to the Tour has its own screen between holes
+      const j = cheerFor(out.holeRec.score, h.par, h.g.hole.n, dist(h.tee, h.cup)), show = j ? SHOW_MS[j.kind] : 0; setBravo(j);
       const nh = recordHole(holes, holeIdx, out.holeRec); setHoles(nh);
       const done = nh.slice(0, holesInRound).every((x) => x.score !== null);
       if (done) {
@@ -746,9 +747,9 @@ export default function App() {
         const advancingRound = roundId.current;
         const advance = () => { if (roundId.current === advancingRound) setHoleIdx((cur) => cur === holeIdx ? next : cur); };
         if (roadEv && road) { // Road to the Tour shows the whole board first, then moves on
-          const pars = getGeos().map((g) => g.hole.par), score = out.holeRec.score ?? 0, won = score - h.par, x: Between = { prev: asTour(roadBoard(road, roadEv, holes, pars)), now: asTour(roadBoard(road, roadEv, nh, pars)), word: wordFor(score, h.par), bits: score === 1 ? 44 : won <= -2 ? 28 : won === -1 ? 14 : 0, course: roadEv.course, next: nextGeo.hole.n, left: nh.filter((q) => q.score === null).length };
-          betweenGo.current = advance; setTimeout(() => { if (roundId.current === advancingRound && betweenGo.current === advance) setBetween(x); }, roared.current > Date.now() - 2500 ? 2000 : 950);
-        } else setTimeout(advance, 2600); // unless the player already picked another hole
+          const pars = getGeos().map((g) => g.hole.par), score = out.holeRec.score ?? 0, x: Between = { prev: asTour(roadBoard(road, roadEv, holes, pars)), now: asTour(roadBoard(road, roadEv, nh, pars)), word: wordFor(score, h.par), course: roadEv.course, next: nextGeo.hole.n, left: nh.filter((q) => q.score === null).length };
+          betweenGo.current = advance; setTimeout(() => { if (roundId.current === advancingRound && betweenGo.current === advance) setBetween(x); }, show || (roared.current > Date.now() - 2500 ? 2000 : 950));
+        } else setTimeout(advance, Math.max(2600, show)); // unless the player already picked another hole
       }
     } else {
       const nextSetup = autoSetup(h, out.ball, clubs, wind, diff, true);
@@ -1019,8 +1020,8 @@ export default function App() {
       {flyAsk && !home && !flight && <SkipAsk yes={()=>{flyOff.current=roundId.current;try{localStorage.setItem('newport-fly-off',roundId.current)}catch{/* this visit only */}setFlyAsk(false)}} no={()=>setFlyAsk(false)}/>}
       {fly !== null && !flight && <Heritage hole={fly} tee={teeIdx} cup={dayGeos()[fly].center} geos={dayGeos()} onDone={() => setFly(null)} />}
       <MapCanvas h={h} ball={ball} clubs={clubs} s={s} wind={wind} diff={diff} shape={shape} boost={boost}
-        flight={flight} onImpact={onImpact} onFlightDone={onFlightDone} onAim={onAim} onPuttPreview={setDragPace} showRead={showRead} puttReadMode={puttReadMode} ballColor={duel ? DUEL_COLORS[duel.turn] : ballColor} still={locked} others={duel?.players.flatMap((p, i) => duel.by !== "own" && i !== duel.turn && p.ball && !(p.holes[duel.hole].score !== null) ? [{ pos: p.ball.pos, color: DUEL_COLORS[i], name: p.name }] : [])} onSide={roadEv || duel ? setTowerLeft : undefined} night={night} frozen={frozen} zoom={putt ? puttZoom : 1} meter={swingMode === "Meter"} celebration={bravo} />
-      {bravo && !home && <CheerBadge c={bravo} done={() => setBravo(null)} />}
+        flight={flight} onImpact={onImpact} onFlightDone={onFlightDone} onAim={onAim} onPuttPreview={setDragPace} showRead={showRead} puttReadMode={puttReadMode} ballColor={duel ? DUEL_COLORS[duel.turn] : ballColor} still={locked} others={duel?.players.flatMap((p, i) => duel.by !== "own" && i !== duel.turn && p.ball && !(p.holes[duel.hole].score !== null) ? [{ pos: p.ball.pos, color: DUEL_COLORS[i], name: p.name }] : [])} onSide={roadEv || duel ? setTowerLeft : undefined} night={night} frozen={frozen} zoom={putt ? puttZoom : 1} meter={swingMode === "Meter"} />
+      {bravo && !home && <Celebrate c={bravo} sound={sfx} done={() => setBravo(null)} />}
 
       {crowdOn && !home && (pro >= 0 || maj || inv || roadEv?.big) && <Crowd m={crowdUp} burst={burst} sound={sfx} />}
       {/* Stack the result below the actual HUD height, even when expanded. */}

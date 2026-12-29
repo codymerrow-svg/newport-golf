@@ -335,7 +335,7 @@ export function cupCheck(from: Pt, stop: Pt, cup: Pt, tol: number, maxOver: numb
 
 // ---------- putting physics on the sloped green ----------
 export const FRICTION = 0.6; // yd/s^2, about stimp 10
-export const GRAV = 10.73;   // yd/s^2 per unit grade
+export const GRAV = 10.73 * 5 / 7; // yd/s^2 per unit grade. A rolling ball gains speed 5/7 as fast as a sliding one: the rest goes into its spin
 // Straight-line energy estimate, not a prediction of break or capture.
 function effectivePuttFrictionMult(g: Geo, frictionMult: number): number { return g.hole.tour28 ? frictionMult * 0.88 : frictionMult; }
 export function puttElevationInfo(g: Geo, from: Pt, cup: Pt, frictionMult = 1): { inches: number; playsFt: number } {
@@ -365,18 +365,18 @@ export function rollPutt(g: Geo, from: Pt, aim: Pt, cup: Pt, vMul: number, angEr
     const sx = p[0] - p0[0], sy = p[1] - p0[1]; const sl2 = sx * sx + sy * sy; const tt = sl2 > 1e-12 ? Math.max(0, Math.min(1, ((cup[0] - p0[0]) * sx + (cup[1] - p0[1]) * sy) / sl2)) : 0;
     const dc = Math.hypot(p0[0] + sx * tt - cup[0], p0[1] + sy * tt - cup[1]); const sp = Math.hypot(vx, vy);
     // Judge at closest approach. Preserve large arcade targets and the ice circle.
-    const rim = !!cap && !g.hole.ice && capR <= .7;
+    const rim = !!cap && !g.hole.ice; // the ball has to fall into the hole while it crosses it: less hole to cross near the edge, so less speed allowed
     const edge = dc / Math.max(.001,capR);
     if (dc >= capR) {
       if (i % 10 === 0 && lieAt(g,p) === "water") break;
       continue;
     }
-    const limit = rim ? capV * (1 - .36 * edge ** 4) : capV;
-    if (rim && !lipped && tt < 1 && edge > .68 && edge < 1 && sp >= limit && sp < capV * 1.08) {
+    const limit = rim ? capV * Math.sqrt(Math.max(.05, 1 - edge * edge)) : capV;
+    if (rim && !lipped && tt < 1 && edge > .5 && edge < 1 && sp >= limit && sp < capV * 1.25) {
       lipped = true;
       const start = Math.atan2(p[1]-cup[1],p[0]-cup[0]);
       const sign = (p[0]-cup[0])*vy-(p[1]-cup[1])*vx < 0 ? -1 : 1;
-      const sweep = Math.min(capR>.35 ? .65 : Math.PI, .45 + 7 * (1.08-sp/capV));
+      const sweep = Math.min(2.6, .35 + 3.2 * Math.max(0, 1.25 - sp / capV));
       for(let j=1;j<=8;j++){
         const a=start+sign*sweep*j/8;
         p=[cup[0]+capR*1.02*Math.cos(a),cup[1]+capR*1.02*Math.sin(a)];
@@ -390,10 +390,10 @@ export function rollPutt(g: Geo, from: Pt, aim: Pt, cup: Pt, vMul: number, angEr
     if (i % 10 === 0 && lieAt(g, p) === "water") break;
   }
   path.push([p[0], p[1]]);
-  if (dist(p, cup) < capR) { path.push([cup[0], cup[1]]); return { path, end: cup, holed: true }; } // came to rest inside the make radius
+  if (dist(p, cup) < capR) { path.push([cup[0], cup[1]]); return { path, end: cup, holed: true }; } // came to rest over the hole
   return { path, end: p, holed: false };
 }
-export function readPutt(g: Geo, from: Pt, cup: Pt, cap?: [number, number], frictionMult = 1): Pt {
+function readIce(g: Geo, from: Pt, cup: Pt, cap?: [number, number], frictionMult = 1): Pt {
   // reads both the break and the speed: sweep the line, then the pace, then tighten both a few times
   const d = norm(from, cup); const right: Pt = [d[1], -d[0]]; const L = dist(from, cup); const past = Math.min(0.35, L * 0.35);
   const at = (o: number, m: number): Pt => add(add(from, d, (L + past) * m), right, o);
@@ -421,6 +421,26 @@ export function readPutt(g: Geo, from: Pt, cup: Pt, cap?: [number, number], fric
     }
     bo = bo + (bi - 8) * 0.04; bm = bm + (bj - 6) * 0.04;
   }
+  return at(bo, bm);
+}
+
+/** How a putt goes past the hole if nothing stops it: nearest distance and the speed there. */
+function passBy(g: Geo, from: Pt, aim: Pt, cup: Pt, frictionMult: number): { near: number; v: number } {
+  const q = rollPutt(g, from, aim, cup, 1, 0, [0, 0], frictionMult).path; let near = 1e9, v = 0;
+  for (let i = 1; i < q.length; i++) {
+    const a = q[i - 1], x = q[i][0] - a[0], y = q[i][1] - a[1], l2 = x * x + y * y, t = l2 > 1e-12 ? Math.max(0, Math.min(1, ((cup[0] - a[0]) * x + (cup[1] - a[1]) * y) / l2)) : 0, d = Math.hypot(a[0] + x * t - cup[0], a[1] + y * t - cup[1]);
+    if (d < near) { near = d; v = Math.sqrt(l2) / 0.04; }
+  }
+  return { near, v: near > .05 && dist(q[q.length - 1], cup) <= near + .01 ? 0 : v };
+}
+/** The line and pace that roll the ball over the middle of the hole and a little past it: a foot on a short putt, two feet on a long one. */
+export function readPutt(g: Geo, from: Pt, cup: Pt, cap?: [number, number], frictionMult = 1): Pt {
+  if (g.hole.ice) return readIce(g, from, cup, cap, frictionMult);
+  const d = norm(from, cup), right: Pt = [d[1], -d[0]], L = dist(from, cup), past = Math.max(.3, Math.min(.7, .25 + .03 * L)), want = Math.sqrt(2 * FRICTION * effectivePuttFrictionMult(g, frictionMult) * past);
+  const at = (o: number, m: number): Pt => add(add(from, d, (L + past) * m), right, o), score = (o: number, m: number): number => { const r = passBy(g, from, at(o, m), cup, frictionMult); return r.near + .1 * Math.abs(r.v - want); };
+  let bo = 0, bm = 1, be = score(0, 1); const take = (o: number, m: number): void => { if (m < .15) return; const e = score(o, m); if (e < be) { be = e; bo = o; bm = m; } };
+  const span = Math.min(4, .6 + L * .5), n = 6; for (let m = .55; m <= 2; m *= 1.35) for (let i = -n; i <= n; i++) take(i * span / n, m);
+  for (let so = span / n / 1.8, sm = .14, it = 0; it < 18 && be > .004; it++) { const was = be, o0 = bo, m0 = bm; for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) take(o0 + i * so, m0 + j * sm); if (be > was * .8) { so /= 2; sm /= 2; } }
   return at(bo, bm);
 }
 
@@ -856,8 +876,8 @@ export const SPIN_MAX: Record<string, number> = { Beginner: 0.08, Amateur: 0.06,
 export const XP_MULT: Record<string, number> = { Beginner: 0.5, Amateur: 1, Pro: 1.5, Tour: 2 };
 export const PUTT_SPEED_SD = 0.022; // one-sigma speed error of a putt, before difficulty and golfer scaling
 export const PUTT_ANG_SD = 0.55; // one-sigma line error in degrees
-export const PUTT_DM: Record<string, number> = { Beginner: 0.95, Amateur: 1.45, Pro: 1.75, Tour: 2.1 };
-export const PUTT_CAP: Record<string, [number, number]> = { Beginner: [4 / 3, 6], Amateur: [1, 5.5], Pro: [2 / 3, 4.5], Tour: [1.25 / 3, 3.5] }; // v7 "make radius" (yds): Beginner 4 ft, Amateur 3 ft, Pro 2 ft, Tour 1.25 ft; second number = fastest ball speed (yds/s) that still drops
+export const PUTT_DM: Record<string, number> = { Beginner: 0.5, Amateur: 0.8, Pro: 1.7, Tour: 2.1 };
+export const PUTT_CAP: Record<string, [number, number]> = { Beginner: [.28, 2.6], Amateur: [.22, 2.3], Pro: [.165, 2.05], Tour: [.11, 1.8] }; // the hole: 10, 8, 6 and 4 inches either side of the middle, never wider than the cup drawn on screen; then the fastest ball (yd/s) that still drops over the middle. A real hole takes about 1.7
 export const PUTT_SNAP: Record<string, number> = { Beginner: 0.14, Amateur: 0.1, Pro: 0.06, Tour: 0.03 }; // meter/pad: error inside this share of the putt distance counts as perfect pace
 export const PUTT_GIMME = 1; // yds = 3 ft
 export const PUTT_SCALE = 0.8;
