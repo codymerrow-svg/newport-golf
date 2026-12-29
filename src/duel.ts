@@ -9,13 +9,14 @@ export interface DuelPlayer { name: string; tee: number; diff: number; /** Drive
 export interface DuelShot { n: number; by: number; hole: number; strokes: number; text: string; r: ShotResult; }
 export interface Duel {
   v: 1; id: string; game: DuelGame; seed: number; /** "" is Newport. */ course: string; back: boolean;
-  /** Who goes next: after every shot (farthest from the hole) or once a player finishes the hole. */
-  by: "shot" | "hole";
+  /** Who goes next: after every shot (farthest from the hole), once a player finishes the hole, or nobody waits and each phone plays its own round. */
+  by: "shot" | "hole" | "own";
+  /** Own pace only: scores stay secret until everyone is in. */ hide?: boolean;
   players: DuelPlayer[]; hole: number; turn: number; order: number[];
   /** Goes up every time the phone (or the turn) changes hands. */ pass: number;
   /** Goes up with every shot. */ n: number; shots: DuelShot[]; done: boolean;
   /** Head to head only: the code both phones share, and which player this phone is. The seat never leaves the phone. */
-  code?: string; seat?: number;
+  code?: string; /** The three digits a friend types to join. Only good until they do. */ pin?: string; seat?: number;
 }
 export const DUEL_COLORS = ["#ffffff", "#ffd23f", "#ff8ac2", "#7fd4ff"];
 export const DUEL_GAMES: { id: DuelGame; name: string; line: string }[] = [
@@ -26,7 +27,7 @@ export const DUEL_GAMES: { id: DuelGame; name: string; line: string }[] = [
 export const duelId = (id: string): boolean => /^(pass|h2h)-/.test(id) || /^away-[a-z0-9]+-stroke0-[a-z0-9]+-(pass|h2h)/.test(id);
 const blank = (n: number): HoleRec[] => Array.from({ length: n }, () => ({ score: null, putts: null, fir: null, gir: null }));
 export const newPlayer = (name: string, tee: number, diff: number, carry: number, n: number): DuelPlayer => ({ name, tee, diff, carry, holes: blank(n), ball: null });
-export function newDuel(x: Pick<Duel, "id" | "game" | "seed" | "course" | "back" | "by"> & { players: DuelPlayer[] }): Duel {
+export function newDuel(x: Pick<Duel, "id" | "game" | "seed" | "course" | "back" | "by" | "hide"> & { players: DuelPlayer[] }): Duel {
   return { v: 1, ...x, hole: 0, turn: 0, order: x.players.map((_, i) => i), pass: 0, n: 0, shots: [], done: false };
 }
 export const duelPin = (d: Pick<Duel, "seed">, courseHole: number, pins: number): number => pins ? ((d.seed >>> 4) + courseHole * 2) % pins : 0;
@@ -64,6 +65,25 @@ export function tally(d: Duel, pars: number[]): Tally {
   const next = Math.min(...t.filter((x) => x > best), Infinity);
   return { line: over ? (top.length > 1 ? `${list(top.map((i) => nm[i]))} tie at ${fmtToPar(best)}` : `${nm[top[0]]} wins by ${next - best}`) : top.length === ps.length ? "All tied" : top.length > 1 ? `${list(top.map((i) => nm[i]))} lead` : `${nm[top[0]]} leads by ${next - best}`, over, winners: over ? top : [], holes, skins, pot, up: lastUp };
 }
+const open1 = (p: DuelPlayer): number => p.holes.findIndex((h) => h.score === null);
+/** Has this player finished every hole? */
+export const isIn = (p: DuelPlayer): boolean => open1(p) < 0;
+/** This phone is done, though others may still be out there. */
+export const imIn = (d: Duel): boolean => d.by === "own" && isIn(d.players[d.seat ?? d.turn]);
+/** Own pace: the round as one phone sees it, standing on that player's next hole. */
+export function place(d: Duel, seat: number): Duel { const h = open1(d.players[seat]); return { ...d, order: d.players.map((_, i) => i), turn: seat, hole: h < 0 ? d.players[seat].holes.length - 1 : h, done: d.players.every((p) => !!p.name && isIn(p)) }; }
+const progress = (p: DuelPlayer) => p.holes.reduce((t, h) => t + (h.score ?? 0), 0) + (p.ball?.strokes ?? 0);
+/** Own pace: everyone else's round from the server, this player's from whichever copy is further along. `ahead` when the server still needs ours. */
+export function mergeOwn(mine: Duel, server: Duel, seat: number): { d: Duel; ahead: boolean } {
+  const a = mine.players[seat], b = server.players[seat], ahead = !b || progress(a) > progress(b), players = server.players.map((p, i) => i === seat && ahead ? a : p); if (!b) players[seat] = a;
+  return { d: place({ ...mine, players }, seat), ahead };
+}
+export const MAX_OWN = 4;
+/** The seat a new friend would take, or -1 when the match is full or finished. */
+export function freeSeat(d: Duel): number { if (d.done) return -1; const i = d.players.findIndex((p) => !p.name); return i >= 0 ? i : d.by === "own" && d.game !== "match" && d.players.length < MAX_OWN ? d.players.length : -1; }
+/** What this phone may show: with scores hidden, only its own until everyone is in. */
+export const visible = (d: Duel): Duel => d.hide && !d.done ? { ...d, players: d.players.map((p, i) => i === (d.seat ?? d.turn) ? p : { ...p, holes: p.holes.map(() => ({ score: null, putts: null, fir: null, gir: null })) }) } : d;
+export const othersOf = (d: Duel): string => list(d.players.filter((p, i) => i !== d.seat && p.name).map((p) => p.name));
 /** One short value per player for the strip and the board. */
 export function standingOf(d: Duel, t: Tally, i: number, pars: number[]): string {
   return d.game === "skins" ? `${t.skins[i]}` : d.game === "match" ? (t.up === 0 ? "AS" : (t.up > 0) === (i === 0) ? `${Math.abs(t.up)} up` : `${Math.abs(t.up)} dn`) : fmtToPar(toParOf(d.players[i], pars));
@@ -77,6 +97,10 @@ export function holeLine(d: Duel, t: Tally, hole: number): string {
 
 /** A shot has come to rest. Returns the round with the next player up; `holeOver` when everyone has finished the hole. */
 export function afterShot(d: Duel, shot: { r: ShotResult; text: string; ball: BallState; rec: HoleRec | null }, cup: Pt, pars: number[]): { d: Duel; holeOver: boolean } {
+  if (d.by === "own") {
+    const players = d.players.map((p, i) => i !== d.turn ? p : { ...p, ball: shot.rec ? null : shot.ball, holes: shot.rec ? p.holes.map((x, k) => k === d.hole ? shot.rec! : x) : p.holes });
+    const next = place({ ...d, players, n: d.n + 1, pass: d.pass + (shot.rec ? 1 : 0) }, d.turn); return { d: next, holeOver: !!shot.rec };
+  }
   const me = d.turn, players = d.players.map((p, i) => i !== me ? p : { ...p, ball: shot.rec ? null : shot.ball, holes: shot.rec ? p.holes.map((x, k) => k === d.hole ? shot.rec! : x) : p.holes });
   const shots = [...d.shots, { n: d.n + 1, by: me, hole: d.hole, strokes: shot.rec?.score ?? shot.ball.strokes, text: shot.text, r: shot.r }].slice(-8);
   let next: Duel = { ...d, players, shots, n: d.n + 1 };
@@ -95,7 +119,7 @@ const flag = (b: unknown) => b === null || typeof b === "boolean";
 export function readDuel(x: unknown): Duel | null {
   try {
     const d = x as Duel; if (!d || d.v !== 1 || typeof d.id !== "string" || !/^[a-zA-Z0-9-]{1,80}$/.test(d.id) || !duelId(d.id) || !DUEL_GAMES.some((g) => g.id === d.game) || !int(d.seed, 0, 2 ** 31) || typeof d.course !== "string" || !/^[a-z0-9]{0,20}$/.test(d.course)) return null;
-    if (typeof d.back !== "boolean" || typeof d.done !== "boolean" || !["shot", "hole"].includes(d.by) || !Array.isArray(d.players) || d.players.length < 2 || d.players.length > 4 || (d.game === "match" && d.players.length !== 2)) return null;
+    if (typeof d.back !== "boolean" || typeof d.done !== "boolean" || !["shot", "hole", "own"].includes(d.by) || (d.hide !== undefined && typeof d.hide !== "boolean") || !Array.isArray(d.players) || d.players.length < 2 || d.players.length > 4 || (d.game === "match" && d.players.length !== 2)) return null;
     const n = d.players[0].holes?.length; if (n !== 9 && n !== 18) return null;
     for (const p of d.players) {
       if (typeof p.name !== "string" || p.name.length > 14 || !int(p.tee, 0, TEES.length - 1) || !int(p.diff, 0, DIFFS.length - 1) || !int(p.carry, 0, 340) || !Array.isArray(p.holes) || p.holes.length !== n) return null;
@@ -103,9 +127,9 @@ export function readDuel(x: unknown): Duel | null {
     }
     const k = d.players.length;
     if (!int(d.hole, 0, n - 1) || !int(d.turn, 0, k - 1) || !Array.isArray(d.order) || d.order.length !== k || new Set(d.order).size !== k || !d.order.every((i) => int(i, 0, k - 1)) || !int(d.pass, 0, 1e6) || !int(d.n, 0, 1e6)) return null;
-    if (!d.done && d.players[d.turn].holes[d.hole].score !== null) return null;
+    if (!d.done && d.by !== "own" && d.players[d.turn].holes[d.hole].score !== null) return null;
     if (!Array.isArray(d.shots) || d.shots.length > 8 || !d.shots.every((s) => s && int(s.n, 1, 1e6) && int(s.by, 0, k - 1) && int(s.hole, 0, n - 1) && int(s.strokes, 0, 20) && typeof s.text === "string" && s.text.length <= 200 && okResult(s.r))) return null;
-    if (d.code !== undefined && !/^[A-Z2-9]{6}$/.test(d.code) || d.seat !== undefined && !int(d.seat, 0, 1)) return null;
+    if (d.code !== undefined && !/^[A-Z2-9]{6}$/.test(d.code) || d.seat !== undefined && !int(d.seat, 0, d.players.length - 1) || d.pin !== undefined && !/^[1-9][0-9]{2}$/.test(d.pin)) return null;
     return d;
   } catch { return null; }
 }
