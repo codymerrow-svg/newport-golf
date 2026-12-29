@@ -8,12 +8,12 @@ const pct = (p: number) => ((p - LO) / (HI - LO)) * 100;
 const REST = 0.9; // pause between practice swings, seconds
 const calm = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export default function SwingMeter({ taps, tapAt, diff, target, shot, sound, steps, onDone }: {
-  taps: number; tapAt: { current: number }; diff: string; target: number; shot: Shot; sound: boolean; /** Say what each tap does: only until the player knows it. */ steps: boolean; onDone: (pPos: number, acc: number, tempo: string, aimed: number) => void;
+export default function SwingMeter({ taps, tapAt, diff, target, shot, sound, steps, coach, onSkip, onDone }: {
+  taps: number; tapAt: { current: number }; diff: string; target: number; shot: Shot; sound: boolean; /** Say what each tap does: only until the player knows it. */ steps: boolean; /** A first swing: slow, with a pointer at the spot to tap. */ coach?: boolean; onSkip?: () => void; onDone: (pPos: number, acc: number, tempo: string, aimed: number) => void;
 }) {
   const m = useRef({ phase: 0, t0: 0, t1: 0, pPos: 0, beat: 0 });
   const [, force] = useState(0);
-  const { back, down } = tempo(diff, shot), win = (WINDOW[diff] ?? 0.042) / (shot === "putt" ? 1 : strain(Math.round(Math.max(target, m.current.pPos) * 100))), tol = METER_TOL[diff] ?? 0.03;
+  const slow = coach ? 2 : 1, beatOf = tempo(diff, shot), back = beatOf.back * slow, down = beatOf.down * slow, win = slow * (WINDOW[diff] ?? 0.042) / (shot === "putt" ? 1 : strain(Math.round(Math.max(target, m.current.pPos) * 100))), tol = METER_TOL[diff] ?? 0.03;
   const tgt = shot === "putt" ? PUTT_SCALE : target;
   const live = useRef({ onDone, back, down, tgt, win, tol, sound }); live.current = { onDone, back, down, tgt, win, tol, sound };
   const born = useRef(performance.now());
@@ -57,8 +57,12 @@ export default function SwingMeter({ taps, tapAt, diff, target, shot, sound, ste
   const g = ((now - born.current) / 1000) % (back + down + 0.35 + REST), ghost = s.phase || calm() ? null : g < back ? backPos(g, back, tgt) : g < back + down + 0.35 ? downPos(g - back, down, tgt) : null;
   const a = downPos(down + win, down, top), b = downPos(Math.max(0, down - win), down, top);
   const hint = ["Tap HIT to start", "Stop at the white line", "Tap in the yellow"][s.phase];
+  // the coach's words, and the spot on the bar they point at
+  const at = s.phase === 2 ? 0 : tgt, near = s.phase === 1 ? pos >= tgt - .07 : s.phase === 2 && pos <= b, spot = pct(at);
   return (
-    <div className={"meter" + (s.phase ? "" : " resting")} aria-live="polite">
+    <div className={"meter" + (coach ? " coached" : "") + (coach && near ? " tap-now" : "") + (s.phase ? "" : " resting")} aria-live="polite">
+      {coach && <div className="coach">{s.phase === 0 ? <p>First swing? Tap HIT<button type="button" onClick={onSkip}>Skip</button></p>
+        : <><p className={spot > 50 ? "far" : ""}>{near ? "Tap now!" : s.phase === 1 ? "Wait for the white line…" : "Wait for the yellow…"}</p><i style={{ left: `calc(12px + (100% - 24px) * ${spot / 100})` }} /></>}</div>}
       {!calm() && <div className="practice" aria-hidden="true"><small>Practice</small><div className="practice-line">{ghost !== null && <i style={{ left: Math.max(0, Math.min(1, ghost / Math.max(.05, tgt))) * 100 + "%" }} />}</div></div>}
       <div className="meter-bar">
         <div className="mz" style={{ left: pct(LO) + "%", width: pct(0) - pct(LO) + "%", background: "rgba(255,255,255,.18)" }} />
@@ -79,9 +83,16 @@ export default function SwingMeter({ taps, tapAt, diff, target, shot, sound, ste
 export interface Read { /** Where the power stopped, against where it was aimed (1 is right on). */ power: number; /** Early (+) or late (-), where 1 is the edge of the yellow. */ off: number; tempo: string; putt: boolean; }
 export const verdict = (off: number): string => { const a = Math.abs(off); return a <= .5 ? "Perfect strike" : a <= 1 ? "Good strike" : off > 0 ? `${a <= 2 ? "A little early" : "Way early"}. Goes right` : `${a <= 2 ? "A little late" : "Way late"}. Goes left`; };
 /** What the last tap did: the marker stays frozen on a close-up of the hitting zone while the ball flies. */
-export function MeterResult({ r }: { r: Read }) {
+export function MeterResult({ r, face }: { r: Read; /** Show the clubface from above: open, square or closed. */ face?: boolean }) {
   const p = Math.round((r.power - 1) * 100), good = Math.abs(r.off) <= 1, x = 50 + Math.max(-1, Math.min(1, r.off / 2)) * 31, word = r.tempo.split(", ")[1] ?? "";
+  if (face) {
+    const deg = good ? r.off * 4 : Math.sign(r.off) * Math.min(24, 8 + Math.abs(r.off) * 5), col = good ? "#6dff5a" : "#ff9d8c", way = Math.abs(r.off) <= .5 ? "Square. Starts straight" : good ? "Nearly square" : r.off > 0 ? "Open. Starts right" : "Closed. Starts left";
+    return <div className={"meter meter-result mr-face" + (good ? " good" : "")} role="status">
+      <svg viewBox="0 0 120 112" aria-hidden="true"><path d="M60 62V6" stroke="#7d8a82" strokeWidth="2" strokeDasharray="4 4" /><g transform={`rotate(${deg} 60 66)`}><path d="M60 62V16" stroke={col} strokeWidth="4" /><path d="M60 5l-7 13h14z" fill={col} /></g><circle cx="60" cy="66" r="7.5" fill="#fff" stroke="#111" strokeWidth="1.5" />
+        <g transform={`rotate(${deg} 60 76)`}><path d="M29 76H88Q95 76 95 82Q93 100 62 101Q31 101 28 84Q27 76 29 76Z" fill="#2b3036" stroke="#aeb8b2" strokeWidth="2" /><path d="M31 77.5H92" stroke={col} strokeWidth="4" strokeLinecap="round" /><path d="M34 81L18 104" stroke="#aeb8b2" strokeWidth="4.5" strokeLinecap="round" /></g></svg>
+      <div><b>{verdict(r.off).split(". ")[0]}</b><div className="mr-track" aria-hidden="true"><div className="mr-zone" /><div className="mr-line" /><div className="mr-hit" style={{ left: x + "%" }} /></div><small>{way}</small></div></div>;
+  }
   return <div className={"meter meter-result" + (good ? " good" : "")} role="status"><b>{verdict(r.off)}</b>
     <div className="mr-track" aria-hidden="true"><span>Left</span><span>Right</span><div className="mr-zone" /><div className="mr-line" /><div className="mr-hit" style={{ left: x + "%" }} /></div>
-    <small>{r.putt ? "Pace" : "Power"} {Math.abs(p) <= 2 ? "right on" : p < 0 ? `${-p}% short` : `${p}% too much`}{word && word !== "on tempo" && <span className="mr-tempo">, {word}</span>}</small></div>;
+    <small>{r.putt ? "Pace" : "Power"} {Math.abs(p) <= 2 ? "right on" : p < 0 ? `${-p}% short` : `${p}% too much`}{Math.abs(p) <= 2 && word && word !== "on tempo" && <span className="mr-tempo">, {word}</span>}</small></div>;
 }

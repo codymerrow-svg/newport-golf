@@ -39,7 +39,7 @@ import {
 } from "./engine/engine";
 import { SaveV1, loadSave, writeSave, profileByName, bagToClubs, exportSave, importSave, addRound } from "./engine/save";
 import { previewsLeft, spendPreview } from "./previews";
-import { knowsMeter, meterHole } from "./knows";
+import { facePref, habitTip, knowsMeter, lesson, meterHole, noteTap, setFacePref, wantsCoach } from "./knows";
 import MapCanvas, { Flight, PuttReadMode } from "./MapCanvas";
 import SwingMeter, { MeterResult, type Read } from "./SwingMeter";
 import { MAX_POWER, meterOutcome, METER_TOL, LIE_LABEL, styledAim, teeReason, type AimStyle } from "./engine/engine";
@@ -409,8 +409,11 @@ export default function App() {
     if (swingMode === "Meter") { setSheet(null); setMeterActive(true); setTaps((t) => t + 1); return; }
     hit();
   };
+  const [face, setFace] = useState(facePref), [faceAsk, setFaceAsk] = useState(false), pickFace = (on: boolean) => { setFace(on); setFacePref(on); setFaceAsk(false); };
   const onMeter = (pPos: number, acc: number, tempo: string, aimed: number) => {
     acc *= roadMe?.calm ?? 1; // a shirt in Road to the Tour makes the meter more forgiving
+    const off = acc / (METER_TOL[diff] ?? 0.03); if (coach) lesson(); else if (facePref() === null && Math.abs(off) > 2) setFaceAsk(true);
+    noteTap(duel ? `${duel.id}-${duel.turn}` : roundId.current, holes.filter((x) => x.score !== null).length, off);
     setMeterRead({ power: pPos / Math.max(.05, aimed), off: acc / (METER_TOL[diff] ?? 0.03), tempo, putt });
     const miss = !putt && pPos > Math.max(1, aimed) + .03 || Math.abs(acc) > (METER_TOL[diff] ?? 0.03);
     setMeterActive(false); setMeterMiss(miss); hit(meterOutcome(pPos, acc, diff, putt), !miss);
@@ -1031,6 +1034,11 @@ export default function App() {
   };
   // The 1, 2, 3 on the swing meter goes away after 3 rounds.
   const knows = useMemo(() => knowsMeter(save.rounds), [save.rounds, save.rounds.length, holeIdx, home, islandOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [coachOff, setCoachOff] = useState(false), coach = useMemo(() => !coachOff && swingMode === "Meter" && wantsCoach(save.rounds, golfer.xp), [coachOff, swingMode, save.rounds, golfer.xp, ball.strokes, holeIdx, home]); // eslint-disable-line react-hooks/exhaustive-deps
+  // At the turn of an 18-hole round: one tip from the front nine's swings.
+  const turnTold = useRef(""), nineIn = holes.length === 18 && holes.filter((x) => x.score !== null).length === 9;
+  useEffect(() => { const id = duel ? `${duel.id}-${duel.turn}` : roundId.current; if (!nineIn || home || locked || ball.strokes > 0 || turnTold.current === id) return; turnTold.current = id; const tip = habitTip(id, 0); if (tip) setChip({ text: `At the turn. ${tip}`, key: Date.now() }); }, [nineIn, holeIdx, home, locked]); // eslint-disable-line react-hooks/exhaustive-deps
+  const habitLine = () => { const tip = habitTip(finishedScore && !duel ? finishedScore.id : duel ? `${duel.id}-${duel.seat ?? 0}` : "", holes.length > 9 ? 1 : 0); return tip ? <p className="habit-tip"><b>Your swing meter</b>{tip}</p> : null; };
   // What the invite is for, so the first page can say it, and nobody sets up a golfer for a tournament that's gone or full.
   const [peek, setPeek] = useState("");
   const [cupPeek, setCupPeek] = useState<{ code: string; b: CupBoard | null } | null>(null);
@@ -1082,6 +1090,7 @@ export default function App() {
       {rangeOpen && <Suspense fallback={<div role="status">Loading range…</div>}><SmashRange close={()=>setRangeOpen(false)}/></Suspense>}
       {intro && !flight && !night && !away && <Heritage hole={courseHoleIdx} tee={teeIdx} cup={h.cup} onDone={(ended)=>{setIntro(false);if(!ended && holeIdx<holesInRound-1)setFlyAsk(true)}}/>}
       {foul && !home && !setupOpen && !sheet && <div key={foul.key} className="foul" role="alert"><small>{foul.why}</small><b>Penalty</b><strong>+{foul.n} {foul.n === 1 ? "stroke" : "strokes"}</strong><span>{foul.next}</span></div>}
+      {faceAsk && !home && !flight && !meterActive && !sheet && !locked && !ball.holed && <div className="fly-ask" role="dialog" aria-modal="true" aria-label="Clubface picture"><div><b>See your clubface after each shot?</b><p>It shows why the ball went left or right. You can switch it in Options.</p><button type="button" className="yes" onClick={() => pickFace(true)}>Yes, show me</button><button type="button" onClick={() => pickFace(false)}>No thanks</button></div></div>}
       {flyAsk && !home && !flight && <SkipAsk yes={()=>{flyOff.current=roundId.current;try{localStorage.setItem('newport-fly-off',roundId.current)}catch{/* this visit only */}setFlyAsk(false)}} no={()=>setFlyAsk(false)}/>}
       {fly !== null && !flight && <Heritage hole={fly} tee={teeIdx} cup={dayGeos()[fly].center} geos={dayGeos()} onDone={() => setFly(null)} />}
       <MapCanvas h={h} ball={ball} clubs={clubs} s={s} wind={wind} diff={diff} shape={shape} boost={boost}
@@ -1165,9 +1174,9 @@ export default function App() {
         {putt && <button className="round zoom-btn" onClick={() => setPuttZoom((z) => z === 2.5 ? 3 : z === 3 ? 5 : 2.5)} aria-label={`Zoom: ${puttZoom}x. Tap to change`}>{puttZoom}×</button>}
       </div>}
 
-      {flight && meterMiss !== null && meterRead && !home && <MeterResult r={meterRead} />}
+      {flight && swingMode === "Meter" && meterMiss !== null && meterRead && !home && <MeterResult r={meterRead} face={!!face} />}
       {!setupOpen && !locked && swingMode === "Meter" && !flight && !ball.holed && (
-        <SwingMeter key={holeIdx + "-" + ball.strokes} taps={taps} tapAt={tapAt} diff={diff} target={s.power / 100} shot={putt ? "putt" : toPin < 40 ? "short" : "full"} sound={sfx} steps={!knows} onDone={onMeter} />
+        <SwingMeter key={holeIdx + "-" + ball.strokes} taps={taps} tapAt={tapAt} diff={diff} target={s.power / 100} shot={putt ? "putt" : toPin < 40 ? "short" : "full"} sound={sfx} steps={!knows} coach={coach} onSkip={() => { lesson(true); setCoachOff(true); }} onDone={onMeter} />
       )}
 
       {!setupOpen && !theirs && putt && !flight && !ball.holed && (
@@ -1233,6 +1242,7 @@ export default function App() {
         <div className="sheet tall">
           <SheetHeader title={finishedScore ? "Round summary" : "Scorecard"} onClose={finishedScore ? undefined : () => setSheet(null)} />
           {challenge && <div className="arc-goal"><b>{goal}</b><p>{challenge.detail}</p></div>}
+          {(finishedScore || duel?.done) && habitLine()}
           {inv?.season && finishedScore && <SeasonCard st={seasonOf(inv)} />}
           {duel && <><DuelCard bare={!!duel.week} d={duel.week ? { ...duel, players: duel.players.slice(0, 1), order: [0], turn: 0 } : duel} layout={roundLayout()} />{duel.code && !finishedScore && duel.players.some((p, i) => p.name && i !== duel.seat) && <button type="button" className="duel-more" onClick={() => setSheet("talk")}>Say something</button>}</>}
           {(tourNow ?? (finishedScore && recap?.tour)) && <TourTable b={(tourNow ?? recap!.tour)!} />}
@@ -1401,7 +1411,7 @@ export default function App() {
           <Sec title="Difficulty" color="#ff9d2e"><Ramp value={DIFFS.indexOf(diff)} disabled={!!event || !!maj || !!roadEv || !!duel} set={(i) => setDiff(DIFFS[i])} />
             <label className="toggle"><input type="checkbox" checked={gimme} disabled={!!event || !!roadEv || !!duel || diff === "Tour"} onChange={(e) => setGimme(e.target.checked)} /> Gimmes inside 3 ft{diff === "Tour" ? " (not on Tour)" : ""}</label></Sec>
           <Sec title="Ball marker and tracer" color="#ffc531"><CoinRow open={() => setSheet("coin")} /><TracerRow open={() => setSheet("tracer")} /></Sec>
-          <Sec title="Swing" color="#b98bff">{roadEv ? <p className="small">Road to the Tour always uses the swing meter.</p> : <SwingPick value={swingMode} set={setSwingMode} />}</Sec>
+          <Sec title="Swing" color="#b98bff">{roadEv ? <p className="small">Road to the Tour always uses the swing meter.</p> : <SwingPick value={swingMode} set={setSwingMode} />}<label className="toggle"><input type="checkbox" checked={!!face} disabled={!roadEv && swingMode !== "Meter"} onChange={(e) => pickFace(e.target.checked)} /> Show the clubface after each swing</label></Sec>
           <Sec title="Weather" color="#6fd3ff" note="Simulated picks a Newport wind and turf each round. Live uses the real forecast."><div className="seg" role="group" aria-label="Weather mode">{([["simulated", "Simulated"], ["live", "Live"], ["calm", "Calm"]] as const).map(([m, lbl]) => <button key={m} className={m === weatherMode ? "on" : ""} disabled={!!event || !!duel} onClick={() => setWeatherMode(m)}>{lbl}</button>)}</div></Sec>
           <Sec title="Commentary" color="#ff7a5c" note="A line of commentary after each shot. With it off, you still see where the ball went and why."><label className="toggle"><input type="checkbox" checked={calls} onChange={(e) => pickCalls(e.target.checked)} /> Commentary</label>{!calls && <label className="toggle"><input type="checkbox" checked={quip} onChange={(e) => pickQuip(e.target.checked)} /> Let my caddie comment instead</label>}</Sec>
           <Sec title="Sound and vibration" color="#ff7eb6" note="The stadium crowd is in Pro Tour rounds, the Rosinwood Invitational and the Celebrity Invitational. The map pulses and the noise builds. It never changes your shot.">
@@ -1426,14 +1436,14 @@ export default function App() {
       {sheet === "band" && <div className="sheet tall"><SheetHeader title="Your color" onClose={() => setSheet(null)} /><BandSheet name={(login?.name || myName || guestName()).slice(0, 14)} /><h4>Your other colors</h4><TracerRow open={() => setSheet("tracer")} /><CoinRow open={() => setSheet("coin")} /></div>}
       {sheet === "talk" && duel && <div className="sheet"><SheetHeader title="Say something" onClose={() => setSheet(null)} /><SayPad d={duel} send={sayIt} /></div>}
       {sheet === "week" && <div className="sheet tall"><SheetHeader title="Newport Weekly" onClose={() => setSheet(null)} /><WeekPage me={login ? nameKey(login.name) : ""} rows={duel?.week === thisWeek() ? weekRows : null} busy={opening} play={() => void playWeek()} signIn={() => { setCMsg(""); setSheet("career"); }} msg={weekMsg} playing={duel?.week === thisWeek()} /></div>}
-      {sheet === "duel" && duel?.week && !cupIn && <div className="sheet tall"><SheetHeader title="Newport Weekly" /><WeekPage me={login ? nameKey(login.name) : ""} rows={duel?.week === thisWeek() ? weekRows : null} busy={opening} play={() => void playWeek()} signIn={() => { setCMsg(""); setSheet("career"); }} msg={weekMsg} playing={duel?.week === thisWeek()} /><DuelCard bare d={{ ...duel, players: duel.players.slice(0, 1), order: [0], turn: 0 }} layout={roundLayout()} /><div className="next-bar"><button type="button" className="primary next-btn" onClick={leaveDuel}>Main menu ›</button></div></div>}
+      {sheet === "duel" && duel?.week && !cupIn && <div className="sheet tall"><SheetHeader title="Newport Weekly" /><WeekPage me={login ? nameKey(login.name) : ""} rows={duel?.week === thisWeek() ? weekRows : null} busy={opening} play={() => void playWeek()} signIn={() => { setCMsg(""); setSheet("career"); }} msg={weekMsg} playing={duel?.week === thisWeek()} /><DuelCard bare d={{ ...duel, players: duel.players.slice(0, 1), order: [0], turn: 0 }} layout={roundLayout()} />{habitLine()}<div className="next-bar"><button type="button" className="primary next-btn" onClick={leaveDuel}>Main menu ›</button></div></div>}
       {sheet === "cupnew" && !needGolfer && <div className="sheet tall"><SheetHeader title="Group tournament" onClose={() => setSheet(null)} /><CupSetup login={login?.id} me={{ name: login?.name || myName, tee: teePref, diff: DIFFS.indexOf(diffPref) }} made={(c) => { setCupCode(c); setWeekMsg(""); setSheet("cup"); }} /></div>}
       {(sheet === "cup" && cupCode || sheet === "duel" && cupIn) && !needGolfer && <div className="sheet tall"><SheetHeader title="Group tournament" onClose={sheet === "cup" ? () => { setSheet(null); if (home) { setCupCode(""); if (/cup=/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search); } } : undefined} />
         <CupPage key={sheet === "cup" ? cupCode : cupIn!.code} code={sheet === "cup" ? cupCode : cupIn!.code} me={{ name: login?.name || myName, tee: teePref, diff: DIFFS.indexOf(diffPref) }} login={login?.id} rows={cupIn?.code === (sheet === "cup" ? cupCode : cupIn?.code) ? weekRows as CupRow[] | null : null} playing={duel?.week === cupCode && !!duel && !imIn(duel)} busy={opening} msg={weekMsg} play={(e, b) => void playGroup(e, b)} saveCard={saveCard} seen={prof.bag.length ? undefined : (b) => setCupPeek({ code: cupCode, b })} />
-        {sheet === "duel" && <><DuelCard bare d={{ ...duel!, players: duel!.players.slice(0, 1), order: [0], turn: 0 }} layout={roundLayout()} /><div className="next-bar"><button type="button" className="primary next-btn" onClick={leaveDuel}>Main menu ›</button></div></>}</div>}
+        {sheet === "duel" && <><DuelCard bare d={{ ...duel!, players: duel!.players.slice(0, 1), order: [0], turn: 0 }} layout={roundLayout()} />{habitLine()}<div className="next-bar"><button type="button" className="primary next-btn" onClick={leaveDuel}>Main menu ›</button></div></>}</div>}
       {needGolfer && <Welcome title={sheet === "cupnew" || !cupCode && !playCode ? "Set up your golfer" : cupCode ? invited?.cup.name ?? "You're invited to a tournament" : "You've been challenged"} line={sheet === "cupnew" ? "Then set up your tournament and send the link." : cupCode ? invited ? `${invited.cup.by} invited you to play ${cupPlace(invited.cup)}. ${invited.rows.length} ${invited.rows.length === 1 ? "player" : "players"} in so far.` : "Play your round and see who in the group chat wins." : "Play your friend, each on your own phone."} signIn={() => { detour.current = sheet; setCMsg(""); setSheet("career"); }} close={() => { setSheet(null); setPlayCode(""); setCupCode(""); setJoinTab(false); if (location.hash) history.replaceState(null, "", location.pathname + location.search); }}
         done={(g) => { const p = profileByName(save, PLAYER); p.bag = tidyBag(bagFromDriver(g.carry)); setDrv(g.carry); setDraft(p.bag); setMyName(g.name); setTeeIdx(g.tee); setLadies(g.ladies); setDiff(DIFFS[g.diff]); setSwingMode(g.swing); const n = { ...save, prefs: { ...save.prefs, name: g.name, teeIdx: g.tee, ladies: g.ladies, diff: DIFFS[g.diff] } }; setSave(n); persist(n); }} />}
-      {sheet === "duel" && duel && !duel.week && <div className="sheet tall"><SheetHeader title={duel.done ? "Final result" : "You're done"} />{duel.done && duel.code && saveCard}{duel.done ? <><DuelResult key={duel.code ?? duel.id} d={duel} layout={roundLayout()} asked={asked} /><AddFriends d={duel} account={login?.name} friends={friendKeys} ask={askFriend} />{heard && duel.players[heard.from]?.say && <p className="duel-asked" role="status">{duel.players[heard.from].name}: {lineOf(duel.players[heard.from].say!.i)}</p>}<SayPad d={duel} send={sayIt} />{duelMsg && <p role="alert">{duelMsg}</p>}</> : <DuelIn d={duel} layout={roundLayout()} note={duelMsg} />}{!duel.done && <AddFriends d={duel} account={login?.name} friends={friendKeys} ask={askFriend} />}
+      {sheet === "duel" && duel && !duel.week && <div className="sheet tall"><SheetHeader title={duel.done ? "Final result" : "You're done"} />{duel.done && duel.code && saveCard}{duel.done ? <><DuelResult key={duel.code ?? duel.id} d={duel} layout={roundLayout()} asked={asked} /><AddFriends d={duel} account={login?.name} friends={friendKeys} ask={askFriend} />{heard && duel.players[heard.from]?.say && <p className="duel-asked" role="status">{duel.players[heard.from].name}: {lineOf(duel.players[heard.from].say!.i)}</p>}<SayPad d={duel} send={sayIt} />{duelMsg && <p role="alert">{duelMsg}</p>}</> : <DuelIn d={duel} layout={roundLayout()} note={duelMsg} />}{duel.seat !== undefined && habitLine()}{!duel.done && <AddFriends d={duel} account={login?.name} friends={friendKeys} ask={askFriend} />}
         {duel.done && <ShareButton label="Send the result" text={shareLine(duel, tally(duel, roundLayout().map((l) => l.par)), roundLayout().map((l) => l.par), duelPlace(duel))} />}
         <div className="next-bar row">{duel.done && <button type="button" className="again-btn" disabled={opening} onClick={duelAgain}>{opening ? "Setting up…" : duel.code ? "Rematch" : "Play again"}</button>}<button type="button" className="primary next-btn" onClick={leaveDuel}>Main menu ›</button></div></div>}
       {sheet === "join" && <div className="sheet join-ask"><SheetHeader title="Keep your record" onClose={() => setSheet(standalone ? null : "install")} />
