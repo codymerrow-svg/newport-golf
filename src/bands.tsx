@@ -7,6 +7,7 @@ export type Band = [number, number];
 const SEATS = [0, 4, 6, 9], KEY = "newport-band";
 const ok = (b: unknown): b is Band => Array.isArray(b) && b.length === 2 && b.every((x) => Number.isInteger(x) && x >= 0 && x < BANDS.length);
 export const okBand = ok;
+export const bandHex = (i: number): string => BANDS[i][1];
 export function myBand(): Band | undefined { try { const b = JSON.parse(localStorage.getItem(KEY) || "null") as unknown; return ok(b) ? b : undefined; } catch { return undefined; } }
 export function setMyBand(b: Band): void { try { localStorage.setItem(KEY, JSON.stringify(b)); } catch { /* this visit only */ } }
 /** One color per seat. People who chose go first, in seat order; a taken color falls to their second choice, then to any free one. */

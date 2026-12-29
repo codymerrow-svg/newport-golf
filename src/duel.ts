@@ -17,7 +17,7 @@ export interface Duel {
   /** Goes up every time the phone (or the turn) changes hands. */ pass: number;
   /** Goes up with every shot. */ n: number; shots: DuelShot[]; done: boolean;
   /** Head to head only: the code both phones share, and which player this phone is. The seat never leaves the phone. */
-  code?: string; /** The three digits a friend types to join. Only good until they do. */ pin?: string; /** The rematch, once either player asks for one. */ next?: string; seat?: number;
+  code?: string; /** The three digits a friend types to join. Only good until they do. */ pin?: string; /** Newport Weekly: the Monday this round belongs to. Nobody joins it. */ week?: string; /** The rematch, once either player asks for one. */ next?: string; seat?: number;
 }
 export const DUEL_COLORS = ["#ffffff", "#ffd23f", "#ff8ac2", "#7fd4ff"];
 export const DUEL_GAMES: { id: DuelGame; name: string; line: string }[] = [
@@ -153,7 +153,7 @@ export function readDuel(x: unknown): Duel | null {
     if (!int(d.hole, 0, n - 1) || !int(d.turn, 0, k - 1) || !Array.isArray(d.order) || d.order.length !== k || new Set(d.order).size !== k || !d.order.every((i) => int(i, 0, k - 1)) || !int(d.pass, 0, 1e6) || !int(d.n, 0, 1e6)) return null;
     if (!d.done && d.by !== "own" && d.players[d.turn].holes[d.hole].score !== null) return null;
     if (!Array.isArray(d.shots) || d.shots.length > 8 || !d.shots.every((s) => s && int(s.n, 1, 1e6) && int(s.by, 0, k - 1) && int(s.hole, 0, n - 1) && int(s.strokes, 0, 20) && typeof s.text === "string" && s.text.length <= 200 && okResult(s.r))) return null;
-    if (d.code !== undefined && !/^[A-Z2-9]{6}$/.test(d.code) || d.seat !== undefined && !int(d.seat, 0, d.players.length - 1) || d.pin !== undefined && !/^[1-9][0-9]{2}$/.test(d.pin) || d.next !== undefined && !/^[A-Z2-9]{6}$/.test(d.next)) return null;
+    if (d.code !== undefined && !/^[A-Z2-9]{6}$/.test(d.code) || d.seat !== undefined && !int(d.seat, 0, d.players.length - 1) || d.pin !== undefined && !/^[1-9][0-9]{2}$/.test(d.pin) || d.next !== undefined && !/^[A-Z2-9]{6}$/.test(d.next) || d.week !== undefined && !/^20\d\d-\d\d-\d\d$/.test(d.week)) return null;
     return d;
   } catch { return null; }
 }

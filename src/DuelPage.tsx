@@ -18,13 +18,13 @@ export const duelPlace = (d: Pick<Duel, "course" | "map">): string => d.course ?
 /** The number on the tee sign of a player's current hole, or "" once they're in. */
 export const holeNow = (d: Duel, i: number): string => { const k = d.players[i].holes.findIndex((h) => h.score === null); return k < 0 ? "" : String((d.course ? awayRound(d.id)?.order[k] ?? k : (d.back ? 9 : 0) + k) + 1); };
 const Dot = ({ i }: { i: number }) => <i className="duel-dot" style={{ background: DUEL_COLORS[i] }} aria-hidden="true" />;
-interface Where { course: string; layout: AwayLayout; }
+export interface Where { course: string; layout: AwayLayout; }
 const count = (w: Where) => w.layout === "quick" ? 3 : w.layout === "twice" ? 18 : w.layout === "all" ? (!local(w.course) ? awayCourse(w.course)?.holes ?? 18 : 18) : 9;
 /** Newport's own ground, today's or 2030's. */
 const local = (course: string) => !course || course === HZ30, whereOf = (w: Where) => local(w.course) ? { course: "", ...(w.course ? { map: 2030 as const } : {}) } : { course: w.course };
 const layouts = (course: string): [AwayLayout, string][] => course && awayCourse(course)?.holes === 9 ? [["all", "9 holes"], ["twice", "18, twice round"]] : [...(!local(course) ? [] : [["quick", "3 holes"] as [AwayLayout, string]]), ["front", "Front 9"], ["back", "Back 9"], ["all", "18 holes"]];
 const tag = () => Math.random().toString(36).slice(2, 10);
-const idFor = (w: Where, kind: "pass" | "h2h", t: string) => !local(w.course) ? awayId(w.course, "stroke", 0, w.layout) + kind + t : `${kind}-${t}`;
+export const idFor = (w: Where, kind: "pass" | "h2h", t: string) => !local(w.course) ? awayId(w.course, "stroke", 0, w.layout) + kind + t : `${kind}-${t}`;
 const seed = () => Math.floor(Math.random() * 1e9);
 const backOf = (w: Where) => local(w.course) && w.layout === "back";
 
@@ -223,13 +223,13 @@ function DuelBoard({ d: full, layout, prev, ready, dist }: { d: Duel; layout: { 
 
 export function DuelCard({ d: full, layout, bare }: { d: Duel; bare?: boolean; layout: { n: number; par: number }[] }) {
   const bands = bandsOf(full), d = visible(full), secret = d !== full, pars = layout.map((l) => l.par), t = tally(d, pars), row = (a: number, b: number, name: string) => layout.length === 18 ? <tr className="sum" key={name}><td>{name}</td><td>{pars.slice(a, b).reduce((x, y) => x + y, 0)}</td>{d.players.map((p, i) => <td key={i}>{p.holes.slice(a, b).reduce((x, h) => x + (h.score ?? 0), 0) || ""}</td>)}</tr> : null;
-  const line = (l: { n: number; par: number }, i: number) => <tr key={i}><td>{l.n}</td><td>{l.par}</td>{d.players.map((p, k) => { const s = p.holes[i].score, x = s === null ? 0 : s - l.par; return <td key={k} className={(t.holes[i] === k ? "won " : "") + (s === null ? "" : x < 0 ? "under" : x > 0 ? "over" : "")}>{s ?? ""}</td>; })}</tr>;
+  const line = (l: { n: number; par: number }, i: number) => <tr key={i}><td>{l.n}</td><td>{l.par}</td>{d.players.map((p, k) => { const s = p.holes[i].score, x = s === null ? 0 : s - l.par; return <td key={k} className={(t.holes[i] === k && d.players.length > 1 ? "won " : "") + (s === null ? "" : x < 0 ? "under" : x > 0 ? "over" : "")}>{s ?? ""}</td>; })}</tr>;
   return <section className="duel-card">{!bare && <strong>{secret ? "Scores show when everyone finishes" : full.by === "own" && !full.done ? (t.holes.length ? `${t.line} after ${t.holes.length}` : "Nothing to compare yet") : t.line}</strong>}
     <table><thead><tr><th>Hole</th><th>Par</th>{d.players.map((p, i) => <th key={i} style={{ borderBottom: `4px solid ${bands[i]}` }}><Dot i={i} />{p.name || "Friend"}{full.by === "own" && !full.done && p.name && <small>{holeNow(full, i) ? `Hole ${holeNow(full, i)}` : "Done"}</small>}</th>)}</tr></thead>
       <tbody>{layout.slice(0, 9).map(line)}{row(0, 9, "Out")}{layout.slice(9).map((l, i) => line(l, i + 9))}{row(9, 18, "In")}
         <tr className="sum"><td>Total</td><td>{pars.reduce((a, b) => a + b, 0)}</td>{d.players.map((p, i) => <td key={i}>{totalOf(p) || ""}{totalOf(p) ? <small>{fmtToPar(toParOf(p, pars))}</small> : null}</td>)}</tr>
         {d.game === "skins" && <tr className="sum"><td>Skins</td><td />{t.skins.map((s, i) => <td key={i}>{s}</td>)}</tr>}</tbody></table>
-    <p className="muted small">Gold means that player won the hole.</p></section>;
+    {d.players.length > 1 && <p className="muted small">Gold means that player won the hole.</p>}</section>;
 }
 
 /** Between turns: how the hole went, and who goes next. */

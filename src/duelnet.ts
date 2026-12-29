@@ -42,6 +42,12 @@ export async function claimPin(code: string, pick = newPin): Promise<string> {
 export async function findPin(pin: string): Promise<string | null> { return (await slot(pin))?.code || null; }
 /** Saves the round. "moved" means the other phone got there first: pull and look again. */
 export const push = (d: Duel, ver: string | null): Promise<{ ver: string } | "moved"> => write(d.code!, packDuel(d), ver);
+/** Any small shared page in the same collection, by name. */
+export async function readDoc(where: string): Promise<{ data: string; ver: string } | null> {
+  const r = await fetch(`${BASE}/social/${await addr(where)}`, { cache: "no-store" }); if (r.status === 404) return null; if (!r.ok) throw new Error("h2h " + r.status);
+  const j = await r.json() as { fields?: { data?: { stringValue?: string } }; updateTime?: string }; return { data: j.fields?.data?.stringValue ?? "", ver: j.updateTime ?? "" };
+}
+export { write as writeDoc };
 async function write(where: string, data: string, ver: string | null): Promise<{ ver: string } | "moved"> {
   const r = await fetch(BASE + ":commit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ writes: [{ update: { name: `${DOCS}/social/${await addr(where)}`, fields: { data: { stringValue: data } } }, updateTransforms: [{ fieldPath: "at", setToServerValue: "REQUEST_TIME" }], currentDocument: ver ? { updateTime: ver } : { exists: false } }] }) });
   if (r.ok) { const j = await r.json() as { writeResults?: { updateTime?: string }[]; commitTime?: string }, at = Date.parse(j.commitTime ?? ""); if (at) skew = at - Date.now(); return { ver: j.writeResults?.[0]?.updateTime ?? j.commitTime ?? "" }; }
