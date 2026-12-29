@@ -915,3 +915,4 @@ html.ios-app :is(.setup, .home) { bottom: calc(-1 * var(--cut)); }
 .hit small.over { padding: 1px 8px; border-radius: 9px; background: #ffd63c; color: #1a1500; font-weight: 800; opacity: 1; } .hit small.over.red { background: #e02418; color: #fff; }
 @media (max-width: 374px) { .mr-tempo { display: none; } } .meter-result .mr-tempo { font: inherit; }
 .meter { padding-top: 7px; padding-bottom: 5px; } .meter-say { margin-top: 5px; line-height: 1.1; }
+.meter:not(.meter-result):not(:has(.meter-say)) { padding-bottom: 10px; }

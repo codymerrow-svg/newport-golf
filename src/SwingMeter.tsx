@@ -8,8 +8,8 @@ const pct = (p: number) => ((p - LO) / (HI - LO)) * 100;
 const REST = 0.9; // pause between practice swings, seconds
 const calm = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export default function SwingMeter({ taps, tapAt, diff, target, shot, sound, onDone }: {
-  taps: number; tapAt: { current: number }; diff: string; target: number; shot: Shot; sound: boolean; onDone: (pPos: number, acc: number, tempo: string, aimed: number) => void;
+export default function SwingMeter({ taps, tapAt, diff, target, shot, sound, steps, onDone }: {
+  taps: number; tapAt: { current: number }; diff: string; target: number; shot: Shot; sound: boolean; /** Say what each tap does: only until the player knows it. */ steps: boolean; onDone: (pPos: number, acc: number, tempo: string, aimed: number) => void;
 }) {
   const m = useRef({ phase: 0, t0: 0, t1: 0, pPos: 0, beat: 0 });
   const [, force] = useState(0);
@@ -71,7 +71,7 @@ export default function SwingMeter({ taps, tapAt, diff, target, shot, sound, onD
         {s.phase === 2 && <div className="mk set" style={{ left: pct(s.pPos) + "%" }} />}
         {s.phase > 0 && <div className="mk pos" style={{ left: pct(pos) + "%" }} />}
       </div>
-      <p className="meter-say"><b>{s.phase + 1}</b>{hint}</p>
+      {steps && <p className="meter-say"><b>{s.phase + 1}</b>{hint}</p>}
     </div>
   );
 }

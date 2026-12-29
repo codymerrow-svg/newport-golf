@@ -38,6 +38,7 @@ import {
   dist, norm, fmtDist, puttElevationInfo, treeAt, lieAt, add,
 } from "./engine/engine";
 import { SaveV1, loadSave, writeSave, profileByName, bagToClubs, exportSave, importSave, addRound } from "./engine/save";
+import { knowsMeter, meterHole } from "./knows";
 import MapCanvas, { Flight, PuttReadMode } from "./MapCanvas";
 import SwingMeter, { MeterResult, type Read } from "./SwingMeter";
 import { MAX_POWER, meterOutcome, METER_TOL, LIE_LABEL, styledAim, teeReason, type AimStyle } from "./engine/engine";
@@ -672,6 +673,7 @@ export default function App() {
     if (out.r.fx && swung.current) out.r.fx.power = out.r.fx.carry * (1 - swung.current.planned / Math.max(1, swung.current.hit));
     const mine = !/'s ball\. /.test(out.note); // a scramble partner's ball says nothing about this player
     if (mine && !out.r.putt && !roadEv && !duel) setBook((b) => noteMiss(b, swingMode, usedClub, out.r, aimed, h.cup));
+    if (out.holeRec && swingMode === "Meter") meterHole();
     const after = out.holeRec ? recordHole(holes, holeIdx, out.holeRec) : holes, why = mine ? whyShot(out.r, h.cup, aimed) : "";
     const callOf = () => callShot({ tee: ball.strokes === 0 && h.par > 3, putt: !!out.r.putt, holed: out.holed, gimme: out.gimmed, picked: out.holed && !out.r.holed && !out.gimmed, score: out.ball.strokes, par: h.par, lie: out.r.lie, penalty: out.r.penalty, ob: /out of bounds|\bOB\b/i.test(out.r.note),
       toCupFt: dist(out.r.final, h.cup) * 3, total: out.r.total, clipped: !!out.r.fx?.clipped, last: after.slice(0, holesInRound).every((x) => x.score !== null), roundToPar: toRoundPar(after), at: away?.course.name });
@@ -1026,12 +1028,13 @@ export default function App() {
     setS(autoSetup(h, ball, clubsFor(clean), wind, diff));
     setDraft(clean); if (setupOpen) setHome(false); setSetupOpen(false); setSheet(null);
   };
+  // The 1, 2, 3 on the swing meter goes away after 3 rounds.
+  const knows = useMemo(() => knowsMeter(save.rounds), [save.rounds, save.rounds.length, holeIdx, home, islandOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   // What the invite is for, so the first page can say it, and nobody sets up a golfer for a tournament that's gone or full.
   const [peek, setPeek] = useState<{ code: string; b: CupBoard | null } | null>(null);
-  useEffect(() => { if (!cupCode || prof.bag.length) return; let live = true; loadCup(cupCode).then((b) => { if (live) setPeek({ code: cupCode, b }); }).catch(() => { /* the plain words do */ }); return () => { live = false; }; }, [cupCode]); // eslint-disable-line react-hooks/exhaustive-deps
   const invited = peek?.code === cupCode ? peek.b : null, detour = useRef<Sheet>(null);
   /** Opened an invite with no golfer yet: that comes first. */
-  const needGolfer = home && !setupOpen && prof.bag.length === 0 && (sheet === "cup" && !(peek?.code === cupCode && (!peek.b || over(peek.b.cup) || peek.b.rows.length >= MAX_CUP)) || sheet === "cupnew" || sheet === "h2h" && (!!playCode || joinTab));
+  const needGolfer = home && !setupOpen && prof.bag.length === 0 && (sheet === "cup" && peek?.code === cupCode && !(!peek.b || over(peek.b.cup) || peek.b.rows.length >= MAX_CUP) || sheet === "cupnew" || sheet === "h2h" && (!!playCode || joinTab));
   const [cardMsg, setCardMsg] = useState(false), [cardName, setCardName] = useState<string | null>(null), saveAs = (cardName ?? myName).trim();
   const saveCard = login ? (cardMsg ? <p className="save-card ok" role="status"><b>Saved, {login.name}</b>Your golfer, bag, colors and matches are on your account now. Sign in on any phone to pick up where you left off.</p> : null) : <section className="save-card"><h4>Save your golfer</h4><p>Make a free account so your golfer, bag, colors and results aren't lost. All it takes is a name and a PIN.</p>
     <label>Name<input value={cardName ?? myName} maxLength={20} autoComplete="username" onChange={(e) => setCardName(e.target.value)} /></label><label>PIN, 4 to 8 digits<input value={cPin} inputMode="numeric" type="password" maxLength={8} autoComplete="new-password" onChange={(e) => setCPin(e.target.value.replace(/\D/g, ""))} /></label>
@@ -1068,7 +1071,7 @@ export default function App() {
   const sayEl = inCard && chip ? <HudSay key={chip.key} msg={{ text: chip.text, why: chip.why ? brief(chip.why) : "", call: chip.call }} hide={firstHole} onFrame={setSayKind} done={() => setChip((c) => c === chip ? null : c)} /> : null, footCls = inCard && sayKind ? "hud-foot saying" : "hud-foot";
   useLayoutEffect(() => { if (sayKind === "call") { const f = topStack.current?.querySelector<HTMLElement>(".hud-foot"), a = topStack.current?.getBoundingClientRect(), b = f?.getBoundingClientRect(); if (a && b) setFootTop(b.top - a.top + b.height / 2); } }, [sayKind, chip]);
   useEffect(() => { if (!chip || inCard) return; const t = setTimeout(() => setChip(null), chip.why || chip.call ? 6500 : 4500); return () => clearTimeout(t); }, [chip, inCard]);
-  if (islandOpen) return <Suspense fallback={<div className="app" role="status" />}><IslandGreen clubs={bagToClubs(prof.bag)} tee={teeIdx} diff={diff} swingMode={swingMode} sfx={sfx} haptics={haptics} golfer={golfer} name={myName} ballColor={ballColor} close={() => setIslandOpen(false)} /></Suspense>;
+  if (islandOpen) return <Suspense fallback={<div className="app" role="status" />}><IslandGreen clubs={bagToClubs(prof.bag)} tee={teeIdx} diff={diff} swingMode={swingMode} sfx={sfx} haptics={haptics} golfer={golfer} name={myName} ballColor={ballColor} steps={!knows} close={() => setIslandOpen(false)} /></Suspense>;
   return (
     <div className={(home && !setupOpen ? "app is-home" : "app") + (away && !home ? " away-on" : "") + (roadEv && !home && !setupOpen ? " road-on" : "") + (hudOpen ? " hud-open" : "") + (meterActive ? " map-lock" : "") + (crowdUp.level ? ` crowd-${crowdUp.level}` : "") + (burst && burst.kind === "roar" && !home ? ` roar-${burst.key % 2}` : "") + (finishedScore && (sheet === "scorecard" || sheet === "awards") ? " is-done" : "")} style={away && !home ? { "--c1": roadHue?.c1 ?? away.course.c1, "--c2": roadHue ? shade(roadHue.c1, 1.45) : away.course.c2, "--ink": roadHue ? "#ffffff" : away.course.ink, "--hi": away.course.hi, "--bf": away.course.font } as CSSProperties : undefined}>
       {teeSheet && <iframe className="tee-sheet" src="./teesheet.html" title="Newport Tee Sheet Simulator"/>}
@@ -1158,7 +1161,7 @@ export default function App() {
 
       {flight && meterMiss !== null && meterRead && !home && <MeterResult r={meterRead} />}
       {!setupOpen && !locked && swingMode === "Meter" && !flight && !ball.holed && (
-        <SwingMeter key={holeIdx + "-" + ball.strokes} taps={taps} tapAt={tapAt} diff={diff} target={s.power / 100} shot={putt ? "putt" : toPin < 40 ? "short" : "full"} sound={sfx} onDone={onMeter} />
+        <SwingMeter key={holeIdx + "-" + ball.strokes} taps={taps} tapAt={tapAt} diff={diff} target={s.power / 100} shot={putt ? "putt" : toPin < 40 ? "short" : "full"} sound={sfx} steps={!knows} onDone={onMeter} />
       )}
 
       {!setupOpen && !theirs && putt && !flight && !ball.holed && (
@@ -1420,7 +1423,7 @@ export default function App() {
       {sheet === "duel" && duel?.week && !cupIn && <div className="sheet tall"><SheetHeader title="Newport Weekly" /><WeekPage me={login ? nameKey(login.name) : ""} rows={duel?.week === thisWeek() ? weekRows : null} busy={opening} play={() => void playWeek()} signIn={() => { setCMsg(""); setSheet("career"); }} msg={weekMsg} playing={duel?.week === thisWeek()} /><DuelCard bare d={{ ...duel, players: duel.players.slice(0, 1), order: [0], turn: 0 }} layout={roundLayout()} /><div className="next-bar"><button type="button" className="primary next-btn" onClick={leaveDuel}>Main menu ›</button></div></div>}
       {sheet === "cupnew" && !needGolfer && <div className="sheet tall"><SheetHeader title="Group tournament" onClose={() => setSheet(null)} /><CupSetup login={login?.id} me={{ name: login?.name || myName, tee: teePref, diff: DIFFS.indexOf(diffPref) }} made={(c) => { setCupCode(c); setWeekMsg(""); setSheet("cup"); }} /></div>}
       {(sheet === "cup" && cupCode || sheet === "duel" && cupIn) && !needGolfer && <div className="sheet tall"><SheetHeader title="Group tournament" onClose={sheet === "cup" ? () => { setSheet(null); if (home) { setCupCode(""); if (/cup=/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search); } } : undefined} />
-        <CupPage key={sheet === "cup" ? cupCode : cupIn!.code} code={sheet === "cup" ? cupCode : cupIn!.code} me={{ name: login?.name || myName, tee: teePref, diff: DIFFS.indexOf(diffPref) }} login={login?.id} rows={cupIn?.code === (sheet === "cup" ? cupCode : cupIn?.code) ? weekRows as CupRow[] | null : null} playing={duel?.week === cupCode && !!duel && !imIn(duel)} busy={opening} msg={weekMsg} play={(e, b) => void playGroup(e, b)} saveCard={saveCard} />
+        <CupPage key={sheet === "cup" ? cupCode : cupIn!.code} code={sheet === "cup" ? cupCode : cupIn!.code} me={{ name: login?.name || myName, tee: teePref, diff: DIFFS.indexOf(diffPref) }} login={login?.id} rows={cupIn?.code === (sheet === "cup" ? cupCode : cupIn?.code) ? weekRows as CupRow[] | null : null} playing={duel?.week === cupCode && !!duel && !imIn(duel)} busy={opening} msg={weekMsg} play={(e, b) => void playGroup(e, b)} saveCard={saveCard} seen={prof.bag.length ? undefined : (b) => setPeek({ code: cupCode, b })} />
         {sheet === "duel" && <><DuelCard bare d={{ ...duel!, players: duel!.players.slice(0, 1), order: [0], turn: 0 }} layout={roundLayout()} /><div className="next-bar"><button type="button" className="primary next-btn" onClick={leaveDuel}>Main menu ›</button></div></>}</div>}
       {needGolfer && <Welcome title={sheet === "cupnew" || !cupCode && !playCode ? "Set up your golfer" : cupCode ? invited?.cup.name ?? "You're invited to a tournament" : "You've been challenged"} line={sheet === "cupnew" ? "Then set up your tournament and send the link." : cupCode ? invited ? `${invited.cup.by} invited you to play ${cupPlace(invited.cup)}. ${invited.rows.length} ${invited.rows.length === 1 ? "player" : "players"} in so far.` : "Play your round and see who in the group chat wins." : "Play your friend, each on your own phone."} signIn={() => { detour.current = sheet; setCMsg(""); setSheet("career"); }} close={() => { setSheet(null); setPlayCode(""); setCupCode(""); setJoinTab(false); if (location.hash) history.replaceState(null, "", location.pathname + location.search); }}
         done={(g) => { const p = profileByName(save, PLAYER); p.bag = tidyBag(bagFromDriver(g.carry)); setDrv(g.carry); setDraft(p.bag); setMyName(g.name); setTeeIdx(g.tee); setLadies(g.ladies); setDiff(DIFFS[g.diff]); setSwingMode(g.swing); const n = { ...save, prefs: { ...save.prefs, name: g.name, teeIdx: g.tee, ladies: g.ladies, diff: DIFFS[g.diff] } }; setSave(n); persist(n); }} />}

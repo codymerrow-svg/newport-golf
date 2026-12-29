@@ -35,11 +35,11 @@ export function CupTable({ b, me, all }: { b: Pick<CupBoard, "cup" | "rows">; me
 }
 
 /** One tournament: join it, play it, watch it. */
-export function CupPage({ code, me, login, rows, playing, busy, msg, play, saveCard }: { code: string; /** This golfer's name, tees and level. */ me: { name: string; tee: number; diff: number }; login?: string; /** Newest lines this phone has mid-round. */ rows: CupRow[] | null; /** The round is open on this phone. */ playing: boolean; busy: boolean; msg: string; play: (e: Entry, b: CupBoard) => void; /** Offered to guests once their round is in. */ saveCard?: React.ReactNode }) {
+export function CupPage({ code, me, login, rows, playing, busy, msg, play, saveCard, seen }: { code: string; /** This golfer's name, tees and level. */ me: { name: string; tee: number; diff: number }; login?: string; /** Newest lines this phone has mid-round. */ rows: CupRow[] | null; /** The round is open on this phone. */ playing: boolean; busy: boolean; msg: string; play: (e: Entry, b: CupBoard) => void; /** Offered to guests once their round is in. */ seen?: (b: CupBoard | null) => void; saveCard?: React.ReactNode }) {
   const [b, setB] = useState<CupBoard | null>(null), [gone, setGone] = useState(false), [off, setOff] = useState(false), [note, setNote] = useState(""), [going, setGoing] = useState(false), [name, setName] = useState(me.name.slice(0, 14)), [tee, setTee] = useState(me.tee), [diff, setDiff] = useState(me.diff), [, tick] = useState(0);
   const e = myCups().find((x) => x.code === code), board = b && rows ? { ...b, rows: b.rows.map((r) => rows.find((x) => x.k === r.k && x.t > r.t) ?? r) } : b, mine = board?.rows.find((r) => r.k === e?.k), shut = !!b && over(b.cup);
   useEffect(() => {
-    let live = true; const look = () => { if (document.hidden) return; loadCup(code).then((x) => { if (!live) return; if (x) setB(x); else setGone(true); setOff(false); }).catch(() => { if (live) setOff(true); }); };
+    let live = true; const look = () => { if (document.hidden) return; loadCup(code).then((x) => { if (!live) return; if (x) setB(x); else setGone(true); setOff(false); seen?.(x); }).catch(() => { if (live) setOff(true); }); };
     look(); const t = window.setInterval(look, 20_000); document.addEventListener("visibilitychange", look); return () => { live = false; window.clearInterval(t); document.removeEventListener("visibilitychange", look); };
   }, [code]);
   const join = async () => {

@@ -13,13 +13,13 @@ import { localDateKey } from "./season";
 import type { Feat } from "./feats";
 
 const TEE_NAMES = ["Back", "Middle", "Front"];
-export default function IslandGreen({ clubs: bag, tee, diff, swingMode, sfx, haptics, golfer, name, ballColor, close }: { clubs: Club[]; tee: number; diff: Diff; swingMode: "Tap" | "Meter"; sfx: boolean; haptics: boolean; golfer: Golfer; name: string; ballColor: string; close: () => void }) {
+export default function IslandGreen({ clubs: bag, tee, diff, swingMode, sfx, haptics, golfer, name, ballColor, steps, close }: { steps: boolean; clubs: Club[]; tee: number; diff: Diff; swingMode: "Tap" | "Meter"; sfx: boolean; haptics: boolean; golfer: Golfer; name: string; ballColor: string; close: () => void }) {
   const [state, setState] = useState<"load" | "ok" | "err">(awayGeos("island").length ? "ok" : "load"), [tries, again] = useState(0);
   useEffect(() => { let live = true; if (awayGeos("island").length) { setState("ok"); return; } setState("load"); loadAway("island").then(() => live && setState("ok")).catch(() => live && setState("err")); return () => { live = false; }; }, [tries]);
   if (state !== "ok") return <div className="app island"><div className="island-wait" role="status"><b>Island Green Challenge</b>{state === "load" ? <p>Loading…</p> : <><p>Couldn't load it. Check your connection.</p><button className="primary" onClick={() => again(tries + 1)}>Try again</button></>}<button onClick={close}>Back to Bonus</button></div></div>;
-  return <Game {...{ clubs: bag, tee, diff, swingMode, sfx, haptics, golfer, name, ballColor, close }} />;
+  return <Game {...{ clubs: bag, tee, diff, swingMode, sfx, haptics, golfer, name, ballColor, steps, close }} />;
 }
-function Game({ clubs: own, tee, diff, swingMode, sfx, haptics, golfer, name, ballColor, close }: { clubs: Club[]; tee: number; diff: Diff; swingMode: "Tap" | "Meter"; sfx: boolean; haptics: boolean; golfer: Golfer; name: string; ballColor: string; close: () => void }) {
+function Game({ clubs: own, tee, diff, swingMode, sfx, haptics, golfer, name, ballColor, steps, close }: { steps: boolean; clubs: Club[]; tee: number; diff: Diff; swingMode: "Tap" | "Meter"; sfx: boolean; haptics: boolean; golfer: Golfer; name: string; ballColor: string; close: () => void }) {
   const clubs = own.length ? own : DEFAULT_CLUBS, d = DIFFS.indexOf(diff);
   const [seed, setSeed] = useState(() => Math.floor(Math.random() * 1e9)), [shots, setShots] = useState<Shot[]>([]), [ready, setReady] = useState(true);
   const k = Math.min(shots.length - (ready ? 0 : 1), BALLS - 1), done = ready && shots.length === BALLS, tot = totals(shots);
@@ -63,7 +63,7 @@ function Game({ clubs: own, tee, diff, swingMode, sfx, haptics, golfer, name, ba
     {!done && <WindDial deg={windArrowDeg(wind, norm(ball.pos, s.aim))} range={`${w.mph} mph`} meter={swingMode === "Meter"} />}
     {!done && <div className="side"><button className="round" aria-label="Leave" onClick={() => { if (!shots.length || window.confirm("Leave this game? Your score so far won't be saved.")) close(); }}>✕</button></div>}
     {swingMode === "Meter" && flight && read && <MeterResult r={read} />}
-    {swingMode === "Meter" && !flight && ready && !done && <SwingMeter key={k + "-" + seed} taps={taps} tapAt={tapAt} diff={diff} target={s.power / 100} shot="full" sound={sfx} onDone={(p, acc, t, aimed) => { setRead({ power: p / Math.max(.05, aimed), off: acc / (METER_TOL[diff] ?? .03), tempo: t, putt: false }); setSwinging(false); hit(meterOutcome(p, acc, diff, false), !(p > 1 || Math.abs(acc) > (METER_TOL[diff] ?? .03))); }} />}
+    {swingMode === "Meter" && !flight && ready && !done && <SwingMeter key={k + "-" + seed} taps={taps} tapAt={tapAt} diff={diff} target={s.power / 100} shot="full" sound={sfx} steps={steps} onDone={(p, acc, t, aimed) => { setRead({ power: p / Math.max(.05, aimed), off: acc / (METER_TOL[diff] ?? .03), tempo: t, putt: false }); setSwinging(false); hit(meterOutcome(p, acc, diff, false), !(p > 1 || Math.abs(acc) > (METER_TOL[diff] ?? .03))); }} />}
     <div className={"dock" + (swinging ? " swinging" : "")}>
       <button className="dock-side" onClick={() => setPicking(!picking)} aria-expanded={picking} disabled={!!flight || !ready}><b>{club.short}</b><small>{Math.round(club.carry + club.sb)}y{s.manualClub ? " · set" : ""}</small></button>
       <div className="dock-hit"><button className="nudge" aria-label="Less power" onClick={() => setS((c) => ({ ...c, power: Math.max(20, c.power - 5) }))}>−</button>
