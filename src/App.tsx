@@ -414,7 +414,7 @@ export default function App() {
     acc *= roadMe?.calm ?? 1; // a shirt in Road to the Tour makes the meter more forgiving
     const off = acc / (METER_TOL[diff] ?? 0.03); if (coach) lesson(); else if (facePref() === null && Math.abs(off) > 2) setFaceAsk(true);
     noteTap(duel ? `${duel.id}-${duel.turn}` : roundId.current, holes.filter((x) => x.score !== null).length, off);
-    setMeterRead({ power: pPos / Math.max(.05, aimed), off: acc / (METER_TOL[diff] ?? 0.03), tempo, putt });
+    setMeterRead({ power: pPos / Math.max(.05, aimed), off: acc / (METER_TOL[diff] ?? 0.03), tempo, putt, club: putt ? "P" : clubs[s.clubIdx].id });
     const miss = !putt && pPos > Math.max(1, aimed) + .03 || Math.abs(acc) > (METER_TOL[diff] ?? 0.03);
     setMeterActive(false); setMeterMiss(miss); hit(meterOutcome(pPos, acc, diff, putt), !miss);
   };

@@ -444,6 +444,10 @@ export function readPutt(g: Geo, from: Pt, cup: Pt, cap?: [number, number], fric
   return at(bo, bm);
 }
 
+export type HeadKind = "driver" | "wood" | "hybrid" | "iron" | "wedge" | "putter";
+export const headOf = (club = "", putt = false): HeadKind => putt || club === "P" ? "putter" : /^d/i.test(club) ? "driver" : /w$/i.test(club) && /^\d/.test(club) ? "wood" : /h/i.test(club) ? "hybrid" : /^\d+i?$/i.test(club) ? "iron" : "wedge";
+/** How much of a mistimed shot's miss is its start line. The rest is curve, and it lands in the same place either way. Less loft curves more. */
+export const MISS_START: Record<HeadKind, number> = { driver: .4, wood: .46, hybrid: .52, iron: .6, wedge: .8, putter: 1 };
 function shotBulge(shapeBulge: number, carry: number, drift: number): number {
   return Math.max(-.14 * carry, Math.min(.14 * carry, shapeBulge * carry * Math.min(1.12,.75 + carry / 640) - drift * .25));
 }
@@ -523,8 +527,8 @@ export function simulate(g: Geo, from: Pt, lie: Lie, club: Club, power: number, 
   // Trees stop a ball flying lower than they are tall. It clears them only where its arc is above that tree,
   // so getting over a close tree line takes a high, shorter shot (High shape, more loft).
   // Wind already contributes to landing. Delay that drift until later in flight.
-  // Small timing misses remain pushes/pulls. Severe ones also bend.
-  const miss=Math.sign(ra)*Math.max(0,Math.abs(ra)-.035)*.35
+  // The face points the start line, then sidespin bends it further the same way. The landing spot is already set above, so this only shapes the flight.
+  const miss=ra*.25*(1-MISS_START[headOf(club.id)])
   const bulge=shotBulge(sh.bulge + miss, carry, drift)
   let impact:ShotResult['impact']
   let clipped = false;
@@ -896,7 +900,7 @@ export function meterOutcome(pPos: number, accPos: number, diff: string, putt: b
   const tol = METER_TOL[diff] ?? 0.03; const ex = Math.sign(accPos) * Math.max(0, Math.abs(accPos) - tol);
   const ang = -ex * (putt ? 0.15 : 0.45);
   let dm = 1; if (Math.abs(accPos) <= tol * 0.5) dm *= 0.85;
-  const note = Math.abs(accPos) <= tol ? "pure strike" : accPos > 0 ? "snapped early, pushed right" : "snapped late, pulled left";
+  const note = Math.abs(accPos) <= tol ? "pure strike" : accPos > 0 ? "tapped early, leaked right" : "tapped late, pulled left";
   if (putt) return { power: 100, mods: { pm: Math.sqrt(Math.max(0.02, snapPace(pPos / PUTT_SCALE, diff))), ang, dm }, note };
   return { power: Math.round(Math.max(0.05, Math.min(1.2, pPos)) * 100), mods: { pm: 1, ang, dm }, note: pPos >= 1.1 ? "overswing, " + note : note };
 }

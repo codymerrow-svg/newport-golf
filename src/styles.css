@@ -127,7 +127,7 @@ textarea { width: 100%; margin-top: 8px; border-radius: 10px; border: 1px solid 
 .meter .mk { position: absolute; top: -4px; bottom: -4px; width: 3px; transform: translateX(-50%); }
 .meter .mk.tgt { background: #fff; width: 2px; }
 .meter .mk.set { background: #4fc3ff; width: 4px; }
-.meter .mk.pos { background: #fff; width: 4.5px; box-shadow: 0 0 4px #000; }
+.meter .mk.pos { background: #fff; width: 4.75px; box-shadow: 0 0 4px #000; }
 .meter small { font-size: 12px; opacity: .85; }
 @media (min-width: 700px) { .meter { left: auto; width: 360px; } }
 .lb { margin: 4px 0 8px; padding-left: 22px; font-size: 14px; } .lb li { margin: 3px 0; }

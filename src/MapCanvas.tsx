@@ -22,7 +22,7 @@ function speedLine(c: CanvasRenderingContext2D, q: number[][], good: boolean): v
   const all = () => { c.beginPath(); q.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.stroke(); }; c.save(); c.lineJoin = "round"; c.lineCap = "butt"; c.setLineDash([]);
   if (!good) { // still aiming: a clean line that fades as the putt runs out
     const [ax, ay] = q[0], [bx, by] = q[n - 1], fade = (rgb: string, from: number, to: number, w: number) => { const g = c.createLinearGradient(ax, ay, bx, by); g.addColorStop(0, `rgba(${rgb},${from})`); g.addColorStop(1, `rgba(${rgb},${to})`); c.strokeStyle = g; c.lineWidth = w; all(); };
-    c.lineCap = "round"; fade("4,28,12", .5, 0, 6); fade("255,255,255", 1, .18, 3.6); c.restore(); return;
+    c.lineCap = "round"; fade("4,28,12", .55, .1, 6); fade("255,255,255", 1, .28, 3.6); c.restore(); return;
   }
   c.strokeStyle = "rgba(4,28,12,.72)"; c.lineWidth = 9.5; all();
   c.lineWidth = 5.6;

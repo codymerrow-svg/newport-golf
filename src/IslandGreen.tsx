@@ -1,3 +1,4 @@
+import { facePref } from "./knows";
 import { WindDial } from "./WindDial";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { awayGeos, DEFAULT_CLUBS, dist, norm, MAX_POWER, METER_TOL, meterOutcome, playsLikeInfo, teeSpot, type Club, type Golfer, type Pt } from "./engine/engine";
@@ -62,8 +63,8 @@ function Game({ clubs: own, tee, diff, swingMode, sfx, haptics, golfer, name, ba
       {!ready && last && <div className="chip island-pop" role="status"><b>{last.hit ? `+${last.pts}` : "0"}</b> {last.note}{last.hit && tot.streak > 1 ? `. ${tot.streak} in a row!` : ""}</div>}</div>
     {!done && <WindDial deg={windArrowDeg(wind, norm(ball.pos, s.aim))} range={`${w.mph} mph`} meter={swingMode === "Meter"} />}
     {!done && <div className="side"><button className="round" aria-label="Leave" onClick={() => { if (!shots.length || window.confirm("Leave this game? Your score so far won't be saved.")) close(); }}>✕</button></div>}
-    {swingMode === "Meter" && flight && read && <MeterResult r={read} />}
-    {swingMode === "Meter" && !flight && ready && !done && <SwingMeter key={k + "-" + seed} taps={taps} tapAt={tapAt} diff={diff} target={s.power / 100} shot="full" sound={sfx} steps={steps} onDone={(p, acc, t, aimed) => { setRead({ power: p / Math.max(.05, aimed), off: acc / (METER_TOL[diff] ?? .03), tempo: t, putt: false }); setSwinging(false); hit(meterOutcome(p, acc, diff, false), !(p > 1 || Math.abs(acc) > (METER_TOL[diff] ?? .03))); }} />}
+    {swingMode === "Meter" && flight && read && <MeterResult r={read} face={!!facePref()} />}
+    {swingMode === "Meter" && !flight && ready && !done && <SwingMeter key={k + "-" + seed} taps={taps} tapAt={tapAt} diff={diff} target={s.power / 100} shot="full" sound={sfx} steps={steps} onDone={(p, acc, t, aimed) => { setRead({ power: p / Math.max(.05, aimed), off: acc / (METER_TOL[diff] ?? .03), tempo: t, putt: false, club: clubs[s.clubIdx].id }); setSwinging(false); hit(meterOutcome(p, acc, diff, false), !(p > 1 || Math.abs(acc) > (METER_TOL[diff] ?? .03))); }} />}
     <div className={"dock" + (swinging ? " swinging" : "")}>
       <button className="dock-side" onClick={() => setPicking(!picking)} aria-expanded={picking} disabled={!!flight || !ready}><b>{club.short}</b><small>{Math.round(club.carry + club.sb)}y{s.manualClub ? " · set" : ""}</small></button>
       <div className="dock-hit"><button className="nudge" aria-label="Less power" onClick={() => setS((c) => ({ ...c, power: Math.max(20, c.power - 5) }))}>−</button>
