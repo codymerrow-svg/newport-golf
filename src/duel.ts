@@ -6,7 +6,7 @@ import { okBand, type Band } from "./bands";
 import { okBall, okResult } from "./resume";
 
 export type DuelGame = "stroke" | "match" | "skins";
-export interface DuelPlayer { name: string; tee: number; diff: number; /** Driver carry, or 0 for the bag on this phone. */ carry: number; holes: HoleRec[]; ball: BallState | null; /** The last quick line they sent: which one, and how many they have sent. */ say?: { i: number; t: number }; /** First and second choice of scoreboard color. */ band?: Band; /** The name they are signed in with, so a friend can be added afterwards. */ who?: string; }
+export interface DuelPlayer { name: string; tee: number; diff: number; /** Driver carry, or 0 for the bag on this phone. */ carry: number; holes: HoleRec[]; ball: BallState | null; /** The last quick line they sent: which one, and how many they have sent. */ say?: { i: number; t: number }; /** First and second choice of scoreboard color. */ band?: Band; /** The name they are signed in with, so a friend can be added afterwards. */ who?: string; /** When they last joined or hit a shot, by the server's clock. */ at?: number; /** Out of the match: they quit, or let seven days go by. */ out?: "quit" | "late"; }
 export interface DuelShot { n: number; by: number; hole: number; strokes: number; text: string; r: ShotResult; }
 export interface Duel {
   v: 1; id: string; game: DuelGame; seed: number; /** "" is Newport. */ course: string; /** Newport after the 2030 makeover. */ map?: 2030; back: boolean;
@@ -45,7 +45,14 @@ export function nextUp(d: Duel, cup: Pt): number {
 
 export interface Tally { /** Each player's points in this game: strokes to par, holes up, or skins. */ line: string; over: boolean; winners: number[]; /** Winner of each finished hole, or -1 for a tie. */ holes: number[]; skins: number[]; pot: number; up: number; }
 const list = (a: string[]) => a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1];
+/** The state of the match. Players who are out can't win, and the last one left does. */
 export function tally(d: Duel, pars: number[]): Tally {
+  if (!d.players.some((p) => p.out)) return count(d, pars);
+  const live = d.players.flatMap((p, i) => p.name && !p.out ? [i] : []), all = count(d, pars), gone = d.players.filter((p) => p.out).map((p) => p.out === "quit" ? `${p.name} quit` : `${p.name} ran out of time`);
+  if (live.length < 2) return { ...all, line: live.length ? `${d.players[live[0]].name} wins. ${list(gone)}` : "No result. Nobody finished in time", over: true, winners: live };
+  const t = count({ ...d, players: live.map((i) => d.players[i]) }, pars); return { ...t, winners: t.winners.map((i) => live[i]), holes: t.holes.map((i) => i < 0 ? i : live[i]), skins: d.players.map((_, i) => live.includes(i) ? t.skins[live.indexOf(i)] : 0) };
+}
+function count(d: Duel, pars: number[]): Tally {
   const n = pars.length, ps = d.players, holes: number[] = [], skins = ps.map(() => 0); let pot = 1, up = 0, lastUp = 0, decided = false, left = 0;
   for (let i = 0; i < n; i++) {
     const xs = ps.map((p) => p.holes[i]?.score ?? null); if (xs.some((x) => x === null)) break;
@@ -70,9 +77,22 @@ const open1 = (p: DuelPlayer): number => p.holes.findIndex((h) => h.score === nu
 /** Has this player finished every hole? */
 export const isIn = (p: DuelPlayer): boolean => open1(p) < 0;
 /** This phone is done, though others may still be out there. */
-export const imIn = (d: Duel): boolean => d.by === "own" && isIn(d.players[d.seat ?? d.turn]);
+export const imIn = (d: Duel): boolean => d.by === "own" && over1(d.players[d.seat ?? d.turn]);
+export const over1 = (p: DuelPlayer): boolean => !!p.out || isIn(p);
+const ended = (l: DuelPlayer[]): boolean => l.every((p) => p.out || !!p.name && isIn(p)) || l.some((p) => p.out) && l.every((p) => !!p.name) && l.filter((p) => !p.out).length < 2;
 /** Own pace: the round as one phone sees it, standing on that player's next hole. */
-export function place(d: Duel, seat: number): Duel { const h = open1(d.players[seat]); return { ...d, order: d.players.map((_, i) => i), turn: seat, hole: h < 0 ? d.players[seat].holes.length - 1 : h, done: d.players.every((p) => !!p.name && isIn(p)) }; }
+export function place(d: Duel, seat: number): Duel { const h = open1(d.players[seat]); return { ...d, order: d.players.map((_, i) => i), turn: seat, hole: h < 0 ? d.players[seat].holes.length - 1 : h, done: ended(d.players) }; }
+/** Takes players out of the match. With one left, it's over. */
+export function withdraw(d: Duel, who: number[], why: "quit" | "late"): Duel {
+  const players = d.players.map((p, i) => who.includes(i) && !p.out ? { ...p, ball: null, out: why } : p), x = { ...d, players, n: d.n + 1, pass: d.pass + 1 }; return { ...x, done: d.by !== "own" || ended(players) };
+}
+export const LATE_MS = 7 * 864e5;
+/** Who the match is waiting on, and how long each has left. `since` stands in for matches from before shots carried a time. */
+export function clocks(d: Duel, now: number, since: number): { i: number; left: number }[] {
+  if (d.done || d.week || !d.code || d.players.filter((p) => p.name).length < 2) return []; const ats = d.players.flatMap((p) => p.at ? [p.at] : []), left = (t: number) => Number.isFinite(t) && t > 0 ? t + LATE_MS - now : LATE_MS;
+  if (d.by !== "own") return [{ i: d.turn, left: left(ats.length ? Math.max(...ats) : since) }];
+  return d.players.flatMap((p, i) => p.name && !over1(p) ? [{ i, left: left(p.at ?? since) }] : []);
+}
 const progress = (p: DuelPlayer) => p.holes.reduce((t, h) => t + (h.score ?? 0), 0) + (p.ball?.strokes ?? 0);
 /** The same round with each player's newest quick line from either copy. */
 export const withSay = (d: Duel, other: Duel): Duel => d.players.some((p, i) => (other.players[i]?.say?.t ?? 0) > (p.say?.t ?? 0)) ? { ...d, players: d.players.map((p, i) => (other.players[i]?.say?.t ?? 0) > (p.say?.t ?? 0) ? { ...p, say: other.players[i].say } : p) } : d;
@@ -83,7 +103,7 @@ export function differs(a: DuelPlayer, b: DuelPlayer): boolean {
 }
 /** Own pace: everyone else's round from the server, this player's from whichever copy is further along. `ahead` when the server still needs ours. */
 export function mergeOwn(mine: Duel, server: Duel, seat: number): { d: Duel; ahead: boolean } {
-  const a = mine.players[seat], b = server.players[seat], ahead = !b || progress(a) > progress(b), players = server.players.map((p, i) => i === seat && ahead ? a : p); if (!b) players[seat] = a;
+  const a = mine.players[seat], b = server.players[seat], ahead = !b || !b.out && (!!a.out || progress(a) > progress(b)), players = server.players.map((p, i) => i === seat && ahead ? a : p); if (!b) players[seat] = a;
   return { d: place({ ...mine, next: server.next ?? mine.next, players }, seat), ahead };
 }
 /** The same match again, everyone already in their seats. Whoever teed off second goes first. */
@@ -95,7 +115,7 @@ export type Result = "w" | "l" | "t";
 /** How this phone's player did against each friend in a finished round. */
 export function resultsFor(d: Duel, pars: number[]): Record<string, Result> {
   const me = d.seat ?? 0, t = tally(d, pars), out: Record<string, Result> = {}, v = (i: number) => d.game === "skins" ? t.skins[i] : d.game === "match" ? (t.winners.length === 1 && t.winners[0] === i ? 1 : 0) : -toParOf(d.players[i], pars);
-  d.players.forEach((p, i) => { if (i !== me) out[p.name] = v(me) > v(i) ? "w" : v(me) < v(i) ? "l" : "t"; }); return out;
+  d.players.forEach((p, i) => { if (i !== me && p.out && d.players[me].out) return; if (i !== me) out[p.name] = d.players[me].out ? "l" : p.out ? "w" : v(me) > v(i) ? "w" : v(me) < v(i) ? "l" : "t"; }); return out;
 }
 export interface Tab { name: string; w: number; l: number; t: number; }
 export function recordLine(r: Tab): string {
@@ -109,6 +129,7 @@ export const visible = (d: Duel): Duel => d.hide && !d.done ? { ...d, players: d
 export const othersOf = (d: Duel): string => list(d.players.filter((p, i) => i !== d.seat && p.name).map((p) => p.name));
 /** One short value per player for the strip and the board. */
 export function standingOf(d: Duel, t: Tally, i: number, pars: number[]): string {
+  if (d.players[i].out) return "Out";
   return d.game === "skins" ? `${t.skins[i]}` : d.game === "match" ? (t.up === 0 ? "AS" : (t.up > 0) === (i === 0) ? `${Math.abs(t.up)} up` : `${Math.abs(t.up)} dn`) : fmtToPar(toParOf(d.players[i], pars));
 }
 export function holeLine(d: Duel, t: Tally, hole: number): string {
@@ -147,7 +168,7 @@ export function readDuel(x: unknown): Duel | null {
     const n = d.players[0].holes?.length; if (n !== 3 && n !== 9 && n !== 18) return null;
     for (const p of d.players) {
       if (typeof p.name !== "string" || p.name.length > 14 || !int(p.tee, 0, TEES.length - 1) || !int(p.diff, 0, DIFFS.length - 1) || !int(p.carry, 0, 340) || !Array.isArray(p.holes) || p.holes.length !== n) return null;
-      if (!p.holes.every((h) => h && (h.score === null || int(h.score, 1, 20)) && (h.putts === null || int(h.putts, 0, 20)) && flag(h.fir) && flag(h.gir)) || (p.ball !== null && !okBall(p.ball)) || (p.say !== undefined && !(p.say && int(p.say.i, 0, 39) && int(p.say.t, 1, 1e6))) || (p.band !== undefined && !okBand(p.band)) || (p.who !== undefined && (typeof p.who !== "string" || p.who.length > 20))) return null;
+      if (!p.holes.every((h) => h && (h.score === null || int(h.score, 1, 20)) && (h.putts === null || int(h.putts, 0, 20)) && flag(h.fir) && flag(h.gir)) || (p.ball !== null && !okBall(p.ball)) || (p.say !== undefined && !(p.say && int(p.say.i, 0, 39) && int(p.say.t, 1, 1e6))) || (p.band !== undefined && !okBand(p.band)) || (p.who !== undefined && (typeof p.who !== "string" || p.who.length > 20)) || (p.at !== undefined && !int(p.at, 0, 1e14)) || (p.out !== undefined && p.out !== "quit" && p.out !== "late")) return null;
     }
     const k = d.players.length;
     if (!int(d.hole, 0, n - 1) || !int(d.turn, 0, k - 1) || !Array.isArray(d.order) || d.order.length !== k || new Set(d.order).size !== k || !d.order.every((i) => int(i, 0, k - 1)) || !int(d.pass, 0, 1e6) || !int(d.n, 0, 1e6)) return null;

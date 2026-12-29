@@ -151,6 +151,9 @@ export function playReaction(kind: "roar" | "cheer" | "groan", big: number) {
   });
 }
 
+/** A soft tick when the aim line finds the hole, for phones that can't buzz. */
+export function playLine() { play((ctx) => { tone(ctx, ctx.currentTime, .03, 1250, 900, .05, "triangle"); }, true); }
+
 /** Sound for the two celebrations: a falling cry for the bird; a climb, a dive, the cup, then the bang and the crowd for a hole in one. */
 export function playShow(kind: "eagle" | "albatross" | "ace") {
   play((ctx) => {

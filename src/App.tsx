@@ -25,7 +25,7 @@ import { weekKey, weeklyEvent, clubEvent, weeklyBag, weeklyById, weeklyKind } fr
 import { BADGES, badgeKey, earned, playStreak } from "./badges";
 import { CADDIES, caddieLine, moment, type CaddieId } from "./caddie";
 import { claim, sync, LD_HOLES } from "./feats";
-import { unlockSound, playStrike, playLand, playCup, playReaction, vibrate } from "./audio";
+import { playLine, unlockSound, playStrike, playLand, playCup, playReaction, vibrate } from "./audio";
 import { Crowd, CrowdLine } from "./CrowdPulse";
 import { inviteStakes, majorStakes, moment as crowdMoment, reaction, tourStakes, type Moment, type Reaction } from "./crowd";
 import type { Lie } from "./engine/engine";
@@ -67,8 +67,8 @@ import { BandSheet, myBand } from "./bands";
 import { withSay, differs, afterShot, DUEL_COLORS, duelPin, imIn, mergeOwn, othersOf, newDuel, newPlayer, shareLine, tally, type Duel, type DuelShot } from "./duel";
 import { WeekCover, WeekPage, WeekStrip, weekPlace } from "./WeekPage";
 import { openWeek, postRow, loadWeek, rowOf, thisWeek, withRow, type WeekRow } from "./weeklyOpen";
-import { idFor, AddFriends, DuelCard, DuelCover, DuelIn, DuelLobby, duelPlace, DuelResult, DuelSay, DuelStrip, SayPad, DuelWait, H2HSetup, MatchHub, matchStates, PassSetup, seated, type MatchState } from "./DuelPage";
-import { cleanCode, flushOut, guestName, matches, mergeStore, packStore, noteMatch, okCode, patchMatch, pollGap, pull, push, rematch, stash, unstash, type Seen } from "./duelnet";
+import { giveUp, quitAsk, idFor, AddFriends, DuelCard, DuelCover, DuelIn, DuelLobby, duelPlace, DuelResult, DuelSay, DuelStrip, SayPad, DuelWait, H2HSetup, MatchHub, matchStates, PassSetup, seated, type MatchState } from "./DuelPage";
+import { serverNow, settleLate, cleanCode, flushOut, guestName, matches, mergeStore, packStore, noteMatch, okCode, patchMatch, pollGap, pull, push, rematch, stash, unstash, type Seen } from "./duelnet";
 import { GreenDial } from "./GreenDial";
 import { rollLine, rollTime } from "./roll";
 import { conditionsFor, springConditions, frozenConditions, windArrowDeg, caddieWeatherCacheKey, WeatherMode } from "./weather";
@@ -475,11 +475,12 @@ export default function App() {
   const takeRound = (s: Seen) => {
     const d0 = duelNow.current; if (!d0 || s.d.id !== d0.id) return; net.current.ver = s.ver; const d: Duel = { ...s.d, seat: d0.seat };
     if (d0.by === "own") { // nobody waits: take everyone else's progress and keep this phone's own round
-      const { d: m, ahead } = mergeOwn(d0, d, d0.seat!); net.current.unsent = ahead; if (!ahead && differs(d0.players[d0.seat!], m.players[d0.seat!])) { catchUp(m, s.ver); return; } const was = d0.players.map((p) => p.name + p.holes.filter((x) => x.score !== null).length).join(), now = m.players.map((p) => p.name + p.holes.filter((x) => x.score !== null).length).join(); if (was === now && !(m.done && !d0.done)) return;
+      const { d: m, ahead } = mergeOwn(d0, d, d0.seat!); net.current.unsent = ahead; if (!ahead && differs(d0.players[d0.seat!], m.players[d0.seat!])) { catchUp(m, s.ver); return; } const was = d0.players.map((p) => p.name + (p.out ?? "") + p.holes.filter((x) => x.score !== null).length).join(), now = m.players.map((p) => p.name + (p.out ?? "") + p.holes.filter((x) => x.score !== null).length).join(); if (was === now && !(m.done && !d0.done)) return;
       net.current.moved = Date.now(); duelNow.current = m; if (!m.week) noteMatch({ code: m.code!, seat: m.seat!, vs: othersOf(m), at: Date.now(), done: m.done, seen: m.done && !home }); saveOthers(m); if (turning.current) return; setDuel(m);
       const joined = m.players.find((p, i) => p.name && !d0.players[i]?.name); if (joined && !home) setChip({ text: `${joined.name} joined.`, key: Date.now() });
       if (m.done) { clearResume(); if (!home) setSheet("duel"); } return;
     }
+    if (d.done && !d0.done && d.players.some((p) => p.out)) { net.current.unsent = false; unstash(d.code!, d0.n); const x = { ...d, n: Math.max(d.n, d0.n) }; duelNow.current = x; settleDuel(x, d0, 0); return; } // someone quit or ran out of time
     if (d.n < d0.n) { // this phone is ahead: keep its shots, and pick up a friend who joined meanwhile
       const m = { ...d0, players: d0.players.map((p, i) => !p.name && d.players[i].name ? { ...d.players[i], holes: p.holes, ball: p.ball } : p) }; if (m.players.some((p, i) => p.name !== d0.players[i].name)) { duelNow.current = m; saveDuel(m); if (!turning.current) setDuel(m); } net.current.unsent = true; return;
     }
@@ -493,7 +494,7 @@ export default function App() {
       if (!n.ver && !turning.current) { const s = await pull(d.code); if (s) takeIn(s); }
       const x = duelNow.current; if (!x) return;
       if (n.unsent && n.ver) { const r = await push(x, n.ver); if (r === "moved") { n.ver = ""; } else { n.ver = r.ver; if (duelNow.current?.n === x.n) { n.unsent = false; unstash(x.code!, x.n); } } }
-      else if (!x.done && !x.week && n.ver && !turning.current && (x.by === "own" || x.turn !== x.seat || !x.players[1].name)) { const s = await pull(x.code!); if (s && s.ver !== n.ver) takeIn(s); }
+      else if (!x.done && !x.week && n.ver && !turning.current && (x.by === "own" || x.turn !== x.seat || !x.players[1].name)) { const s0 = await pull(x.code!), s = s0 && await settleLate(s0); if (s && s.ver !== n.ver) takeIn(s); }
       setDuelMsg("");
     } catch { setDuelMsg(n.unsent ? "No signal. Your shot is saved and will send itself." : "No signal. Looking again soon."); } finally { n.busy = false; }
   };
@@ -518,7 +519,12 @@ export default function App() {
   /** Opens one of this phone's matches from the menu. */
   const openMatch = async (code: string) => {
     if (duel?.code === code && !duel.done) { setHome(false); return; } const m = matches().find((x) => x.code === code); if (!m || opening) return; setOpening(true);
-    try { const s = await pull(code); if (s) { const d = seated(s.d, m.seat); if (d.done) patchMatch(code, { seen: true }); await openDuel(d, s.ver); } } catch { setHomeTip("No signal. Try again in a moment."); } setOpening(false);
+    try { const s0 = await pull(code), s = s0 && await settleLate(s0); if (s) { const d = seated(s.d, m.seat); if (d.done) patchMatch(code, { seen: true }); await openDuel(d, s.ver); } } catch { setHomeTip("No signal. Try again in a moment."); } setOpening(false);
+  };
+  /** Out for good. The friend's phone hears about it on its next look. */
+  const quitDuel = async () => {
+    const d = duelNow.current; if (!d?.code || d.seat === undefined || opening || !window.confirm(quitAsk(d))) return; setOpening(true); setDuelMsg("");
+    try { await giveUp(d.code, d.seat); clearResume(); startQuick(18, false); setChip(null); setSheet(null); setHome(true); setHomeTip("You quit the match."); } catch { window.alert("No signal, so you're still in the match. Try again in a moment."); } setOpening(false);
   };
   const playRematch = async () => {
     const d = duel; if (!d?.code || opening) return; setOpening(true); setDuelMsg("");
@@ -652,7 +658,7 @@ export default function App() {
     for (let k = 0; k < 8 && call && widthOf(call, "call") > room; k++) { const c2 = callOf(); if (c2 && c2.length < call.length) call = c2; }
     setChip({ text: out.chip + " · " + out.note + foeSaid + (said && !calls && quip ? ` ${CADDIES.find((c) => c.id === caddie)!.name}: “${said}”` : ""), why, call, key: Date.now(), shotHole: h });
     if (duel) { // friends: nothing here reaches the records, the boards or this phone's career
-      const pars = roundLayout().map((l) => l.par), rec = out.holeRec ? after[holeIdx] : null, { d } = afterShot(duel, { r: out.r, text: `${out.chip} · ${out.note}`.slice(0, 200), ball: out.ball, rec }, h.cup, pars);
+      const pars = roundLayout().map((l) => l.par), rec = out.holeRec ? after[holeIdx] : null, { d } = afterShot(duel.code ? { ...duel, players: duel.players.map((p, i) => i === duel.turn ? { ...p, at: serverNow() } : p) } : duel, { r: out.r, text: `${out.chip} · ${out.note}`.slice(0, 200), ball: out.ball, rec }, h.cup, pars);
       const j = rec ? cheerFor(rec.score, h.par, h.g.hole.n, dist(h.tee, h.cup)) : null; if (j) setBravo(j);
       if (d.code) { net.current.unsent = true; net.current.moved = Date.now(); stash(d); }
       if (d.pass === duel.pass && !d.done) setS(autoSetup(h, out.ball, clubs, wind, diff, true));
@@ -1041,7 +1047,7 @@ export default function App() {
       {flyAsk && !home && !flight && <SkipAsk yes={()=>{flyOff.current=roundId.current;try{localStorage.setItem('newport-fly-off',roundId.current)}catch{/* this visit only */}setFlyAsk(false)}} no={()=>setFlyAsk(false)}/>}
       {fly !== null && !flight && <Heritage hole={fly} tee={teeIdx} cup={dayGeos()[fly].center} geos={dayGeos()} onDone={() => setFly(null)} />}
       <MapCanvas h={h} ball={ball} clubs={clubs} s={s} wind={wind} diff={diff} shape={shape} boost={boost}
-        flight={flight} onImpact={onImpact} onFlightDone={onFlightDone} onAim={onAim} onPuttPreview={setDragPace} showRead={showRead} puttReadMode={puttReadMode} ballColor={duel ? DUEL_COLORS[duel.turn] : ballColor} still={locked} others={duel?.players.flatMap((p, i) => duel.by !== "own" && i !== duel.turn && p.ball && !(p.holes[duel.hole].score !== null) ? [{ pos: p.ball.pos, color: DUEL_COLORS[i], name: p.name }] : [])} onSide={roadEv || duel ? setTowerLeft : undefined} night={night} frozen={frozen} zoom={putt ? puttZoom : 1} meter={swingMode === "Meter"} scenery={!home && !setupOpen} rain={cond.profileId === "light-rain"} gust={cond.gustMph} />
+        flight={flight} onImpact={onImpact} onFlightDone={onFlightDone} onAim={onAim} onPuttPreview={setDragPace} onLine={() => { if (haptics && typeof navigator.vibrate === "function") vibrate(14); else if (sfx) playLine(); }} showRead={showRead} puttReadMode={puttReadMode} ballColor={duel ? DUEL_COLORS[duel.turn] : ballColor} still={locked} others={duel?.players.flatMap((p, i) => duel.by !== "own" && i !== duel.turn && p.ball && !(p.holes[duel.hole].score !== null) ? [{ pos: p.ball.pos, color: DUEL_COLORS[i], name: p.name }] : [])} onSide={roadEv || duel ? setTowerLeft : undefined} night={night} frozen={frozen} zoom={putt ? puttZoom : 1} meter={swingMode === "Meter"} scenery={!home && !setupOpen} rain={cond.profileId === "light-rain"} gust={cond.gustMph} />
       {bravo && !home && <Celebrate c={bravo} sound={sfx} done={() => setBravo(null)} />}
 
       {crowdOn && !home && (pro >= 0 || maj || inv || roadEv?.big) && <Crowd m={crowdUp} burst={burst} sound={sfx} />}
@@ -1339,7 +1345,7 @@ export default function App() {
               <button type="button" onClick={() => setSheet("ranks")}>Leaderboard</button>
             </div>
             <div className="row">
-              {event && !finishedScore ? <button type="button" className="quit-btn" onClick={() => { if (window.confirm("Quit this event? Your progress on it won't be saved.")) quitEvent(); }}>Quit event</button> : (!!duel || holes.some((x) => x.score !== null) || ball.strokes > 0) && !finishedScore && <button type="button" className="quit-btn" onClick={() => { if (!window.confirm(duel?.code ? "Leave this match? You can open it again from Head to head." : "Quit this round? Your progress on it won't be saved.")) return; clearResume(); startQuick(18, false); setChip(null); setHome(true); }}>Quit round</button>}
+              {event && !finishedScore ? <button type="button" className="quit-btn" onClick={() => { if (window.confirm("Quit this event? Your progress on it won't be saved.")) quitEvent(); }}>Quit event</button> : (!!duel || holes.some((x) => x.score !== null) || ball.strokes > 0) && !finishedScore && <button type="button" className="quit-btn" onClick={() => { if (duel?.code && !duel.week && !imIn(duel) && duel.players.some((p, i) => i !== duel.seat && p.name)) { void quitDuel(); return; } if (!window.confirm(duel?.week ? "Leave your weekly round? You can finish it any time before the week ends." : duel?.code ? "Leave this match? You can open it again from Multiplayer." : "Quit this round? Your progress on it won't be saved.")) return; clearResume(); startQuick(18, false); setChip(null); setHome(true); }}>{duel?.week ? "Leave round" : duel?.code ? "Quit match" : "Quit round"}</button>}
               <button type="button" onClick={() => { if ((holes.some((x) => x.score !== null) || ball.strokes > 0) && !finishedScore && !window.confirm("Start over with a new 18-hole round? Your progress on this one won't be saved.")) return; startQuick(18, false); setHome(false); setSheet(null); }}>New round</button>
             </div>
           </Sec>}
@@ -1589,7 +1595,7 @@ export default function App() {
               : homeMenu === "bonus"
               ? <div className="home-brand bonus-brand"><img src="ngc-wordmark.png" alt="Newport Golf Club" width={86} height={72} /><small>BONUS MODES</small></div>
               : <div className="home-brand"><small>NEWPORT, NEW HAMPSHIRE</small><h1>Newport<br />Golf Club</h1></div>}
-            {homeMenu === "multi" && <MatchHub plays={plays} play={(c) => { setFoe(null); setPlayCode(c); setSheet("h2h"); }} pass={answered} states={states} open={(c) => void openMatch(c)} busy={opening} tick={states.length} />}
+            {homeMenu === "multi" && <MatchHub gone={(c) => { setStates((l) => l.filter((x) => x.code !== c)); if (duelNow.current?.code === c) { clearResume(); startQuick(18, false); setHome(true); setHomeMenu("multi"); } }} plays={plays} play={(c) => { setFoe(null); setPlayCode(c); setSheet("h2h"); }} pass={answered} states={states} open={(c) => void openMatch(c)} busy={opening} tick={states.length} />}
             {homeMenu === "main" && plays[0] && <button type="button" className="home-turn" onClick={() => { setFoe(null); setPlayCode(plays[0].code); setSheet("h2h"); }}><b>{plays[0].name}</b><small>Challenged you. Tap to play{plays.length > 1 ? ` · ${plays.length - 1} more` : ""}</small></button>}
             {homeMenu === "main" && !plays[0] && waiting[0] && (() => { const m = waiting.find((x) => x.wants === "turn") ?? waiting.find((x) => x.wants === "result") ?? waiting[0]; return <button type="button" className="home-turn" disabled={opening} onClick={() => void openMatch(m.code)}><b>{m.wants === "turn" ? `Your turn vs ${m.vs}` : m.wants === "result" ? m.line : `Your round vs ${m.vs}`}</b><small>{opening ? "Opening…" : m.wants === "result" ? `Match vs ${m.vs} is over` : m.wants === "play" ? m.line : "Tap to play"}{waiting.length > 1 ? ` · ${waiting.length - 1} more` : ""}</small></button>; })()}
             <nav className="home-nav">

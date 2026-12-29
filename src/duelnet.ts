@@ -2,7 +2,7 @@
 // that only travels in the invite link. A three-digit number points to it until a friend joins, then the number is free for someone else.
 // Only the player whose turn it is writes, and only over the exact version they last saw, so the two phones can't overwrite each other.
 import { myBand, okBand, setMyBand } from "./bands";
-import { freeSeat, mergeOwn, packDuel, readDuel, rematchOf, type Duel, type Result, type Tab } from "./duel";
+import { clocks, freeSeat, mergeOwn, packDuel, readDuel, rematchOf, withdraw, type Duel, type Result, type Tab } from "./duel";
 
 const DOCS = "projects/newport-golf/databases/(default)/documents", BASE = "https://firestore.googleapis.com/v1/" + DOCS;
 const ABC = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // no look-alikes
@@ -28,7 +28,8 @@ async function slot(pin: string): Promise<Slot | null> {
   return { code: typeof x.code === "string" && okCode(x.code) ? x.code : "", at: typeof x.at === "number" ? x.at : 0, ver: j.updateTime ?? "" };
 }
 /** How far this phone's clock is from the server's, learned from every save. A wrong clock must never cut an invite short. */
-let skew = 0;
+let skew = 0, known = false;
+export const serverNow = (): number => Math.round(Date.now() + skew);
 const ageOf = (s: Slot): number => Date.now() + skew - (Date.parse(s.ver) || s.at);
 /** Takes a free three-digit number for a match that is already saved. One whose match is still open, or can't be checked, is left alone. */
 export async function claimPin(code: string, pick = newPin): Promise<string> {
@@ -50,7 +51,7 @@ export async function readDoc(where: string): Promise<{ data: string; ver: strin
 export { write as writeDoc };
 async function write(where: string, data: string, ver: string | null): Promise<{ ver: string } | "moved"> {
   const r = await fetch(BASE + ":commit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ writes: [{ update: { name: `${DOCS}/social/${await addr(where)}`, fields: { data: { stringValue: data } } }, updateTransforms: [{ fieldPath: "at", setToServerValue: "REQUEST_TIME" }], currentDocument: ver ? { updateTime: ver } : { exists: false } }] }) });
-  if (r.ok) { const j = await r.json() as { writeResults?: { updateTime?: string }[]; commitTime?: string }, at = Date.parse(j.commitTime ?? ""); if (at) skew = at - Date.now(); return { ver: j.writeResults?.[0]?.updateTime ?? j.commitTime ?? "" }; }
+  if (r.ok) { const j = await r.json() as { writeResults?: { updateTime?: string }[]; commitTime?: string }, at = Date.parse(j.commitTime ?? ""); if (at) { skew = at - Date.now(); known = true; } return { ver: j.writeResults?.[0]?.updateTime ?? j.commitTime ?? "" }; }
   if (r.status === 409 || r.status === 400 || r.status === 412) return "moved"; throw new Error("h2h " + r.status);
 }
 // Shots waiting for a signal. They outlive the round itself, so closing the game after the last putt can't lose the result.
@@ -65,9 +66,24 @@ export async function flushOut(skip = ""): Promise<void> {
   for (const d of waiting()) { if (d.code === skip) continue;
     for (let i = 0; i < 4; i++) {
       const s = await pull(d.code!); if (!s) { unstash(d.code!, d.n); break; }
+      if (s.d.players.some((p) => p.out) && d.by !== "own") { unstash(d.code!, d.n); break; } // it ended while these shots waited
       const m = d.by === "own" ? mergeOwn(d, s.d, d.seat!) : { ahead: d.n > s.d.n, d: { ...d, players: d.players.map((p, k) => p.name ? p : { ...p, name: s.d.players[k].name, tee: s.d.players[k].tee, diff: s.d.players[k].diff }) } };
       if (!m.ahead || await push(m.d, s.ver) !== "moved") { unstash(d.code!, d.n); break; }
     } }
+}
+/** Seven days without a shot and a player is out. Whichever phone looks first settles it, after checking its clock against the server's. */
+export async function settleLate(s: Seen): Promise<Seen> {
+  const since = Date.parse(s.ver), late = () => clocks(s.d, serverNow(), since).filter((x) => x.left <= 0).map((x) => x.i); if (!late().length) return s;
+  let ver = s.ver; if (!known) { const r = await push(s.d, ver); if (r === "moved") return await pull(s.d.code!) ?? s; ver = r.ver; if (!late().length) return { ...s, ver }; }
+  const d = withdraw(s.d, late(), "late"), r = await push(d, ver); return r === "moved" ? await pull(s.d.code!) ?? s : { d, ver: r.ver };
+}
+/** This player gives up the match. Needs a signal, so the friend is never left guessing. */
+export async function quitMatch(code: string, seat: number): Promise<Duel | null> {
+  for (let i = 0; i < 6; i++) {
+    const s = await pull(code); if (!s) return null; let d = s.d; if (!d.done && !d.players[seat].out) { d = withdraw(d, [seat], "quit"); if (await push(d, s.ver) === "moved") continue; }
+    keep(waiting().filter((x) => x.code !== code)); return d;
+  }
+  throw new Error("h2h busy");
 }
 const KEY = "newport-h2h-v1";
 export interface Match { code: string; seat: number; vs: string; at: number; done: boolean; /** The final result has been looked at. */ seen?: boolean; next?: string; /** How it ended. */ line?: string; /** How many quick lines from friends this phone has shown. */ heard?: number; }
@@ -81,7 +97,7 @@ export async function rematch(code: string): Promise<Seen> {
   for (let i = 0; i < 5; i++) {
     const old = await pull(code); if (!old) throw new Error("h2h gone");
     if (old.d.next) { const s = await pull(old.d.next); if (s) return s; }
-    const d = rematchOf(old.d, newCode(), crypto.getRandomValues(new Uint32Array(1))[0] % 1e9), r = await push(d, null); if (r === "moved") continue;
+    const d0 = rematchOf(old.d, newCode(), crypto.getRandomValues(new Uint32Array(1))[0] % 1e9), d = { ...d0, players: d0.players.map((p) => ({ ...p, at: serverNow() })) }, r = await push(d, null); if (r === "moved") continue;
     if (await push({ ...old.d, next: d.code }, old.ver) !== "moved") return { d, ver: r.ver };
   }
   throw new Error("h2h busy");
