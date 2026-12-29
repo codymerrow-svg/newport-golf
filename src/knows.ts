@@ -8,7 +8,10 @@ const holes = (): number => { try { return Math.max(0, Number(localStorage.getIt
 /** A hole finished with the meter, in any mode. Matches with friends aren't saved as rounds, so holes count too. */
 export function meterHole(): void { const n = holes(); if (n >= ROUNDS * 9) return; try { localStorage.setItem(KEY, String(n + 1)); } catch { /* the saved rounds still count */ } }
 const done = (r: { holes: { score: number | null }[] }) => r.holes.length >= 9 && r.holes.every((h) => h.score !== null);
-export const knowsMeter = (rounds: readonly RoundRec[]): boolean => holes() >= ROUNDS * 9 || rounds.filter(done).length + awayDone().length + celebRounds().filter(done).length >= ROUNDS;
+export const roundsDone = (rounds: readonly RoundRec[]): number => rounds.filter(done).length + awayDone().length + celebRounds().filter(done).length;
+/** Early and late swings on this phone's recent rounds, of how many. */
+export const missMix = (): [early: number, late: number, of: number] => { const t = book().flatMap((r) => r[1].map((x) => x[1])); return [t.filter((o) => o > 1).length, t.filter((o) => o < -1).length, t.length]; };
+export const knowsMeter = (rounds: readonly RoundRec[]): boolean => holes() >= ROUNDS * 9 || roundsDone(rounds) >= ROUNDS;
 
 // The first 2 swings of a brand-new player run in slow motion with a pointer. Never again after that.
 const COACH = "newport-swing-coach", LESSONS = 2;

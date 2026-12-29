@@ -38,8 +38,11 @@ import {
   dist, norm, fmtDist, puttElevationInfo, treeAt, lieAt, add,
 } from "./engine/engine";
 import { SaveV1, loadSave, writeSave, profileByName, bagToClubs, exportSave, importSave, addRound } from "./engine/save";
+import { Walkthrough, walkSeen, wantsWalk } from "./Walkthrough";
+import { SurveyPage } from "./SurveyPage";
+import { AFTER, markSurvey, surveyDone } from "./survey";
 import { previewsLeft, spendPreview } from "./previews";
-import { facePref, habitTip, knowsMeter, lesson, meterHole, noteTap, setFacePref, wantsCoach } from "./knows";
+import { facePref, habitTip, knowsMeter, lesson, meterHole, missMix, noteTap, roundsDone, setFacePref, wantsCoach } from "./knows";
 import MapCanvas, { Flight, PuttReadMode } from "./MapCanvas";
 import SwingMeter, { MeterResult, type Read } from "./SwingMeter";
 import { MAX_POWER, meterOutcome, METER_TOL, LIE_LABEL, styledAim, teeReason, type AimStyle } from "./engine/engine";
@@ -93,7 +96,7 @@ const brief = (t: string): string => (t.match(/[^.!?]+[.!?]+/g) ?? [t]).map((x) 
 /** The swatch for a ball in the picker. */
 const ballLook = (color: string): CSSProperties => { const [a, p, b] = color.split("/"); return { background: p === "split" ? `linear-gradient(${a} 50%, ${b} 50%)` : p === "stripe" ? `linear-gradient(${a} 36%, ${b} 36% 64%, ${a} 64%)` : p === "dots" ? `radial-gradient(circle at 50% 50%, ${b} 14%, transparent 15%), radial-gradient(circle at 18% 24%, ${b} 13%, transparent 14%), radial-gradient(circle at 82% 24%, ${b} 13%, transparent 14%), radial-gradient(circle at 18% 78%, ${b} 13%, transparent 14%), radial-gradient(circle at 82% 78%, ${b} 13%, transparent 14%), ${a}` : p === "ring" ? `radial-gradient(circle, ${a} 30%, ${b} 31% 52%, ${a} 53%)` : a }; };
 const CREDITS = "Map data © OpenStreetMap contributors (ODbL) · Elevation: USGS 3DEP lidar · Weather: National Weather Service";
-type Sheet = null | "club" | "shot" | "menu" | "caddie" | "bag" | "career" | "scorecard" | "info" | "install" | "boards" | "invite" | "leaders" | "awards" | "ranks" | "away" | "map" | "major" | "friends" | "pass" | "h2h" | "duel" | "join" | "talk" | "band" | "week" | "coin" | "tracer" | "cup" | "cupnew" | "suggest";
+type Sheet = null | "survey" | "club" | "shot" | "menu" | "caddie" | "bag" | "career" | "scorecard" | "info" | "install" | "boards" | "invite" | "leaders" | "awards" | "ranks" | "away" | "map" | "major" | "friends" | "pass" | "h2h" | "duel" | "join" | "talk" | "band" | "week" | "coin" | "tracer" | "cup" | "cupnew" | "suggest";
 const Info = lazy(() => import("./Info"));
 const FriendsPage = lazy(() => import("./FriendsPage"));
 const RoadPage = lazy(() => import("./road/Career"));
@@ -1039,6 +1042,13 @@ export default function App() {
   const turnTold = useRef(""), nineIn = holes.length === 18 && holes.filter((x) => x.score !== null).length === 9;
   useEffect(() => { const id = duel ? `${duel.id}-${duel.turn}` : roundId.current; if (!nineIn || home || locked || ball.strokes > 0 || turnTold.current === id) return; turnTold.current = id; const tip = habitTip(id, 0); if (tip) setChip({ text: `At the turn. ${tip}`, key: Date.now() }); }, [nineIn, holeIdx, home, locked]); // eslint-disable-line react-hooks/exhaustive-deps
   const habitLine = () => { const tip = habitTip(finishedScore && !duel ? finishedScore.id : duel ? `${duel.id}-${duel.seat ?? 0}` : "", holes.length > 9 ? 1 : 0); return tip ? <p className="habit-tip"><b>Your swing meter</b>{tip}</p> : null; };
+  // First time out: how to play, once the first tee is showing. A guest gets it once a visit, at the start of a round.
+  const [walk, setWalk] = useState<"" | "first" | "again">("");
+  useEffect(() => { if (home || setupOpen || intro || flyAsk || flight || sheet || locked || walk || ball.strokes > 0 || holes.some((x) => x.score !== null) || !wantsWalk(!!login, golfer.xp > 0 || roundsDone(save.rounds) > 0)) return; const t = setTimeout(() => setWalk("first"), 350); return () => clearTimeout(t); }, [home, setupOpen, intro, flyAsk, flight, sheet, locked]); // eslint-disable-line react-hooks/exhaustive-deps
+  const endWalk = () => { walkSeen(); setWalk(""); };
+  // After 5 rounds, back on the main menu: one short survey, asked once.
+  useEffect(() => { if (home && !sheet && !setupOpen && homeMenu === "main" && !walk && !surveyDone() && roundsDone(save.rounds) >= AFTER && (!navigator.webdriver || localStorage.getItem("newport-walk-test") === "1")) { const t = setTimeout(() => setSheet((c) => c ?? "survey"), 900); return () => clearTimeout(t); } }, [home, sheet, setupOpen, homeMenu, walk]); // eslint-disable-line react-hooks/exhaustive-deps
+  const surveyGame = () => { const [e, l, n] = missMix(); return { up: 78, r: roundsDone(save.rounds), m: swingMode, d: DIFFS.indexOf(diff), w: innerWidth, h: innerHeight, e, l, n, in: login ? 1 as const : 0 as const }; };
   // What the invite is for, so the first page can say it, and nobody sets up a golfer for a tournament that's gone or full.
   const [peek, setPeek] = useState("");
   const [cupPeek, setCupPeek] = useState<{ code: string; b: CupBoard | null } | null>(null);
@@ -1091,6 +1101,7 @@ export default function App() {
       {intro && !flight && !night && !away && <Heritage hole={courseHoleIdx} tee={teeIdx} cup={h.cup} onDone={(ended)=>{setIntro(false);if(!ended && holeIdx<holesInRound-1)setFlyAsk(true)}}/>}
       {foul && !home && !setupOpen && !sheet && <div key={foul.key} className="foul" role="alert"><small>{foul.why}</small><b>Penalty</b><strong>+{foul.n} {foul.n === 1 ? "stroke" : "strokes"}</strong><span>{foul.next}</span></div>}
       {faceAsk && !home && !flight && !meterActive && !sheet && !locked && !ball.holed && <div className="fly-ask" role="dialog" aria-modal="true" aria-label="Clubface picture"><div><b>See your clubface after each shot?</b><p>It shows why the ball went left or right. You can switch it in Options.</p><button type="button" className="yes" onClick={() => pickFace(true)}>Yes, show me</button><button type="button" onClick={() => pickFace(false)}>No thanks</button></div></div>}
+      {walk && (walk === "again" || !home && !setupOpen) && <Walkthrough replay={walk === "again"} guest={!login} done={endWalk} account={() => { endWalk(); setCMsg(""); setSheet("career"); }} s={{ swing: roadEv ? "Meter" : swingMode, setSwing: setSwingMode, lockSwing: !!roadEv, face: { on: !!face, set: pickFace }, advice: { on: useHabit, set: pickHabit }, weather: weatherMode, setWeather: setWeatherMode, lockWeather: !!event || !!duel, read: puttReadMode, setRead: setPuttReadMode, gimme: { on: gimme, set: setGimme, off: !!event || !!roadEv || !!duel || diff === "Tour" }, fly: { on: autoIntro, set: (on) => { setAutoIntro(on); try { localStorage.setItem("newport-heritage-auto", on ? "on" : "off"); } catch { /* this visit only */ } } }, calls: { on: calls, set: pickCalls }, sound: { on: sfx, set: setSfx }, crowd: { on: crowdOn, set: pickCrowd }, buzz: { on: haptics, set: setHaptics, off: typeof navigator.vibrate !== "function" } }} />}
       {flyAsk && !home && !flight && <SkipAsk yes={()=>{flyOff.current=roundId.current;try{localStorage.setItem('newport-fly-off',roundId.current)}catch{/* this visit only */}setFlyAsk(false)}} no={()=>setFlyAsk(false)}/>}
       {fly !== null && !flight && <Heritage hole={fly} tee={teeIdx} cup={dayGeos()[fly].center} geos={dayGeos()} onDone={() => setFly(null)} />}
       <MapCanvas h={h} ball={ball} clubs={clubs} s={s} wind={wind} diff={diff} shape={shape} boost={boost}
@@ -1405,6 +1416,7 @@ export default function App() {
               return <button key={i} className={k === holeIdx && !home ? "on" : ""} disabled={!!duel && !!away && !home || (night || !!away) && !home && !finishedScore && i !== holeIdx && (holeLive || holes[i].score !== null)} onClick={() => (night || away) && !home ? setHoleIdx(i) : openInfo("holes", g.hole.n)}>{g.hole.n}<small>{k >= 0 && !home ? holes[k]?.score ?? "" : ""}</small></button>; })}</div>
             {(home || !away) && <label className="toggle"><input type="checkbox" checked={autoIntro} onChange={e=>{setAutoIntro(e.target.checked);try{localStorage.setItem('newport-heritage-auto',e.target.checked?'on':'off')}catch{}}}/> Play each hole's flyover automatically</label>}
           </Sec>
+          <Sec title="How to play" color="#ffe63c" note="Swings, aiming, wind, putting and zooming, with the switches for each."><button type="button" className="walk-btn" onClick={() => { setSheet(null); setWalk("again"); }}>Play the walkthrough</button><button type="button" className="walk-btn lite" onClick={() => setSheet("survey")}>Tell us what to fix</button></Sec>
           <Sec title="Info" color="#ff9d2e"><div className="tiles info-tiles">{([["modes", "What each mode is", "compete", "#a3391f"], ["holes", "Tee maps", "pinhunt", "#1c7fb8"], ["greens", "3D greens", "river", "#26884d"], ["2028", "Horizon 2028 changes", "horizon", "#7a4bb0"], ["2030", "Horizon 2030 changes", "maple", "#a3521a"]] as const).map(([k, l, m, c]) => <button key={k} type="button" className="info-btn" style={{ "--tile": c } as CSSProperties} onClick={() => openInfo(k)}><ModeMark id={m} size={26} /><span>{l}</span></button>)}</div></Sec>
           <Sec title="Share" color="#ffd372" note="Sends a link to the game by text, email or any app on your phone."><ShareButton /></Sec>
           <Sec title="Tees" color="#e9b91e"><TeePick value={teeIdx} ladies={ladies} disabled={lockTees} set={(i, l) => { setTeeIdx(i); setLadies(l); }} />{why && <p className="muted small">{why}</p>}</Sec>
@@ -1430,6 +1442,7 @@ export default function App() {
       })()}
       {sheet === "pass" && <div className="sheet tall"><SheetHeader title="Pass and play" onClose={() => setSheet(null)} /><PassSetup me={login?.name || myName || guestName()} tee={teePref} diff={DIFFS.indexOf(diffPref)} msg={duelMsg} start={(d) => { void openDuel(d); }} /></div>}
       {sheet === "h2h" && !needGolfer && <div className="sheet tall"><SheetHeader title="Head to head" onClose={() => { setSheet(null); setPlayCode(""); setFoe(null); }} /><H2HSetup cup={(c) => { setPlayCode(""); setCupCode(c); setSheet("cup"); }} account={login?.name} key={playCode + joinTab + (foe?.key ?? "")} foe={foe?.name} code={playCode} join={joinTab} guest={!login && !myName} me={login?.name || myName || guestName()} tee={teePref} diff={DIFFS.indexOf(diffPref)} msg={duelMsg} open={(x, fresh) => { const to = foe; findable(); setFoe(null); void openDuel(x.d, x.ver, fresh).then(() => { if (!to || !fresh || !login) return; void import("./friends").then(({ Friends }) => Friends.start(login, myCard())).then((f) => f.challenge(to.key, x.d.code!)).then(() => setChip({ text: `${to.name} has your invite.`, key: Date.now() })).catch(() => setChip({ text: `The invite to ${to.name} didn't go through. Send them the link instead.`, key: Date.now() })); }); }} /></div>}
+      {sheet === "survey" && <div className="sheet tall"><SheetHeader title="How is it going?" onClose={() => { if (!surveyDone()) markSurvey("later"); setSheet(null); }} /><SurveyPage game={surveyGame} close={() => setSheet(null)} /></div>}
       {sheet === "suggest" && <div className="sheet tall"><SheetHeader title="Suggest a course" onClose={() => setSheet(null)} /><SuggestPage name={login?.name || myName} /></div>}
       {sheet === "tracer" && <div className="sheet tall"><SheetHeader title="Shot tracer" onClose={() => setSheet(null)} /><TracerSheet /></div>}
       {sheet === "coin" && <div className="sheet tall"><SheetHeader title="Your ball marker" onClose={() => setSheet(null)} /><CoinSheet /></div>}
