@@ -1,7 +1,7 @@
 // This phone's group tournaments on the Multiplayer page, each with its leaders in their own colors.
 import { useEffect, useState } from "react";
 import { bandHex } from "./bands";
-import { dropCup, loadCup, myCups, over, type CupBoard, type CupRow } from "./cup";
+import { dropCup, loadCup, myCups, over, patchCup, type CupBoard, type CupRow } from "./cup";
 import { cupPlace, cupWinners } from "./CupPage";
 import { fmtToPar } from "./game";
 import { ranked, type Placed } from "./weeklyOpen";
@@ -17,4 +17,13 @@ export function CupCards({ open, live }: { open: (code: string) => void; live: {
       {show.length > 0 && <button type="button" className="mc-rows" aria-label={`Open ${e.name}`} onClick={() => open(e.code)}>{show.map((x) => <span key={x.r.k} className={x === mine ? "me" : ""} style={{ background: x.r.b ? bandHex(x.r.b[0]) : x === mine ? "#d81f46" : SPARE[x.i % 2] }}><b>{x.at ? `${x.at}. ` : ""}{x.r.n}</b><em>{x.r.f ? "Done" : x.r.t ? `thru ${x.r.t}` : "not started"}</em><u>{x.r.t ? fmtToPar(x.r.p) : "–"}</u></span>)}</button>}
       <small>{!b ? "Checking…" : won.length ? `${won.map((r) => r.n).join(" and ")} ${won.length > 1 ? "tied" : "won"}` : shut ? "Closed" : `${cupPlace(b.cup)}, ${b.rows.length} ${b.rows.length === 1 ? "player" : "players"}`}</small></li>;
   })}</ul> : null;
+}
+
+/** One line on the main menu: a tournament round still to play, or the result of one that just closed. */
+export function CupNudge({ open, skip }: { open: (code: string) => void; /** The one in progress, which has its own button. */ skip: string }) {
+  const now = Date.now(), l = myCups(), next = l.filter((e) => !e.done && e.ends > now && e.code !== skip).sort((a, b) => a.ends - b.ends)[0], ended = l.find((e) => e.ends <= now && e.ends > now - 7 * 864e5 && !e.seen), [b, setB] = useState<CupBoard | null>(null);
+  useEffect(() => { if (!ended) return; let live = true; loadCup(ended.code).then((x) => { if (live) setB(x); }).catch(() => { /* next time */ }); return () => { live = false; }; }, [ended?.code]);
+  if (ended && b && over(b.cup)) { const w = cupWinners(b.rows), won = w.some((r) => r.k === ended.k); return <button type="button" className="home-turn" onClick={() => { patchCup(ended.code, { seen: true }); open(ended.code); }}><b>{!w.length ? `${ended.name} has closed` : won ? w.length > 1 ? `You tied for the win` : "You won!" : `${w.map((r) => r.n).join(" and ")} won`}</b><small>{ended.name}. Tap for the final board</small></button>; }
+  if (!next) return null; const h = Math.max(1, Math.round((next.ends - now) / 36e5));
+  return <button type="button" className="home-turn" onClick={() => open(next.code)}><b>{next.name}</b><small>Your round is waiting. {h < 48 ? `${h} hour${h === 1 ? "" : "s"}` : `${Math.round(h / 24)} days`} left</small></button>;
 }

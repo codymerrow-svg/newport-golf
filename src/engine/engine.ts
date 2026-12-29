@@ -269,7 +269,7 @@ export function dispersionInfo(g: Geo, from: Pt, aim: Pt, lie: Lie, c: Club, pow
   const sh = shapeFx(shape, c);
   const pm = boostOn ? 1.1 : 1;
   const base = c.carry * (power / 100) * pm;
-  const dm = dispMult(lie, c) * sh.disp * (DIFF_DM[diff] ?? 1) * (boostOn ? 1.6 : 1) * attrK(accAttr);
+  const dm = dispMult(lie, c) * sh.disp * (DIFF_DM[diff] ?? 1) * (boostOn ? 1.6 : 1) * attrK(accAttr) * strain(power);
   const tail = w.v[0] * d[0] + w.v[1] * d[1]; const cross = w.v[0] * right[0] + w.v[1] * right[1];
   const un = uneven(g, from, d, lie);
   const apex = Math.max(6, c.apex * (0.55 + 0.45 * power / 100) * sh.apex * (1 + un.along * .75));
@@ -497,7 +497,7 @@ export function simulate(g: Geo, from: Pt, lie: Lie, club: Club, power: number, 
     return { from, land: from, end: r.end, final, lie: fl, penalty, holed: r.holed, note, carry: 0, total: dist(from, r.end), putt: true, apex: 0, path: r.path, bulge: 0 };
   }
   const sh = shapeFx(shape, club);
-  const base = club.carry * power / 100 * (sw ? sw.pm : 1); let dm = dispMult(lie, club) * sh.disp * swDm; if (lie === "trees" && shape === "Punch") dm *= 0.6;
+  const base = club.carry * power / 100 * (sw ? sw.pm : 1); let dm = dispMult(lie, club) * sh.disp * swDm * strain(power); if (lie === "trees" && shape === "Punch") dm *= 0.6;
   // Reuse the strike sample to keep seeded replays stable.
   const strike = gauss();
   const flyer = lie === "rough" && strike > 1.25 && (wind.roughCarryMult ?? 1) >= .98;
@@ -889,13 +889,16 @@ export function puttSetup(g: Geo, pos: Pt, cup: Pt, diff: string, frictionMult =
 } // on the meter and the swing pad, the aimed putt distance sits at 80%
 export const PAD_FULL = 0.42; // fraction of the swing pad's height that equals a full (100%) backswing
 export function snapPace(raw: number, diff: string): number { const t = PUTT_SNAP[diff] ?? 0.06; const e = raw - 1; return Math.abs(e) <= t ? 1 : 1 + e - Math.sign(e) * t; }
+/** Swinging past 100%: how much wider shots spray, and how much smaller the meter's yellow gets. Up to 109% it's a fair gamble. From 110% it gets wild fast. */
+export const MAX_POWER = 115;
+export const strain = (power: number): number => { const o = power - 100; return o <= 0 ? 1 : o < 10 ? 1 + o * .045 : 1.75 + (o - 10) * .1; };
 export function meterOutcome(pPos: number, accPos: number, diff: string, putt: boolean): { power: number; mods: SwingMods; note: string } {
   const tol = METER_TOL[diff] ?? 0.03; const ex = Math.sign(accPos) * Math.max(0, Math.abs(accPos) - tol);
   const ang = -ex * (putt ? 0.15 : 0.45);
-  let dm = 1; if (!putt && pPos > 1) dm *= 1 + (pPos - 1) * 5; if (Math.abs(accPos) <= tol * 0.5) dm *= 0.85;
+  let dm = 1; if (Math.abs(accPos) <= tol * 0.5) dm *= 0.85;
   const note = Math.abs(accPos) <= tol ? "pure strike" : accPos > 0 ? "snapped early, pushed right" : "snapped late, pulled left";
   if (putt) return { power: 100, mods: { pm: Math.sqrt(Math.max(0.02, snapPace(pPos / PUTT_SCALE, diff))), ang, dm }, note };
-  return { power: Math.round(Math.max(0.05, Math.min(1.1, pPos)) * 100), mods: { pm: 1, ang, dm }, note: pPos > 1 ? "overswing, " + note : note };
+  return { power: Math.round(Math.max(0.05, Math.min(1.2, pPos)) * 100), mods: { pm: 1, ang, dm }, note: pPos >= 1.1 ? "overswing, " + note : note };
 }
 export function swipeOutcome(back: number, fwdAng: number, fwdSec: number, diff: string, putt: boolean): { power: number; mods: SwingMods; note: string } {
   const sv = SWIPE_SENS[diff] ?? [0.55, 0.03]; const k = putt ? sv[0] * 0.35 : sv[0];

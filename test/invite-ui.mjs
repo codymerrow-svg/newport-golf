@@ -37,7 +37,7 @@ try {
  // swing meter: three real taps in tempo
  await p.reload(); await tap('Quick round'); await tap('18 holes'); await p.waitForTimeout(600); await p.locator('.side .round').first().tap();await p.locator('.sheet .swing-pick button',{hasText:/Swing meter/}).last().tap();await p.locator('.sheet-close').tap();await p.waitForTimeout(500)
  await shot('meter-idle'); const r=await p.evaluate(async()=>{const hit=document.querySelector('.hit'),mk=q=>document.querySelector('.meter .mk.'+q)?.style.left,w=ms=>new Promise(r=>setTimeout(r,ms)),out={}
-  hit.click(); const t0=performance.now(); let prev=-99; while(performance.now()-t0<3000){await new Promise(requestAnimationFrame);const x=parseFloat(mk('pos')),t=parseFloat(mk('tgt'));if(x>=t){out.back=performance.now()-t0;break}} hit.click(); const t1=performance.now(); const zero=100*.25/1.35
+  hit.click(); const t0=performance.now(); let prev=-99; while(performance.now()-t0<3000){await new Promise(requestAnimationFrame);const x=parseFloat(mk('pos')),t=parseFloat(mk('tgt'));if(x>=t){out.back=performance.now()-t0;break}} hit.click(); const t1=performance.now(); const zero=100*.25/1.45
   while(performance.now()-t1<2000){await new Promise(requestAnimationFrame);const x=parseFloat(mk('pos'));if(!(x>zero)){out.down=performance.now()-t1;break}} hit.click(); return out})
  console.log('measured on screen: back',Math.round(r.back),'ms, down',Math.round(r.down),'ms, ratio',(r.back/r.down).toFixed(2)); assert(r.back/r.down>2.4&&r.back/r.down<3.4)
  // a real thumb: 80 ms presses in perfect tempo must be a pure strike (a click only fires on release, too late)

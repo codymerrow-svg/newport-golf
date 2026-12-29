@@ -47,6 +47,6 @@ try {
  await edit(last);await out();assert.match(summary,/Two-Man Scramble/);assert(!await p.locator('.scorecard-submit').count());assert.equal(commits.length,posts)
  // tempo readout
  await again.tap();await p.waitForTimeout(500);await menu();await p.locator('.sheet .swing-pick button',{hasText:/Swing meter/}).last().tap();await p.locator('.sheet-close').tap();await p.waitForTimeout(400)
- await p.evaluate(async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms)),h=()=>document.querySelector('.hit').click();h();await w(700);h();await w(333);h()});await p.waitForTimeout(300);await shot('tempo');console.log(await p.locator('.tempo-read').innerText());assert.match(await p.locator('.tempo-read').innerText(),/Tempo \d\.\d to 1, quick going back/)
+ await p.evaluate(async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms)),h=()=>document.querySelector('.hit').click();h();await w(700);h();await w(333);h()});await p.waitForTimeout(300);await shot('tempo');assert.match(await p.locator('.meter-result').innerText(),/quick going back/)
  console.log('paths',[...new Set(commits.map(c=>c.path.split('/').slice(0,2).join('/')))].join(' ')); assert.equal(errors.length,0,errors.join()); console.log('upgrades-ui ok')
 } finally { await browser.close(); await server.close() }

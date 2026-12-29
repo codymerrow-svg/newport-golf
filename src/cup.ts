@@ -12,7 +12,7 @@ export interface Cup { name: string; /** Who set it up. */ by: string; course: s
 export interface CupRow extends WeekRow { tee: number; diff: number; /** The round is finished. */ f?: true; }
 export interface CupBoard { cup: Cup; rows: CupRow[]; ver: string; }
 /** A tournament this phone is in. The id opens this player's round, so it never leaves the phone except in their own profile. */
-export interface Entry { code: string; id: string; k: string; name: string; at: number; ends: number; done?: boolean; }
+export interface Entry { code: string; id: string; k: string; name: string; at: number; ends: number; /** This player's round is in. */ done?: boolean; /** They've seen who won. */ seen?: boolean; }
 
 const int = (x: unknown, a: number, b: number): x is number => typeof x === "number" && Number.isInteger(x) && x >= a && x <= b;
 const okRow = (r: CupRow): boolean => !!r && typeof r.n === "string" && r.n.length > 0 && r.n.length <= 14 && typeof r.k === "string" && /^[0-9a-f]{12}$/.test(r.k) && int(r.p, -54, 360) && int(r.t, 0, 18) && int(r.tee, 0, 2) && int(r.diff, 0, 3);
@@ -76,7 +76,7 @@ const okEntry = (e: Entry): boolean => !!e && typeof e.code === "string" && CUP_
 /** Tournaments this phone is in, newest first. */
 export function myCups(): Entry[] { try { const x = JSON.parse(localStorage.getItem(KEY) || "[]") as Entry[]; return Array.isArray(x) ? x.filter(okEntry) : []; } catch { return []; } }
 const save = (l: Entry[]) => { try { localStorage.setItem(KEY, JSON.stringify(l.sort((a, b) => b.at - a.at).slice(0, 12))); } catch { /* the link still opens it */ } };
-export function noteCup(e: Entry): void { const had = myCups().find((x) => x.code === e.code); save([{ ...e, ...(had ? { at: had.at } : {}), ...(had?.done ? { done: true } : {}) }, ...myCups().filter((x) => x.code !== e.code)]); }
+export function noteCup(e: Entry): void { const had = myCups().find((x) => x.code === e.code); save([{ ...e, ...(had ? { at: had.at } : {}), ...(had?.done ? { done: true } : {}), ...(had?.seen ? { seen: true } : {}) }, ...myCups().filter((x) => x.code !== e.code)]); }
 export const patchCup = (code: string, x: Partial<Entry>): void => save(myCups().map((e) => e.code === code ? { ...e, ...x } : e));
 export const dropCup = (code: string): void => save(myCups().filter((e) => e.code !== code));
 export function mergeCups(x: unknown): void { if (!Array.isArray(x)) return; const had = new Set(myCups().map((e) => e.code)); save([...myCups(), ...(x as Entry[]).filter((e) => okEntry(e) && !had.has(e.code))]); }

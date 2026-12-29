@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { wordFor } from "./road/Boards";
 import { ModeMark } from "./Emblems";
 import { awayGeos, dayGeos, TEES } from "./engine/engine";
@@ -192,12 +192,15 @@ export function H2HSetup({ cup, account, foe, me, tee, diff, open, code: first, 
 /** Always on screen during the round. Tap for the full card. */
 /** Best first, the way a leaderboard reads. */
 const ranked = (d: Duel, t: ReturnType<typeof tally>, pars: number[]): number[] => { const v = (i: number) => !d.players[i].name ? 999 : d.players[i].out ? 998 : d.game === "skins" ? -t.skins[i] : d.game === "match" ? (i === 0 ? -t.up : t.up) : toParOf(d.players[i], pars); return d.players.map((_, i) => i).sort((a, b) => v(a) - v(b) || a - b); };
+const LIES: Partial<Record<string, string>> = { green: "on the green", fairway: "in the fairway", rough: "in the rough", sand: "in the sand", trees: "in the trees", fringe: "on the fringe", tall: "in the tall grass" };
+/** Where a friend is right now, for whoever is waiting on them. */
+export const spotOf = (d: Duel, i: number): string => { const b = d.players[i].ball; return !holeNow(d, i) || d.players[i].out ? "" : !b?.strokes ? "On the tee" : `${b.strokes} ${b.strokes === 1 ? "shot" : "shots"}${LIES[b.lie] ? `, ${LIES[b.lie]}` : ""}`; };
 /** The small TV scoreboard on the map. It slides away while a shot is on. */
-export function DuelStrip({ d, pars, open, left, away }: { d: Duel; pars: number[]; open: () => void; left: boolean; away: boolean }) {
+export function DuelStrip({ d, pars, open, left, away, idle }: { /** Nothing hit on this hole yet, so there's time to watch the others. */ idle?: boolean; d: Duel; pars: number[]; open: () => void; left: boolean; away: boolean }) {
   const own = d.by === "own", v = visible(d), t = tally(v, pars), me = own ? d.seat ?? d.turn : d.turn, secret = !!d.hide && !d.done, col = bandsOf(d);
   return <button type="button" className={"tower duel-strip" + (own ? " own" : "") + (left ? " left" : "") + (away ? " gone" : "")} onClick={open} tabIndex={away ? -1 : undefined} aria-label={`${t.line}. Tap for the scorecard.`}>
     {(secret ? d.players.map((_, i) => i) : ranked(v, t, pars)).map((i) => { const p = d.players[i], h = holeNow(d, i), sc = !p.name || secret && i !== me ? "–" : secret ? fmtToPar(toParOf(p, pars)) : standingOf(v, t, i, pars);
-      return <span key={i} className={i === me && !d.done ? "you" : ""} style={{ background: col[i] }}><i>{i === me && !d.done ? <svg viewBox="0 0 10 12" width="10" height="12" aria-hidden="true"><path d="M1 0l9 6-9 6z" fill="#fff" /></svg> : <Dot i={i} />}</i><em>{p.name || "Friend"}</em>{own && <u>{!p.name || p.out ? "" : h ? `on ${h}` : "Done"}</u>}<b>{sc}</b></span>; })}</button>;
+      return <Fragment key={i}><span className={i === me && !d.done ? "you" : ""} style={{ background: col[i] }}><i>{i === me && !d.done ? <svg viewBox="0 0 10 12" width="10" height="12" aria-hidden="true"><path d="M1 0l9 6-9 6z" fill="#fff" /></svg> : <Dot i={i} />}</i><em>{p.name || "Friend"}</em>{own && <u>{!p.name || p.out ? "" : h ? `on ${h}` : "Done"}</u>}<b>{sc}</b></span>{own && idle && !secret && !d.done && i !== me && p.name && spotOf(d, i) && <small className="strip-spot" style={{ borderColor: col[i] }}>{spotOf(d, i)}</small>}</Fragment>; })}</button>;
 }
 
 /** What a friend just said, under the scoreboard for a few seconds. */

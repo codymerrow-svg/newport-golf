@@ -20,12 +20,12 @@ import Ambient, { drawFlag, type Stage } from "./Ambient";
 function speedLine(c: CanvasRenderingContext2D, q: number[][], good: boolean): void {
   const n = q.length; if (n < 2) return; const step = (i: number) => Math.hypot(q[i][0] - q[i - 1][0], q[i][1] - q[i - 1][1]); let top = 0; for (let i = 1; i < n; i++) top = Math.max(top, step(i)); if (!top) return;
   const all = () => { c.beginPath(); q.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.stroke(); }; c.save(); c.lineJoin = "round"; c.lineCap = "butt"; c.setLineDash([]);
-  c.strokeStyle = `rgba(8,26,40,${good ? .5 : .42})`; c.lineWidth = good ? 9.5 : 6.5; all(); if (good) { c.strokeStyle = "rgba(255,255,255,.95)"; c.lineWidth = 7; all(); }
-  c.lineWidth = good ? 4.2 : 3.4; if (!good) c.setLineDash([9, 5]); const size = Math.max(1, Math.ceil(n / 40)); let far = 0;
-  for (let i = 1; i < n; i += size) {
-    const e = Math.min(n - 1, i + size - 1); let len = 0; for (let k = i; k <= e; k++) len += step(k); const k = Math.min(1, len / (e - i + 1) / top), w = good ? .82 : 1; c.strokeStyle = `rgb(${Math.round(255 * w - 225 * w * k)},${Math.round(255 * w - 125 * w * k)},255)`;
-    c.lineDashOffset = -far; c.beginPath(); c.moveTo(q[i - 1][0], q[i - 1][1]); for (let j = i; j <= e; j++) c.lineTo(q[j][0], q[j][1]); c.stroke(); far += len;
-  }
+  c.strokeStyle = `rgba(4,28,12,${good ? .72 : .6})`; c.lineWidth = good ? 9.5 : 7; all();
+  c.lineWidth = good ? 5.6 : 3.8; if (!good) c.setLineDash([9, 5]);
+  // one smooth fade from the ball to where it stops, so no seams show
+  const [ax, ay] = q[0], dx = q[n - 1][0] - ax, dy = q[n - 1][1] - ay, l2 = dx * dx + dy * dy || 1, g = c.createLinearGradient(ax, ay, q[n - 1][0], q[n - 1][1]), m = Math.min(24, n - 1); let at = 0;
+  for (let b = 1; b <= m; b++) { const e = Math.round(b * (n - 1) / m), f = Math.round((b - 1) * (n - 1) / m) + 1; let len = 0; for (let k = f; k <= e; k++) len += step(k); const k = Math.min(1, len / Math.max(1, e - f + 1) / top); at = Math.max(at, Math.min(1, ((q[f - 1][0] - ax) * dx + (q[f - 1][1] - ay) * dy) / l2)); g.addColorStop(at, good ? `rgb(${Math.round(190 - 133 * k)},255,${Math.round(170 - 150 * k)})` : `rgb(${Math.round(196 + 59 * k)},${Math.round(208 + 47 * k)},${Math.round(200 + 55 * k)})`); }
+  c.strokeStyle = g; all();
   c.restore();
 }
 export type PuttReadMode = "flow" | "contours" | "off";
@@ -374,14 +374,15 @@ export default function MapCanvas(p: Props) {
           const pr = rollPutt(P.h.g, ball.pos, target, P.h.cup, 1, 0, PUTT_CAP[P.diff], P.wind.greenFrictionMult ?? 1);
           const dg = dragRef.current?.putt ? dragRef.current : null; if (dg?.moved && pr.holed && !inRef.current && performance.now() - tickRef.current > 180) { tickRef.current = performance.now(); setTimeout(() => propsRef.current.onLine?.(), 0); } inRef.current = pr.holed;
 speedLine(ctx, aimLine(pr.path, pr.holed).map((q) => [X(q), Y(q)]), pr.holed);
-          if (pr.holed) { ctx.lineWidth = 6; ctx.strokeStyle = "#fff"; ctx.beginPath(); ctx.arc(cx, cy, CUP + 5, 0, Math.PI * 2); ctx.stroke(); ctx.lineWidth = 3.4; ctx.strokeStyle = "#0b3fd6"; ctx.stroke(); } // locked in
+          if (pr.holed) { const ring = (w: number, col: string) => { ctx.lineWidth = w; ctx.strokeStyle = col; ctx.beginPath(); ctx.arc(cx, cy, CUP + 5, 0, Math.PI * 2); ctx.stroke(); }; ring(13, "rgba(57,255,20,.3)"); ring(7.5, "rgba(4,32,10,.85)"); ring(4.4, "#39ff14"); } // locked in
         }
       } else {
         const di = dispersionInfo(P.h.g, ball.pos, aim, lieForShot(ball), club, P.s.power, P.wind, P.shape, P.diff, P.boost);
         const tr = treeRisk(P.h.g, ball.pos, di, lieForShot(ball));
         const treeDanger = tr.center || tr.pct >= 40, treeWarn = !treeDanger && tr.pct >= 15;
         ctx.save();
-        ctx.strokeStyle = treeDanger ? "rgba(255,90,78,0.98)" : treeWarn ? "rgba(255,196,80,0.98)" : "rgba(255,255,255,0.85)"; ctx.lineWidth = treeDanger || treeWarn ? 2.5 : 2; ctx.setLineDash([6, 4]);
+        const over = P.s.power >= 110 ? 2 : P.s.power > 100 ? 1 : 0; // swinging too hard
+        ctx.strokeStyle = treeDanger || over === 2 ? "rgba(255,60,48,0.98)" : treeWarn || over ? "rgba(255,214,60,0.98)" : "rgba(255,255,255,0.85)"; ctx.lineWidth = treeDanger || treeWarn || over ? 2.8 : 2; ctx.setLineDash([6, 4]);
         ctx.beginPath(); traceAir(ball.pos, di.center, di.bulge); ctx.stroke(); ctx.restore();
         const col = di.hazardPct >= 34 ? "255,122,110" : di.hazardPct >= 9 ? "255,196,80" : "120,230,140";
         // where it can run to after it lands
@@ -493,7 +494,7 @@ speedLine(ctx, aimLine(pr.path, pr.holed).map((q) => [X(q), Y(q)]), pr.holed);
       const fall = drop > 0; ctx.save(); if (fall) { ctx.beginPath(); ctx.arc(cx, cy, CUP, 0, Math.PI * 2); ctx.clip(); }
       if (green && !fall) { ctx.fillStyle = "rgba(8,34,12,.42)"; ctx.beginPath(); ctx.ellipse(X(bp) + 2.6, Y(bp) + 3, 4.8, 3.9, 0.6, 0, Math.PI * 2); ctx.fill(); }
       if (lift > 0) { ctx.fillStyle = "rgba(0,0,0,0.3)"; ctx.beginPath(); ctx.arc(X(bp), Y(bp), 3.5, 0, Math.PI * 2); ctx.fill(); }
-      const [tint = "#ffffff", pattern, second] = (P.ballColor || "#ffffff").split("/"), R = (F && !F.r.putt ? 6.5 : 4.5) * (fall ? 1 - 0.3 * drop : 1), bx = X(bp), by = Y(bp) - lift + (fall ? 3 * drop : 0);
+      const [tint = "#ffffff", pattern, second] = (P.ballColor || "#ffffff").split("/"), R = (F && !F.r.putt ? 6.5 : green ? Math.max(3.8, CUP / 2.53) /* a real hole is about two and a half balls wide */ : 4.5) * (fall ? 1 - 0.3 * drop : 1), bx = X(bp), by = Y(bp) - lift + (fall ? 3 * drop : 0);
       if (P.night) { ctx.shadowColor = tint !== "#ffffff" ? tint : "#b6ff6a"; ctx.shadowBlur = 14; }
       ctx.fillStyle = P.night && tint === "#ffffff" ? "#c8ff7a" : tint; ctx.beginPath(); ctx.arc(bx, by, R, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
       if (pattern) { // two-color balls tumble in the air

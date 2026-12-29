@@ -3,7 +3,7 @@ import {chromium} from 'playwright-core'
 import {preview} from 'vite'
 import assert from 'node:assert/strict'
 const U='http://127.0.0.1:4347/',K='newport-resume-round-v1',server=await preview({preview:{host:'127.0.0.1',port:4347,strictPort:true,open:false}}),browser=await chromium.launch({channel:'chrome'})
-const GO={'Head to head':['New match','Get a code'],'Join with a code':['Join'],'Pass and play':['One phone'],'Newport Weekly':['Newport Weekly'],Friends:['Friends'],'Your color':['Colors']};const press=async(p,t)=>{if(GO[t]&&await p.locator('.mc').count())for(const x of GO[t])await p.locator('.mc button',{hasText:x}).first().tap();else await p.locator('.home-btn',{hasText:t}).first().tap()}
+const GO={'Head to head':['New match','Private match'],'Join with a code':['Join'],'Pass and play':['One phone'],'Newport Weekly':['Newport Weekly'],Friends:['Friends'],'Your color':['Colors']};const press=async(p,t)=>{if(GO[t]&&await p.locator('.mc').count())for(const x of GO[t])await p.locator('.mc button',{hasText:x}).first().tap();else await p.locator('.home-btn',{hasText:t}).first().tap()}
 const docs=new Map();let clock=0,writes=0,down=false
 const phone=async(w,h,name)=>{const c=await browser.newContext({viewport:{width:w,height:h},hasTouch:true,isMobile:true,reducedMotion:'reduce',deviceScaleFactor:2}),p=await c.newPage();p.errors=[];p.setDefaultTimeout(15000);p.on('pageerror',e=>p.errors.push(String(e)));p.on('dialog',d=>d.accept())
  await p.route('**/*',r=>{const q=r.request(),u=q.url();if(u.startsWith(U))return r.continue();if(!u.includes('firestore'))return r.abort();if(down)return r.abort()

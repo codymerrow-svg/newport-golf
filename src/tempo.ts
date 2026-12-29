@@ -16,7 +16,7 @@ export function tempoText(back: number, down: number, ideal: Tempo): string {
   return `${r} to 1, ${word}`;
 }
 
-export const LO = -0.25, HI = 1.1;
+export const LO = -0.25, HI = 1.2;
 /** Marker on the way back, `t` seconds in: eases away from the ball, slows into the top, reaches the target at exactly `back`. */
 export function backPos(t: number, back: number, target: number): number {
   const x = Math.max(0, t / back), T = Math.max(0.05, target);

@@ -1,13 +1,13 @@
 import { WindDial } from "./WindDial";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { awayGeos, DEFAULT_CLUBS, dist, norm, METER_TOL, meterOutcome, playsLikeInfo, teeSpot, type Club, type Golfer, type Pt } from "./engine/engine";
+import { awayGeos, DEFAULT_CLUBS, dist, norm, MAX_POWER, METER_TOL, meterOutcome, playsLikeInfo, teeSpot, type Club, type Golfer, type Pt } from "./engine/engine";
 import { compassWindForHole } from "./engine/weather";
 import { windArrowDeg } from "./weather";
 import { autoSetup, DIFFS, freshBall, reAim, takeShot, type Diff, type HoleCtx, type Setup } from "./game";
 import { loadAway } from "./away";
 import { BALLS, fetchIsland, islandBest, islandPin, islandShot, islandWind, saveIsland, totals, type Shot } from "./island";
 import MapCanvas, { type Flight } from "./MapCanvas";
-import SwingMeter from "./SwingMeter";
+import SwingMeter, { MeterResult, type Read } from "./SwingMeter";
 import { playCup, playLand, playStrike, unlockSound, vibrate } from "./audio";
 import { localDateKey } from "./season";
 import type { Feat } from "./feats";
@@ -27,7 +27,7 @@ function Game({ clubs: own, tee, diff, swingMode, sfx, haptics, golfer, name, ba
   const h = useMemo<HoleCtx>(() => { const p = g.hole.pins[islandPin(seed, k, g.hole.pins.length)]; return { g, holeIdx: 0, tee: teeSpot(g, tee), cup: [p[1], p[2]], par: 3 }; }, [g, seed, k, tee]);
   const wind = useMemo(() => compassWindForHole(w.from, w.mph, 72, g, undefined), [w.from, w.mph, g]);
   const [ball, setBall] = useState(() => freshBall(h)), [s, setS] = useState<Setup>(() => autoSetup(h, freshBall(h), clubs, wind, diff));
-  const [flight, setFlight] = useState<Flight | null>(null), [picking, setPicking] = useState(false), [taps, setTaps] = useState(0), [swinging, setSwinging] = useState(false), [tempo, setTempo] = useState(""), tapAt = useRef(0), touch = useRef(-1e9);
+  const [flight, setFlight] = useState<Flight | null>(null), [picking, setPicking] = useState(false), [taps, setTaps] = useState(0), [swinging, setSwinging] = useState(false), [read, setRead] = useState<Read | null>(null), tapAt = useRef(0), touch = useRef(-1e9);
   const out = useRef<ReturnType<typeof takeShot> | null>(null), kept = useRef(false), [record, setRecord] = useState(false), [rows, setRows] = useState<Feat[] | null | "err">(null);
   useEffect(() => { const b = freshBall(h); setBall(b); setS(autoSetup(h, b, clubs, wind, diff)); setFlight(null); setSwinging(false); out.current = null; }, [h, wind]); // eslint-disable-line react-hooks/exhaustive-deps
   const hit = (meter?: ReturnType<typeof meterOutcome>, good = true) => {
@@ -62,12 +62,13 @@ function Game({ clubs: own, tee, diff, swingMode, sfx, haptics, golfer, name, ba
       {!ready && last && <div className="chip island-pop" role="status"><b>{last.hit ? `+${last.pts}` : "0"}</b> {last.note}{last.hit && tot.streak > 1 ? `. ${tot.streak} in a row!` : ""}</div>}</div>
     {!done && <WindDial deg={windArrowDeg(wind, norm(ball.pos, s.aim))} range={`${w.mph} mph`} meter={swingMode === "Meter"} />}
     {!done && <div className="side"><button className="round" aria-label="Leave" onClick={() => { if (!shots.length || window.confirm("Leave this game? Your score so far won't be saved.")) close(); }}>✕</button></div>}
-    {swingMode === "Meter" && !flight && ready && !done && <SwingMeter key={k + "-" + seed} taps={taps} tapAt={tapAt} diff={diff} target={s.power / 100} shot="full" sound={sfx} last={tempo} onDone={(p, acc, t) => { setTempo(t); setSwinging(false); hit(meterOutcome(p, acc, diff, false), !(p > 1 || Math.abs(acc) > (METER_TOL[diff] ?? .03))); }} />}
+    {swingMode === "Meter" && flight && read && <MeterResult r={read} />}
+    {swingMode === "Meter" && !flight && ready && !done && <SwingMeter key={k + "-" + seed} taps={taps} tapAt={tapAt} diff={diff} target={s.power / 100} shot="full" sound={sfx} onDone={(p, acc, t, aimed) => { setRead({ power: p / Math.max(.05, aimed), off: acc / (METER_TOL[diff] ?? .03), tempo: t, putt: false }); setSwinging(false); hit(meterOutcome(p, acc, diff, false), !(p > 1 || Math.abs(acc) > (METER_TOL[diff] ?? .03))); }} />}
     <div className={"dock" + (swinging ? " swinging" : "")}>
       <button className="dock-side" onClick={() => setPicking(!picking)} aria-expanded={picking} disabled={!!flight || !ready}><b>{club.short}</b><small>{Math.round(club.carry + club.sb)}y{s.manualClub ? " · set" : ""}</small></button>
       <div className="dock-hit"><button className="nudge" aria-label="Less power" onClick={() => setS((c) => ({ ...c, power: Math.max(20, c.power - 5) }))}>−</button>
         <button className="hit" disabled={!!flight || !ready || done} onPointerDown={(e) => { if (e.button || swingMode !== "Meter") return; tapAt.current = e.timeStamp || performance.now(); touch.current = performance.now(); press(); }} onClick={() => { if (performance.now() - touch.current < 1200 && swingMode === "Meter") return; press(); }}><span>HIT</span><small>{s.power}%</small></button>
-        <button className="nudge" aria-label="More power" onClick={() => setS((c) => ({ ...c, power: Math.min(110, c.power + 5) }))}>+</button></div>
+        <button className="nudge" aria-label="More power" onClick={() => setS((c) => ({ ...c, power: Math.min(MAX_POWER, c.power + 5) }))}>+</button></div>
       <button className="dock-side" onClick={() => pick(null)} disabled={!!flight || !ready}><b>Reset</b><small>aim</small></button>
     </div>
     {picking && <><div className="scrim" onClick={() => setPicking(false)} /><div className="sheet"><div className="sheet-header"><h3>Club</h3><span className="sheet-grabber" /><button className="sheet-close" aria-label="Close" onClick={() => setPicking(false)}>×</button></div>
