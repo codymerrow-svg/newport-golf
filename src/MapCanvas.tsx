@@ -11,9 +11,22 @@ import { HoleCtx, Setup, lieForShot, puttTarget, Diff } from "./game";
 import { drawFlow } from "./flow";
 import { aimLine, DROP, isPuttRoll, rollAt, rollLine } from "./roll";
 
+import { drawCoin, myCoin } from "./coin";
 import { drawRead } from "./greenRead";
 import Ambient, { drawFlag, type Stage } from "./Ambient";
 
+/** The putt's path, blue where the ball is quick and white where it slows. Dashed until it finds the hole, then solid. */
+function speedLine(c: CanvasRenderingContext2D, q: number[][], good: boolean): void {
+  const n = q.length; if (n < 2) return; const step = (i: number) => Math.hypot(q[i][0] - q[i - 1][0], q[i][1] - q[i - 1][1]); let top = 0; for (let i = 1; i < n; i++) top = Math.max(top, step(i)); if (!top) return;
+  const all = () => { c.beginPath(); q.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.stroke(); }; c.save(); c.lineJoin = "round"; c.lineCap = "butt"; c.setLineDash([]);
+  c.strokeStyle = `rgba(8,26,40,${good ? .5 : .42})`; c.lineWidth = good ? 9.5 : 6.5; all(); if (good) { c.strokeStyle = "rgba(255,255,255,.95)"; c.lineWidth = 7; all(); }
+  c.lineWidth = good ? 4.2 : 3.4; if (!good) c.setLineDash([9, 5]); const size = Math.max(1, Math.ceil(n / 40)); let far = 0;
+  for (let i = 1; i < n; i += size) {
+    const e = Math.min(n - 1, i + size - 1); let len = 0; for (let k = i; k <= e; k++) len += step(k); const k = Math.min(1, len / (e - i + 1) / top), w = good ? .82 : 1; c.strokeStyle = `rgb(${Math.round(255 * w - 225 * w * k)},${Math.round(255 * w - 125 * w * k)},255)`;
+    c.lineDashOffset = -far; c.beginPath(); c.moveTo(q[i - 1][0], q[i - 1][1]); for (let j = i; j <= e; j++) c.lineTo(q[j][0], q[j][1]); c.stroke(); far += len;
+  }
+  c.restore();
+}
 export type PuttReadMode = "flow" | "contours" | "off";
 export interface Flight { r: ShotResult; t0: number; d1: number; d2: number; }
 interface Props {
@@ -358,8 +371,8 @@ export default function MapCanvas(p: Props) {
         if (P.showRead && readMode !== "off") {
           const pr = rollPutt(P.h.g, ball.pos, target, P.h.cup, 1, 0, PUTT_CAP[P.diff], P.wind.greenFrictionMult ?? 1);
           const dg = dragRef.current?.putt ? dragRef.current : null; if (dg?.moved && pr.holed && !inRef.current && performance.now() - tickRef.current > 180) { tickRef.current = performance.now(); setTimeout(() => propsRef.current.onLine?.(), 0); } inRef.current = pr.holed;
-          ctx.strokeStyle = P.frozen ? (pr.holed ? "#d0108a" : "rgba(208,16,138,0.75)") : pr.holed ? "rgba(255,255,255,0.95)" : "rgba(255,255,255,0.6)"; ctx.lineWidth = P.frozen ? 3 : 2; ctx.setLineDash([4, 5]);
-          ctx.beginPath(); aimLine(pr.path, pr.holed).forEach((q, i) => (i ? ctx.lineTo(X(q), Y(q)) : ctx.moveTo(X(q), Y(q)))); ctx.stroke(); ctx.setLineDash([]);
+speedLine(ctx, aimLine(pr.path, pr.holed).map((q) => [X(q), Y(q)]), pr.holed);
+          if (pr.holed) { ctx.lineWidth = 6; ctx.strokeStyle = "#fff"; ctx.beginPath(); ctx.arc(cx, cy, CUP + 5, 0, Math.PI * 2); ctx.stroke(); ctx.lineWidth = 3.4; ctx.strokeStyle = "#0b3fd6"; ctx.stroke(); } // locked in
         }
       } else {
         const di = dispersionInfo(P.h.g, ball.pos, aim, lieForShot(ball), club, P.s.power, P.wind, P.shape, P.diff, P.boost);
@@ -398,9 +411,13 @@ export default function MapCanvas(p: Props) {
       }
       // Faint straight reference to the aim reticle, separate from estimated flight.
       ctx.strokeStyle = P.frozen ? (putt ? "rgba(20,45,85,0.9)" : "rgba(20,45,85,0.45)") : putt ? "rgba(255,255,255,0.9)" : "rgba(255,255,255,0.35)"; ctx.lineWidth = P.frozen ? 2 : 1.5; ctx.beginPath(); ctx.moveTo(X(ball.pos), Y(ball.pos)); ctx.lineTo(X(target), Y(target)); ctx.stroke();
-      ctx.strokeStyle = putt && dragRef.current?.putt && (dragRef.current.putt.grabbed || dragRef.current.moved) ? "#ffdc88" : P.frozen ? "rgba(20,45,85,0.95)" : "rgba(255,255,255,0.9)";
-      ctx.beginPath(); ctx.arc(X(target), Y(target), 9, 0, Math.PI * 2); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(X(target) - 14, Y(target)); ctx.lineTo(X(target) + 14, Y(target)); ctx.moveTo(X(target), Y(target) - 14); ctx.lineTo(X(target), Y(target) + 14); ctx.stroke();
+      if (putt) {
+        const held = !!dragRef.current?.putt && (dragRef.current.putt.grabbed || dragRef.current.moved), tx = X(target), ty = Y(target);
+        if (held) { ctx.fillStyle = "rgba(255,255,255,.38)"; ctx.beginPath(); ctx.arc(tx, ty, 18, 0, Math.PI * 2); ctx.fill(); } drawCoin(ctx, tx, ty, Math.max(8, Math.min(12, Math.hypot(tx - cx, ty - cy) - CUP)), myCoin()); // smaller next to the hole, so it never hides it
+      } else {
+        ctx.strokeStyle = P.frozen ? "rgba(20,45,85,0.95)" : "rgba(255,255,255,0.9)"; ctx.beginPath(); ctx.arc(X(target), Y(target), 9, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(X(target) - 14, Y(target)); ctx.lineTo(X(target) + 14, Y(target)); ctx.moveTo(X(target), Y(target) - 14); ctx.lineTo(X(target), Y(target) + 14); ctx.stroke();
+      }
     }
 
     // The rings are independent of shot playback; the cup cue does not defer scoring.

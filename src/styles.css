@@ -493,7 +493,7 @@ textarea { width: 100%; margin-top: 8px; border-radius: 10px; border: 1px solid 
 .setup-pick { display: grid; gap: 6px; margin: 8px 0; } .setup-pick .seg button { min-height: 44px; }
 /* sideways phones: the pace bar gets the free left edge instead of a sliver above the buttons */
 @media (orientation: landscape) and (max-height: 500px) {
-  .pacebar { right: auto; left: calc(var(--safe-l) + 12px); top: 64px !important; bottom: calc(var(--safe-b) + 24px) !important; }
+  .pacebar { right: auto; left: calc(var(--safe-l) + 12px); top: max(64px, calc(var(--hud-b, 0px) + 6px)) !important; bottom: calc(var(--safe-b) + 24px) !important; }
 }
 @media (max-width: 350px) { .hit span { font-size: 18px; } }
 

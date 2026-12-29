@@ -30,7 +30,7 @@ try{
  assert.deepEqual(board().map(r=>[r.n,r.t]),[['Sam Whitcomb',0]],'on the board from the first tee')
  await holeOut(a);await a.locator('.week-board').waitFor();await a.waitForTimeout(2200);await shot(a,'cover');assert.equal(board()[0].t,1);await a.locator('.week-board').waitFor({state:'detached'});await a.waitForTimeout(400);await shot(a,'strip')
  // Riley plays at the same time; both keep their own line
- await page(c);assert.match(await c.locator('.week-table').innerText(),/Sam Whitcomb/);await c.locator('.week-go').tap();await c.locator('.setup .primary').tap({timeout:2500}).catch(()=>{});await c.locator('.hit:not([disabled])').waitFor()
+ await page(c);await c.locator('.week-table tr',{hasText:'Sam Whitcomb'}).waitFor();await c.locator('.week-go').tap();await c.locator('.setup .primary').tap({timeout:2500}).catch(()=>{});await c.locator('.hit:not([disabled])').waitFor()
  assert.equal(await a.locator('.hud').innerText().then(x=>/White/.test(x)),true);await holeOut(c);await c.locator('.week-board').waitFor();await c.waitForTimeout(2200);await shot(c,'cover-small');await fits(c,'.week-board','board after a hole');await c.locator('.hb-go').tap();await c.waitForTimeout(500);await shot(c,'strip-small');assert.deepEqual(board().map(r=>r.n).sort(),['Riley','Sam Whitcomb'])
  // no signal: the hole counts once it's back
  down=true;const before=board().find(r=>r.k==='riley').t;await holeOut(c);await c.waitForTimeout(1200);assert.equal(board().find(r=>r.k==='riley').t,before);down=false;await c.evaluate(()=>dispatchEvent(new Event('online')));for(let i=0;i<30&&board().find(r=>r.k==='riley').t===before;i++)await c.waitForTimeout(300);assert.equal(board().find(r=>r.k==='riley').t,before+1,'sent when the signal came back')
