@@ -56,7 +56,7 @@ export function readCheckpoint(st: KV, owner: string, completed: readonly { id: 
         || !x.holes.every(h => h && (h.score === null || int(h.score, 1, 20)))
         || (x.backNine && (x.mode !== "day" || x.holes.length !== 9))) return null;
     const n = ev ? ev.holes : x.mode !== "day" ? 9 : x.holes.length;
-    if ((n === 3 && !x.dailyDate && awayRound(x.id)?.game !== "road") || x.holes.length < n || !int(x.holeIdx, 0, n - 1)
+    if ((n === 3 && !x.dailyDate && !x.duel && awayRound(x.id)?.game !== "road") || x.holes.length < n || !int(x.holeIdx, 0, n - 1)
         || x.holes[x.holeIdx].score !== null) return null;
     const b = x.ball, s = x.setup, c = x.cond, w = c?.wind;
     if (!okBall(b)
@@ -70,6 +70,13 @@ export function readCheckpoint(st: KV, owner: string, completed: readonly { id: 
 export function writeCheckpoint(st: KV, x: RoundCheckpoint | null): void {
   try { if (x) st.setItem(RESUME_KEY, JSON.stringify(x, (k, v) => k === "shot" && v ? JSON.parse(JSON.stringify(v, (_, n) => typeof n === "number" ? Math.round(n * 1e4) / 1e4 : n)) : v)); else st.removeItem(RESUME_KEY); } catch { /* storage is optional */ }
 }
+const PARK = "newport-parked-round-v1", GO = "newport-go";
+/** A round of your own steps aside while you play a match, and waits on the menu. */
+export function parkRound(st: KV): void { try { const raw = st.getItem(RESUME_KEY); if (raw && !(JSON.parse(raw) as RoundCheckpoint).duel?.code) st.setItem(PARK, raw); } catch { /* nothing to keep */ } }
+export function parkedRound(st: KV, owner: string, completed: readonly { id: string }[]): boolean { try { const raw = st.getItem(PARK); return !!raw && !!readCheckpoint({ getItem: () => raw, setItem: () => {}, removeItem: () => {} }, owner, completed); } catch { return false; } }
+export function unparkRound(st: KV): void { try { const raw = st.getItem(PARK); if (!raw) return; st.setItem(RESUME_KEY, raw); st.removeItem(PARK); sessionStorage.setItem(GO, "1"); } catch { /* stays parked */ } }
+/** True once, right after a parked round was picked up: skip the menu. */
+export function goStraight(): boolean { try { const y = sessionStorage.getItem(GO) === "1"; sessionStorage.removeItem(GO); return y; } catch { return false; } }
 /** Creating a career or signing out mid-round changes who owns the save; the round in progress goes with it. */
 export function moveCheckpoint(st: KV, from: string, to: string): void {
   try { const x = JSON.parse(st.getItem(RESUME_KEY) || "null") as RoundCheckpoint | null; if (x && x.owner === from) writeCheckpoint(st, { ...x, owner: to }); } catch { /* nothing to move */ }

@@ -135,7 +135,7 @@ export function readDuel(x: unknown): Duel | null {
   try {
     const d = x as Duel; if (!d || d.v !== 1 || typeof d.id !== "string" || !/^[a-zA-Z0-9-]{1,80}$/.test(d.id) || !duelId(d.id) || !DUEL_GAMES.some((g) => g.id === d.game) || !int(d.seed, 0, 2 ** 31) || typeof d.course !== "string" || !/^[a-z0-9]{0,20}$/.test(d.course)) return null;
     if (typeof d.back !== "boolean" || typeof d.done !== "boolean" || !["shot", "hole", "own"].includes(d.by) || (d.hide !== undefined && typeof d.hide !== "boolean") || !Array.isArray(d.players) || d.players.length < 2 || d.players.length > 4 || (d.game === "match" && d.players.length !== 2)) return null;
-    const n = d.players[0].holes?.length; if (n !== 9 && n !== 18) return null;
+    const n = d.players[0].holes?.length; if (n !== 3 && n !== 9 && n !== 18) return null;
     for (const p of d.players) {
       if (typeof p.name !== "string" || p.name.length > 14 || !int(p.tee, 0, TEES.length - 1) || !int(p.diff, 0, DIFFS.length - 1) || !int(p.carry, 0, 340) || !Array.isArray(p.holes) || p.holes.length !== n) return null;
       if (!p.holes.every((h) => h && (h.score === null || int(h.score, 1, 20)) && (h.putts === null || int(h.putts, 0, 20)) && flag(h.fir) && flag(h.gir)) || (p.ball !== null && !okBall(p.ball))) return null;

@@ -62,8 +62,8 @@ export async function flushOut(skip = ""): Promise<void> {
 const KEY = "newport-h2h-v1";
 export interface Match { code: string; seat: number; vs: string; at: number; done: boolean; /** The final result has been looked at. */ seen?: boolean; next?: string; /** How it ended. */ line?: string; }
 /** Matches this phone is in, newest first. */
-export function matches(): Match[] { try { const x = JSON.parse(localStorage.getItem(KEY) || "[]") as Match[]; return Array.isArray(x) ? x.filter((m) => m && okCode(m.code) && [0, 1, 2, 3].includes(m.seat) && typeof m.vs === "string").slice(0, 12) : []; } catch { return []; } }
-export function noteMatch(m: Match): void { try { localStorage.setItem(KEY, JSON.stringify([m, ...matches().filter((x) => x.code !== m.code)].slice(0, 12))); } catch { /* the code still opens it */ } }
+export function matches(): Match[] { try { const x = JSON.parse(localStorage.getItem(KEY) || "[]") as Match[]; return Array.isArray(x) ? x.filter((m) => m && okCode(m.code) && [0, 1, 2, 3].includes(m.seat) && typeof m.vs === "string").slice(0, 24) : []; } catch { return []; } }
+export function noteMatch(m: Match): void { try { localStorage.setItem(KEY, JSON.stringify([m, ...matches().filter((x) => x.code !== m.code)].slice(0, 24))); } catch { /* the code still opens it */ } }
 /** Changes one match without moving it up the list. */
 export const patchMatch = (code: string, to: Partial<Match>): void => { try { localStorage.setItem(KEY, JSON.stringify(matches().map((x) => x.code === code ? { ...x, ...to } : x))); } catch { /* optional */ } };
 /** Plays it again. Whoever taps first makes the match; the other phone finds it from the old one. */
@@ -87,5 +87,20 @@ export function records(): Tab[] {
   return [...m.values()].sort((a, b) => b.w + b.l + b.t - a.w - a.l - a.t);
 }
 export const dropMatch = (code: string): void => { try { localStorage.setItem(KEY, JSON.stringify(matches().filter((x) => x.code !== code))); } catch { /* optional */ } };
+/** Matches and record as text, to travel with a signed-in profile. */
+export const packStore = (): string => JSON.stringify({ m: matches(), r: book() });
+export function mergeStore(text: string | undefined): void {
+  try {
+    const x = JSON.parse(text || "{}") as { m?: Match[]; r?: Book }, all = new Map(matches().map((m) => [m.code, m]));
+    for (const m of Array.isArray(x.m) ? x.m : []) { if (!m || !okCode(m.code) || ![0, 1, 2, 3].includes(m.seat) || typeof m.vs !== "string") continue; const h = all.get(m.code); all.set(m.code, h ? { ...m, ...h, done: h.done || !!m.done, seen: h.seen || !!m.seen } : m); }
+    localStorage.setItem(KEY, JSON.stringify([...all.values()].sort((a, b) => b.at - a.at).slice(0, 24))); if (x.r && typeof x.r === "object" && !Array.isArray(x.r)) localStorage.setItem(REC, JSON.stringify({ ...x.r, ...book() }));
+  } catch { /* what's on this phone stays */ }
+}
+const NAME = "newport-guest-name", A = ["Lucky", "Sandy", "Breezy", "Mighty", "Sunny", "Dusty", "Swift", "Merry", "Rusty", "Salty", "Jolly", "Misty", "Lefty", "Speedy", "Clutch", "Smooth"], B = ["Wedge", "Putter", "Birdie", "Divot", "Mulligan", "Bogey", "Driver", "Fairway", "Bunker", "Eagle", "Tee", "Caddie", "Spike", "Chip", "Hook", "Slice"];
+/** A name for someone who hasn't made one, kept so friends see the same name every time. */
+export function guestName(): string {
+  try { const had = localStorage.getItem(NAME); if (had) return had; } catch { /* a fresh one each time */ }
+  const r = crypto.getRandomValues(new Uint32Array(2)); let n = `${A[r[0] % 16]} ${B[r[1] % 16]}`; if (n.length > 14) n = `${A[r[0] % 16]} Birdie`; if (n.length > 14) n = "Lucky Birdie"; try { localStorage.setItem(NAME, n); } catch { /* optional */ } return n;
+}
 /** How long to wait before looking again: quick while a match is moving, slower when nobody is there. */
 export const pollGap = (quietMs: number): number => quietMs < 120_000 ? 2500 : quietMs < 600_000 ? 8000 : 20_000;

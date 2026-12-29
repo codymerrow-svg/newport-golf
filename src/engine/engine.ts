@@ -16,7 +16,7 @@ export function initEngine(course: CourseRaw, random?: () => number): void {
   COURSE = course; aimMemo.clear(); AWAY.clear(); awayId = "";
   const o = course.H[0]?.o; HOME = makeWorld("", course, course.H.length === 18 && Math.abs(o[0] - 129.9) < 0.1 && Math.abs(o[1] + 230.6) < 0.1 ? LAND as unknown as Land : null);
   GEOS = DAY_GEOS = COURSE.H.map((h) => buildGeo(h)); NIGHT_GEOS = [];
-  fixGreens(); fixTees(); fixPins(); clearCorridors();
+  fixGreens(); fixTees(); markGold(); fixPins(); clearCorridors();
   if (random) rng = random;
 }
 export function getGeos(): Geo[] { return GEOS; }
@@ -1140,6 +1140,9 @@ function fixTees(): void {
     const yd = g.hole.yd.slice(); yd[f.tee] = f.target; g.hole.yd = yd;
   }
 }
+// Gold tees Cody marked on the map himself (12/28/2026): the middle of each mapped box, or the spot he circled on 3, which has none.
+const GOLD_SPOTS: Record<number, Pt> = { 2: [-47.3, 140], 3: [80, 116], 5: [53.2, 91.7], 6: [-22.8, 75.6], 7: [15.5, 46], 11: [18.8, 93.3], 12: [-7.5, 81.2], 14: [10.2, 108.4], 15: [-46.7, 68.8], 18: [-33.2, 79.9] };
+function markGold(): void { if (DAY_GEOS.length !== 18) return; for (const [n, p] of Object.entries(GOLD_SPOTS)) { const g = DAY_GEOS[+n - 1], tf = g.hole.tf ? g.hole.tf.slice() : [null, null, null]; tf[2] = p; g.hole.tf = tf; } }
 /** Where a tee shot starts: the corrected tee box if there is one, else the card yardage along the centre line. */
 export function teeSpot(g: Geo, teeIdx: number): Pt { const f = g.hole.tf?.[teeIdx]; return f ? [f[0], f[1]] : teePos(g, g.hole.yd[teeIdx]); }
 
