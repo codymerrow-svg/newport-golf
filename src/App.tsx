@@ -836,7 +836,9 @@ export default function App() {
     if (completedRound) clearResume();
   };
 
-  const startNight = () => {
+  /** Starting something new from the menu while a round of your own is half done: that round waits on the menu instead of vanishing. */
+  const keepMine = () => { if (home && !finishedScore && (!!resumeHole.current || holes.some((x) => x.score !== null) || ball.strokes > 0) && !event && !duel && !roadEv && !maj && !inv) parkRound(storage()); };
+  const startNight = () => { keepMine();
     clearResume();
     if (event) endEvent();
     setFinishedScore(null); setFrozen(false); setBackNine(false); setTrial(false); setCourseMode(true); setNight(true); setSeed(Math.floor(Math.random() * 1e9)); setHoles(emptyHoles());
@@ -844,14 +846,14 @@ export default function App() {
     setChip({ text: `Glow Golf: 9 crossover holes under the lights, par ${getGeos().reduce((t, g) => t + g.hole.par, 0)}. Holes 2–4 are dark tonight.`, key: Date.now() });
   };
   const leaveNight = () => { if (!night && !tiger && !duel?.map) return; setCourseMode(false); setNight(false); setFrozen(false); setChip(null); };
-  const startQuick = (n: 9 | 18, back: boolean) => {
+  const startQuick = (n: 9 | 18, back: boolean) => { keepMine();
     clearResume();
     betweenGo.current = null; setBetween(null);
     if (event) endEvent(); leaveNight(); setChip(null); setFinishedScore(null); setCourseMode(false); setBackNine(back); setTrial(false); setHomeMenu("main");
     setHoles(n === 9 ? emptyHoles().slice(0, 9) : emptyHoles()); roundId.current = (n === 9 ? (back ? "back9-" : "front9-") : "") + Math.random().toString(36).slice(2);
     setHoleIdx(0); setBall(freshBall(holeCtx(back ? 9 : 0, teeIdx))); setSheet(null);
   };
-  const startArcade = (id:number) => {
+  const startArcade = (id:number) => { keepMine();
     const mode=arcade[id];
     startQuick(9,false);
     roundId.current="arcade-"+id+"-"+Math.random().toString(36).slice(2);
@@ -862,7 +864,7 @@ export default function App() {
     setBall(b); setS(autoSetup(first,b,challengeBag(bagToClubs(prof.bag),id),wind,diff));
     setChip({text:mode.detail,key:Date.now()});
   };
-  const startSpecial = (kind: "nwp28"|"sugar"|"hz30", index: number) => {
+  const startSpecial = (kind: "nwp28"|"sugar"|"hz30", index: number) => { keepMine();
     startQuick(kind==="sugar"?9:18,false);
     if(kind!=="sugar") setCourseMode(kind==="hz30" ? 3 : index);
     roundId.current = kind+"-"+index+"-"+Math.random().toString(36).slice(2);
@@ -870,7 +872,7 @@ export default function App() {
     setBall(freshBall(holeCtx(0,teeIdx)));
     setChip({text:kind==="sugar"?schools[index][3]:kind==="hz30"?"The $1 million makeover. Watch for tall golden grass: it costs you distance.":routes[index].detail,key:Date.now()});
   };
-  const startVersus = (kind: VersusKind, i: number) => {
+  const startVersus = (kind: VersusKind, i: number) => { keepMine();
     const v = versus(`${kind}-${i}-x`)!; startQuick(v.holes, false);
     roundId.current = `${kind}-${i}-${Math.random().toString(36).slice(2)}`;
     setSeed(Math.floor(Math.random() * 1e9)); setBall(freshBall(holeCtx(0, teeIdx)));
@@ -878,7 +880,7 @@ export default function App() {
   };
   const [awayAt, setAwayAt] = useState<AwayCourse>(AWAY[0]), awayBack = useRef<"quick" | "bonus">("bonus"), fromMap = useRef(false), [mapBar, setMapBar] = useState(false); // the menu Play Away was opened from
   useEffect(() => setMapBar(false), [homeMenu]);
-  const startAway = (c: AwayCourse, game: AwayGame, foe: number, layout: AwayLayout) => {
+  const startAway = (c: AwayCourse, game: AwayGame, foe: number, layout: AwayLayout) => { keepMine();
     const id = awayId(c.id, game, foe, layout), r = awayRound(id); if (!r) return;
     startQuick(18, false); if (!teeOffAway(r)) { setChip({ text: "That course didn't load. Try again.", key: Date.now() }); return; }
     setIntro(false); setHoles(emptyHoles()); setLadies(false);
@@ -929,23 +931,23 @@ export default function App() {
     else if (id.startsWith("front9-")) startQuick(9, false); else if (id.startsWith("back9-")) startQuick(9, true); else startQuick(18, false);
   };
   const againLabel = () => { if (finishedScore && majorRound(finishedScore.again)) { const st = loadMajor(), n = st ? majorBoard(st).next : null; return n === null ? "See the final board" : `Play round ${n + 1}`; } const v = finishedScore ? invite(finishedScore.again) : null; if (!v?.season) return "Play again"; const n = seasonOf(v).next; return n === null ? "See the season" : `Play round ${n}`; };
-  const startTour = (i: number) => {
+  const startTour = (i: number) => { keepMine();
     startQuick(18, false); setCourseMode("tiger");
     roundId.current = "tour-" + i + "-" + Math.random().toString(36).slice(2);
     setSeed(Math.floor(Math.random() * 1e9)); setBall(freshBall(holeCtx(0, teeIdx)));
     setChip({ text: `${tourEvent(roundId.current)}. 40 players, Black tees.`, key: Date.now() });
   };
-  const startTrial = () => {
+  const startTrial = () => { keepMine();
     startQuick(18, false); setTrial(true); setCourseMode(ROUTE_2027); roundId.current = "hz27-0-" + Math.random().toString(36).slice(2);
     setBall(freshBall(holeCtx(9, teeIdx)));
     setChip({ text: "Horizon Golf 2027: shorter forward tees and better sand. The back nine plays first.", key: Date.now() });
   };
-  const startFrozen = () => {
+  const startFrozen = () => { keepMine();
     startNight(); setFrozen(true); setCourseMode("frozen");
     roundId.current = "frozen-" + Math.random().toString(36).slice(2, 8);
     setChip({ text: `Frozen Open · 2027 Newport Winter Carnival: 9 holes on snow, par ${frozenGeos().reduce((t, g) => t + g.hole.par, 0)}. Greens are covered for winter, so you putt on ice.`, key: Date.now() });
   };
-  const startEvent = (ev: Event | DailyEvent) => {
+  const startEvent = (ev: Event | DailyEvent) => { keepMine();
     if ("dateKey" in ev && golfer.done.includes(dailyKey(ev.dateKey))) return;
     clearResume();
     setFinishedScore(null); leaveNight(); setCourseMode(false); // a PGA Tour round leaves the black-tee course loaded
@@ -1606,7 +1608,7 @@ export default function App() {
         const brandId = single || homeMenu === "arcade" || homeMenu === "compete" || homeMenu === "tour" || homeMenu === "away" ? homeMenu : subGame ? "compete" : homeMenu === "schools" ? "sugar" : homeMenu === "routes" || homeMenu === "horizon" ? "horizon" : "", brand = brandId ? modeById(brandId) : null;
         const items: { label: string; tip: string; act: () => void; mark?: string; mode?: string }[] = [
           ...(inProgress ? [{ label: duel?.week ? `Finish my ${cupIn ? "tournament" : "weekly"} round` : duel?.code ? "Continue match" : resumeHole.current ? "Resume round" : "Continue", tip: night ? `Back to ${roundLabel}.` : event ? `Back to ${event.name}.` : `Back to ${duel ? (duel.code ? 'your match' : 'your round with friends') : challenge?.name ?? (special.title || away?.course.name || "your round")} on hole ${courseHoleIdx + 1}.`, act: go(() => setSheet(null)) }] : []),
-          ...(homeMenu === "main" && (!inProgress || !!duel?.code) && parkedRound(storage(), login?.id ?? "", save.rounds) ? [{ label: "My own round", tip: "Pick up the round you left to play a match.", act: () => { unparkRound(storage()); location.reload(); } }] : []),
+          ...(homeMenu === "main" && (!inProgress || !!duel?.code) && parkedRound(storage(), login?.id ?? "", save.rounds) ? [{ label: "My own round", tip: "Pick up the round you left.", act: () => { unparkRound(storage()); location.reload(); } }] : []),
           ...(homeMenu==="arcade" ? [
             ...arcade.map((a,i)=>({label:a.name,tip:a.detail,mark:["shuffle","pinhunt","birdie","upstream"][i],act:go(()=>startArcade(i))})),
             {label:"‹ Back",tip:"Bonus",act:()=>setHomeMenu("bonus")},
