@@ -6,7 +6,8 @@
 import { nameKey, type CareerLogin } from "./career";
 
 const BASE = "https://firestore.googleapis.com/v1/projects/newport-golf/databases/(default)/documents", ROOT = "projects/newport-golf/databases/(default)/documents";
-export interface Card { name: string; level: number; title: string; hcp: number | null; best: number | null; avg: number | null; rounds: number; fir: number | null; gir: number | null; last: { label: string; toPar: number; date: string } | null; }
+import type { SignSent } from "./sign";
+export interface Card { name: string; level: number; title: string; hcp: number | null; best: number | null; avg: number | null; rounds: number; fir: number | null; gir: number | null; last: { label: string; toPar: number; date: string } | null; /** Their call sign and strip color. */ sg?: SignSent; bd?: number; }
 export interface Friend { key: string; name: string; card: string; }
 export interface Ask { key: string; name: string; card: string; id: string; }
 interface Box { v: 1; priv: JsonWebKey; pub: JsonWebKey; epoch: number; friends: Friend[]; sent: { key: string; name: string }[]; asks: Ask[]; since: string; /** Matches friends have invited this player to. */ plays?: Play[]; }

@@ -3,10 +3,11 @@
 import { dist, TEES, type BallState, type HoleRec, type Pt, type ShotResult } from "./engine/engine";
 import { DIFFS, fmtToPar } from "./game";
 import { okBand, type Band } from "./bands";
+import type { SignSent } from "./sign";
 import { okBall, okResult } from "./resume";
 
 export type DuelGame = "stroke" | "match" | "skins";
-export interface DuelPlayer { name: string; tee: number; diff: number; /** Driver carry, or 0 for the bag on this phone. */ carry: number; holes: HoleRec[]; ball: BallState | null; /** Shot tracer color, by number. */ tr?: number; /** The last quick line they sent: which one, and how many they have sent. */ say?: { i: number; t: number }; /** First and second choice of scoreboard color. */ band?: Band; /** The name they are signed in with, so a friend can be added afterwards. */ who?: string; /** When they last joined or hit a shot, by the server's clock. */ at?: number; /** Out of the match: they quit, or let seven days go by. */ out?: "quit" | "late"; }
+export interface DuelPlayer { name: string; tee: number; diff: number; /** Driver carry, or 0 for the bag on this phone. */ carry: number; holes: HoleRec[]; ball: BallState | null; /** Shot tracer color, by number. */ tr?: number; /** The last quick line they sent: which one, and how many they have sent. */ say?: { i: number; t: number }; /** First and second choice of scoreboard color. */ band?: Band; /** Their call sign, by number. */ sg?: SignSent; /** The name they are signed in with, so a friend can be added afterwards. */ who?: string; /** When they last joined or hit a shot, by the server's clock. */ at?: number; /** Out of the match: they quit, or let seven days go by. */ out?: "quit" | "late"; }
 export interface DuelShot { n: number; by: number; hole: number; strokes: number; text: string; r: ShotResult; }
 export interface Duel {
   v: 1; id: string; game: DuelGame; seed: number; /** "" is Newport. */ course: string; /** Newport after the 2030 makeover. */ map?: 2030; back: boolean;
@@ -109,7 +110,7 @@ export function mergeOwn(mine: Duel, server: Duel, seat: number): { d: Duel; ahe
 /** The same match again, everyone already in their seats. Whoever teed off second goes first. */
 export function rematchOf(d: Duel, code: string, seed: number): Duel {
   const order = d.players.map((_, i) => i).reverse(), n = d.players[0].holes.length;
-  return { ...newDuel({ id: d.id.replace(/h2h-?[A-Za-z0-9]+$/, (x) => (x.startsWith("h2h-") ? "h2h-" : "h2h") + code), game: d.game, seed, course: d.course, back: d.back, by: d.by, ...(d.map ? { map: d.map } : {}), ...(d.hide ? { hide: true } : {}), players: d.players.map((p) => ({ ...newPlayer(p.name, p.tee, p.diff, p.carry, n), ...(p.band ? { band: p.band } : {}), ...(p.tr !== undefined ? { tr: p.tr } : {}), ...(p.who ? { who: p.who } : {}) })) }), order, turn: order[0], code };
+  return { ...newDuel({ id: d.id.replace(/h2h-?[A-Za-z0-9]+$/, (x) => (x.startsWith("h2h-") ? "h2h-" : "h2h") + code), game: d.game, seed, course: d.course, back: d.back, by: d.by, ...(d.map ? { map: d.map } : {}), ...(d.hide ? { hide: true } : {}), players: d.players.map((p) => ({ ...newPlayer(p.name, p.tee, p.diff, p.carry, n), ...(p.band ? { band: p.band } : {}), ...(p.sg ? { sg: p.sg } : {}), ...(p.tr !== undefined ? { tr: p.tr } : {}), ...(p.who ? { who: p.who } : {}) })) }), order, turn: order[0], code };
 }
 export type Result = "w" | "l" | "t";
 /** How this phone's player did against each friend in a finished round. */
@@ -167,6 +168,7 @@ export function readDuel(x: unknown): Duel | null {
     if (typeof d.back !== "boolean" || typeof d.done !== "boolean" || !["shot", "hole", "own"].includes(d.by) || (d.hide !== undefined && typeof d.hide !== "boolean") || !Array.isArray(d.players) || d.players.length < 2 || d.players.length > 4 || (d.game === "match" && d.players.length !== 2)) return null;
     const n = d.players[0].holes?.length; if (n !== 3 && n !== 9 && n !== 18) return null;
     for (const p of d.players) {
+      if (p.sg !== undefined && !(p.sg && int(p.sg.c, 0, 999) && int(p.sg.p, 0, 99) && int(p.sg.a, 0, 99) && p.sg.k && typeof p.sg.k === "object")) delete p.sg; // a damaged call sign never stops a match
       if (typeof p.name !== "string" || p.name.length > 14 || !int(p.tee, 0, TEES.length - 1) || !int(p.diff, 0, DIFFS.length - 1) || !int(p.carry, 0, 340) || !Array.isArray(p.holes) || p.holes.length !== n) return null;
       if (!p.holes.every((h) => h && (h.score === null || int(h.score, 1, 20)) && (h.putts === null || int(h.putts, 0, 20)) && flag(h.fir) && flag(h.gir)) || (p.ball !== null && !okBall(p.ball)) || (p.say !== undefined && !(p.say && int(p.say.i, 0, 39) && int(p.say.t, 1, 1e6))) || (p.band !== undefined && !okBand(p.band)) || (p.tr !== undefined && !int(p.tr, 0, 99)) || (p.who !== undefined && (typeof p.who !== "string" || p.who.length > 20)) || (p.at !== undefined && !int(p.at, 0, 1e14)) || (p.out !== undefined && p.out !== "quit" && p.out !== "late")) return null;
     }

@@ -7,6 +7,7 @@ import { useEffect, useRef } from "react";
 import {
   Club, BallState, Pt, Wind, ShotResult, View, Geo, Lie, lieAt,
   airPoint, treeAt, inFlight, computeView, decodeTrees, dispersionInfo, rolloutInfo, treeRisk, rollPutt, dist, PUTT_CAP, dayGeos, toWorld, toFrame,
+  land,
 } from "./engine/engine";
 import { HoleCtx, Setup, lieForShot, puttTarget, Diff } from "./game";
 import { drawFlow } from "./flow";
@@ -407,7 +408,7 @@ export default function MapCanvas(p: Props) {
       ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx, cy - 26 - CUP); ctx.stroke();
       if (!cloth.current) drawFlag(ctx, [cx, cy - 26 - CUP], flagColor, air, 12, 0); // the moving one is drawn by Ambient
     }
-    stageRef.current = { W, H, dpr, s: v.s, key, g: P.h.g, green, night: !!P.night, frozen: !!P.frozen, toWorld: shot ? (x, y) => turn([v.cx + (x - W / 2) / v.s, v.cy - (y - H / 2) / v.s], ta, -1) : toWorld, flag: rolled && dist(rolled, P.h.cup) < 2.5 ? null : [cx, cy - 26 - CUP], color: flagColor, air, mph: P.wind.mph, gust: Math.max(P.wind.mph, P.gust ?? 0) };
+    stageRef.current = { W, H, dpr, s: v.s, key, g: P.h.g, green, night: !!P.night, frozen: !!P.frozen, toWorld: shot ? (x, y) => turn([v.cx + (x - W / 2) / v.s, v.cy - (y - H / 2) / v.s], ta, -1) : toWorld, flag: rolled && dist(rolled, P.h.cup) < 2.5 ? null : [cx, cy - 26 - CUP], color: flagColor, air, mph: P.wind.mph, gust: Math.max(P.wind.mph, P.gust ?? 0), sky: land(P.h.g.w)?.patch?.worlds[P.h.g.hole.n - 1]?.wx.k };
 
     let puttSmoothing = false;
     if (!F && !ball.holed && !P.still) {

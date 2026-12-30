@@ -156,7 +156,7 @@ export function mulberry(seed: number): () => number { let a = seed >>> 0; retur
 // and falls back to its own tree squares.
 export interface Land { x0: number; y0: number; w?: number; h?: number; img?: string; bloom?: number; tv?: number; trees: string[]; cart: Pt[][]; roads: [number, Pt[]][]; bld: Pt[][]; park: Pt[][]; streams: Pt[][]; ob: Pt[]; stakes: Pt[]; look?: Look30; patch?: Patch; }
 /** Patchwork Planet: a grid of invented worlds, one hole in each. Colors: fairway, green, sand, water, its edge, path. */
-export interface PatchWorld { name: string; f: string; g: string; b: string; w: string; e: string; p: string; }
+export interface PatchWorld { name: string; f: string; g: string; b: string; w: string; e: string; p: string; /** Its weather: kind, name, wind, degrees and ground. */ wx: { k: string; n: string; mph: [number, number]; t: number; s: "Soft" | "Normal" | "Firm" }; }
 export interface Patch { cw: number; ch: number; cols: number; rows: number; seams: Pt[][]; paths: Pt[][]; worlds: PatchWorld[]; }
 /** Extras drawn on the Horizon 2030 map, in course yards. */
 export interface Look30 { tall: Pt[][]; walls: Pt[][]; rocks: [Pt, number][]; bridges: [Pt, Pt][]; }

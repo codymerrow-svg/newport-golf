@@ -1,0 +1,24 @@
+/* Lettering for the calling cards. Each file holds only the letters its phrase uses. SIL Open Font License, see public/licenses/card-fonts.txt. */
+@font-face { font-family: "card-pacifico"; src: url(./cards/pacifico.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: "card-mr-dafoe"; src: url(./cards/mr-dafoe.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: "card-bangers"; src: url(./cards/bangers.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: "card-rye"; src: url(./cards/rye.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: "card-titan-one"; src: url(./cards/titan-one.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: "card-lobster"; src: url(./cards/lobster.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: "card-mountains-of-christmas"; src: url(./cards/mountains-of-christmas.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: "card-racing-sans-one"; src: url(./cards/racing-sans-one.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: "card-saira-stencil-one"; src: url(./cards/saira-stencil-one.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: "card-creepster"; src: url(./cards/creepster.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: "card-limelight"; src: url(./cards/limelight.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: "card-knewave"; src: url(./cards/knewave.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: "card-abril-fatface"; src: url(./cards/abril-fatface.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: "card-pirata-one"; src: url(./cards/pirata-one.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: "card-metal-mania"; src: url(./cards/metal-mania.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: "card-cinzel-decorative"; src: url(./cards/cinzel-decorative.woff2) format("woff2"); font-display: swap; }
+.bn{display:block;width:100%;height:100%}
+.bn .bspin{animation:lsp 60s linear infinite}
+.bn .btw{animation:ltw 2.600s ease-in-out infinite}
+.bn .bfl{transform-origin:0 150px;animation:lfl 1.100s ease-in-out infinite alternate}
+.bn .bgl{animation:bgl 2.800s ease-in-out infinite}
+@keyframes bgl{50%{opacity:.6}}
+@media (prefers-reduced-motion:reduce){.bn *{animation:none!important}}

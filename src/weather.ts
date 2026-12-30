@@ -1,7 +1,8 @@
 // Weather for a hole. Supports Simulated Newport profiles (consistent compass wind),
 // saved NWS hourly forecast ("live"), Calm mode, and deterministic seeded Daily 3 / Season rounds.
-import { COURSE, Geo, Wind } from "./engine/engine";
+import { COURSE, Geo, land, Wind } from "./engine/engine";
 import {
+  SURFACE_MULTIPLIERS,
   SurfaceCondition,
   WeatherMode,
   WeatherProfileId,
@@ -45,6 +46,13 @@ function savedNow(): { mph: number; dir: number; tempF: number; hourLabel: strin
  * - mode="live" (default when omitted for backwards compatibility): uses saved NWS forecast if current hour is covered, else simulated Newport weather.
  * - mode="simulated": uses consistent compass-wind simulated Newport weather.
  */
+/** Patchwork Planet: every world makes its own weather, whatever the sky is doing at home. */
+function worldWeather(g: Geo, seed: number | string, holeIdx: number): Conditions | null {
+  const x = land(g.w)?.patch?.worlds[g.hole.n - 1]?.wx; if (!x) return null;
+  let q = 7; for (const c of `${seed}|${holeIdx}`) q = (q * 31 + c.charCodeAt(0)) >>> 0; q ^= q >>> 13; q = Math.imul(q, 0x5bd1e995) >>> 0;
+  const lo = x.mph[0], hi = x.mph[1], mph = Math.round(lo + (hi - lo) * .7 * ((q >>> 8) % 100) / 100), gustMph = Math.min(hi, mph + Math.ceil((hi - lo) * .3)), fromDeg = q % 360, range = `${mph}–${gustMph} mph`;
+  return { wind: compassWindForHole(fromDeg, mph, x.t, g, SURFACE_MULTIPLIERS[x.s]), mph, gustMph, windRangeLabel: range, fromDeg, tempF: x.t, surface: x.s, profileId: "calm", profileName: x.n, dampLinger: false, source: "simulated", label: `${x.n}: ${x.t}°F, wind ${range}, ${x.s === "Soft" ? "soft" : x.s === "Firm" ? "firm" : "normal"} ground`, hudShort: `${range} · ${x.n}` };
+}
 export function conditionsFor(
   g: Geo,
   seed: number | string,
@@ -53,6 +61,7 @@ export function conditionsFor(
   mode: WeatherMode = "live",
   strokeIdx = 0
 ): Conditions {
+  const there = worldWeather(g, seed, holeIdx); if (there) return there;
   if (!fixed && mode === "calm") {
     const st = getCalmWeather();
     return {

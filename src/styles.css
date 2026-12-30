@@ -12,7 +12,7 @@ button:disabled { opacity: 0.4; }
 .boot { padding: 24px; }
 
 /* the play screen owns the viewport, never scrolls */
-.app { position: fixed; inset: 0; height: 100dvh; overflow: hidden; user-select: none; -webkit-user-select: none; }
+.app { position: fixed; inset: 0; height: 100dvh; overflow: hidden; overflow: clip; user-select: none; -webkit-user-select: none; }
 .map { position: absolute; inset: 0; touch-action: none; scroll-padding: var(--safe-t) 0 var(--safe-b); } /* MapCanvas reads the resolved safe area from here */
 .map canvas { display: block; }
 

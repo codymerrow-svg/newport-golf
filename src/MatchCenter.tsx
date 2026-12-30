@@ -54,5 +54,5 @@ export function MatchCenter({ cup, live: cupLive, back, go, asks, states, plays,
       <RecordList rows={records()} />
     </div>
     <footer><button type="button" className="mc-big" onClick={() => setAdding(true)}>New match</button>
-      <nav>{([["join", "Join"], ["friends", "Friends"], ["pass", "One phone"], ["band", "Colors"]] as const).map(([to, l]) => <button key={to} type="button" aria-label={to === "friends" && asks ? `Friends, ${asks} waiting for your answer` : l} onClick={() => go(to)}><Icon k={to} /><span>{l}</span>{to === "friends" && asks > 0 && <i>{asks}</i>}</button>)}</nav></footer></div>;
+      <nav>{([["join", "Join"], ["friends", "Friends"], ["pass", "One phone"], ["band", "Call sign"]] as const).map(([to, l]) => <button key={to} type="button" aria-label={to === "friends" && asks ? `Friends, ${asks} waiting for your answer` : l} onClick={() => go(to)}><Icon k={to} /><span>{l}</span>{to === "friends" && asks > 0 && <i>{asks}</i>}</button>)}</nav></footer></div>;
 }

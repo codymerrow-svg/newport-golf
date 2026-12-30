@@ -11,6 +11,7 @@ import { CoursePick, HZ30, PlaceButton } from "./CoursePick";
 import { loadCup } from "./cup";
 import { pickedTracer } from "./tracer";
 import { BandPick, BANDS, bandsOf, myBand, okBand, setMyBand, type Band } from "./bands";
+import { countMatch, sentSign, stripsOf, WinnerCard } from "./sign";
 import { lineOf, muted, SAY, setMuted } from "./say";
 import { fmtDate } from "./season";
 import { nameKey } from "./career";
@@ -44,7 +45,7 @@ const CARRY = Array.from({ length: 21 }, (_, i) => 120 + i * 10);
 
 interface Row { name: string; tee: number; diff: number; carry: number; band?: Band; }
 const Swatch = ({ c, on, go, label }: { c: number; on: boolean; go: () => void; label: string }) => <button type="button" className="band-sw" style={{ background: BANDS[c][1] }} aria-expanded={on} aria-label={label} onClick={go} />;
-const mineBand = (): { band?: Band; tr?: number } => { const b = myBand(), tr = pickedTracer(); return { ...(b ? { band: b } : {}), ...(tr ? { tr } : {}) }; };
+const mineBand = (): { band?: Band; tr?: number; sg: ReturnType<typeof sentSign> } => { const b = myBand(), tr = pickedTracer(); return { ...(b ? { band: b } : {}), ...(tr ? { tr } : {}), sg: sentSign() }; };
 const bandOf = (r: Row, i: number): Band => r.band ?? (i === 0 ? myBand() : undefined) ?? [[0, 4], [4, 6], [6, 9], [9, 0]][i] as Band;
 const lastRows = (): Row[] => { try { const x = JSON.parse(localStorage.getItem(KEY) || "[]") as Row[]; return Array.isArray(x) && x.length >= 2 && x.length <= 4 && x.every((r) => r && typeof r.name === "string" && [0, 1, 2].includes(r.tee) && [0, 1, 2, 3].includes(r.diff) && (r.carry === 0 || CARRY.includes(r.carry)) && (r.band === undefined || okBand(r.band))) ? x : []; } catch { return []; } };
 
@@ -119,11 +120,16 @@ function matchLine(d: Duel): string {
 }
 const pars0 = (d: Duel): number[] => { const g = (d.course ? awayGeos(d.course) : dayGeos()).map((x) => x.hole.par), o = d.course ? awayRound(d.id)?.order ?? [] : d.players[0].holes.map((_, i) => (d.back ? 9 : 0) + i); return o.map((i) => g[i] ?? 4); };
 
+/** Calling cards earned from a finished match. Safe to run twice. */
+function noteCards(d: Duel): void {
+  if (!d.code || !d.done || d.seat === undefined || d.players[d.seat].out) return; const pars = pars0(d), me = d.players[d.seat], full = (p: Duel["players"][number]) => !!p.name && !p.out && p.holes.every((h) => h.score !== null);
+  const by = d.game === "stroke" && full(me) ? Math.max(0, ...d.players.filter((p) => p !== me && full(p)).map((p) => toParOf(p, pars) - toParOf(me, pars))) : 0; countMatch(d.code, by, d.game === "skins" ? tally(d, pars).skins[d.seat] : 0);
+}
 /** One line of a match's scoreboard. */
 export interface MatchRow { n: string; c: string; me: boolean; info: string; s: string; }
 export interface MatchState { /** Days left, if it's getting close. */ note: string; about: string; rows: MatchRow[]; code: string; vs: string; line: string; own: boolean; at: number; done: boolean; joined: boolean; /** What it wants from this player, if anything. */ wants: "" | "turn" | "play" | "result"; }
 function rowsOf(d: Duel): MatchRow[] {
-  const own = d.by === "own", pars = pars0(d), v = visible(d), t = tally(v, pars), me = d.seat ?? 0, secret = !!d.hide && !d.done, col = bandsOf(d);
+  const own = d.by === "own", pars = pars0(d), v = visible(d), t = tally(v, pars), me = d.seat ?? 0, secret = !!d.hide && !d.done, col = stripsOf(d);
   return (secret ? d.players.map((_, i) => i) : ranked(v, t, pars)).filter((i) => d.players[i].name).map((i) => { const p = d.players[i], h = holeNow(d, i); return { n: p.name, c: col[i], me: i === me, info: d.done || p.out ? "" : own ? h ? `on ${h}` : "Done" : i === d.turn ? "up next" : "", s: secret && i !== me ? "–" : secret ? fmtToPar(toParOf(p, pars)) : standingOf(v, t, i, pars) }; });
 }
 const aboutOf = (d: Duel): string => `${DUEL_GAMES.find((g) => g.id === d.game)?.name ?? "Match"}, ${duelPlace(d)}`;
@@ -132,7 +138,7 @@ export async function matchStates(skip = ""): Promise<MatchState[]> {
   await flushOut(skip).catch(() => {}); const out: MatchState[] = [], day = 864e5;
   for (const m of matches().filter((x) => !x.done || !x.seen || !x.next && Date.now() - x.at < 3 * day).slice(0, 16)) try {
     const s0 = await pull(m.code); if (!s0) continue; const since = Date.parse(s0.ver), s = await settleLate(s0), d = seated(s.d, m.seat), gone = d.done || !!d.players[m.seat].out; if (d.course) await loadAway(d.course); const vs = othersOf(d) || m.vs;
-    if (d.done) { noteResult(m.code, resultsFor(d, pars0(d))); patchMatch(m.code, { vs, done: true, next: d.next, line: matchLine(d) }); if (d.next && !matches().some((x) => x.code === d.next)) noteMatch({ code: d.next, seat: m.seat, vs, at: Date.now(), done: false }); }
+    if (d.done) { noteResult(m.code, resultsFor(d, pars0(d))); noteCards(d); patchMatch(m.code, { vs, done: true, next: d.next, line: matchLine(d) }); if (d.next && !matches().some((x) => x.code === d.next)) noteMatch({ code: d.next, seat: m.seat, vs, at: Date.now(), done: false }); }
     else if (vs !== m.vs) patchMatch(m.code, { vs });
     out.push({ code: m.code, vs, own: d.by === "own", at: m.at, done: gone, joined: !!othersOf(d), line: matchLine(d) + (gone ? "" : daysLeft(d, since)), note: gone ? "" : daysLeft(d, since).slice(2), about: aboutOf(d), rows: rowsOf(d), wants: d.done ? (m.seen ? "" : "result") : !othersOf(d) ? "" : d.by === "own" ? (imIn(d) ? "" : "play") : d.turn === m.seat ? "turn" : "" });
     if (d.next && !out.some((x) => x.code === d.next)) { const r = await pull(d.next); if (r && !r.d.done) { const x = seated(r.d, m.seat); out.push({ code: d.next, vs, own: x.by === "own", at: Date.now(), done: false, joined: true, line: matchLine(x), note: "", about: aboutOf(x), rows: rowsOf(x), wants: x.by === "own" ? (isIn(x.players[m.seat]) ? "" : "play") : x.turn === m.seat ? "turn" : "" }); } }
@@ -197,10 +203,10 @@ const LIES: Partial<Record<string, string>> = { green: "on the green", fairway: 
 export const spotOf = (d: Duel, i: number): string => { const b = d.players[i].ball; return !holeNow(d, i) || d.players[i].out ? "" : !b?.strokes ? "On the tee" : `${b.strokes} ${b.strokes === 1 ? "shot" : "shots"}${LIES[b.lie] ? `, ${LIES[b.lie]}` : ""}`; };
 /** The small TV scoreboard on the map. It slides away while a shot is on. */
 export function DuelStrip({ d, pars, open, left, away, idle }: { /** Nothing hit on this hole yet, so there's time to watch the others. */ idle?: boolean; d: Duel; pars: number[]; open: () => void; left: boolean; away: boolean }) {
-  const own = d.by === "own", v = visible(d), t = tally(v, pars), me = own ? d.seat ?? d.turn : d.turn, secret = !!d.hide && !d.done, col = bandsOf(d);
+  const own = d.by === "own", v = visible(d), t = tally(v, pars), me = own ? d.seat ?? d.turn : d.turn, secret = !!d.hide && !d.done, col = stripsOf(d), edge = bandsOf(d);
   return <button type="button" className={"tower duel-strip" + (own ? " own" : "") + (left ? " left" : "") + (away ? " gone" : "")} onClick={open} tabIndex={away ? -1 : undefined} aria-label={`${t.line}. Tap for the scorecard.`}>
     {(secret ? d.players.map((_, i) => i) : ranked(v, t, pars)).map((i) => { const p = d.players[i], h = holeNow(d, i), sc = !p.name || secret && i !== me ? "–" : secret ? fmtToPar(toParOf(p, pars)) : standingOf(v, t, i, pars);
-      return <Fragment key={i}><span className={i === me && !d.done ? "you" : ""} style={{ background: col[i] }}><i>{i === me && !d.done ? <svg viewBox="0 0 10 12" width="10" height="12" aria-hidden="true"><path d="M1 0l9 6-9 6z" fill="#fff" /></svg> : <Dot i={i} />}</i><em>{p.name || "Friend"}</em>{own && <u>{!p.name || p.out ? "" : h ? `on ${h}` : "Done"}</u>}<b>{sc}</b></span>{own && idle && !secret && !d.done && i !== me && p.name && spotOf(d, i) && <small className="strip-spot" style={{ borderColor: col[i] }}>{spotOf(d, i)}</small>}</Fragment>; })}</button>;
+      return <Fragment key={i}><span className={i === me && !d.done ? "you" : ""} style={{ background: col[i] }}><i>{i === me && !d.done ? <svg viewBox="0 0 10 12" width="10" height="12" aria-hidden="true"><path d="M1 0l9 6-9 6z" fill="#fff" /></svg> : <Dot i={i} />}</i><em>{p.name || "Friend"}</em>{own && <u>{!p.name || p.out ? "" : h ? `on ${h}` : "Done"}</u>}<b>{sc}</b></span>{own && idle && !secret && !d.done && i !== me && p.name && spotOf(d, i) && <small className="strip-spot" style={{ borderColor: edge[i] }}>{spotOf(d, i)}</small>}</Fragment>; })}</button>;
 }
 
 /** What a friend just said, under the scoreboard for a few seconds. */
@@ -221,7 +227,7 @@ export function SayPad({ d, send }: { d: Duel; send: (i: number) => void }) {
 function DuelBoard({ d: full, layout, prev, ready, dist }: { d: Duel; layout: { n: number; par: number }[]; prev: number; ready: () => void; dist: string }) {
   const d = visible(full), own = full.by === "own", net = full.seat !== undefined, pars = layout.map((l) => l.par), t = tally(d, pars), me = full.seat ?? full.turn, mine = own ? d.players[me].holes[prev].score : null, end = useRef(ready); end.current = ready;
   useEffect(() => { if (!own) return; const k = setTimeout(() => end.current(), 3800); return () => clearTimeout(k); }, [own]);
-  const head = mine !== null ? wordFor(mine, pars[prev]) : holeLine(d, t, prev).replace(/\.$/, ""), both = t.holes.length, low = mine !== null ? mine - pars[prev] : 0, p = full.players[full.turn], now = layout[full.hole], col = bandsOf(full);
+  const head = mine !== null ? wordFor(mine, pars[prev]) : holeLine(d, t, prev).replace(/\.$/, ""), both = t.holes.length, low = mine !== null ? mine - pars[prev] : 0, p = full.players[full.turn], now = layout[full.hole], col = stripsOf(full);
   const bar = d.game === "skins" ? `Next hole is worth ${t.pot} skin${t.pot > 1 ? "s" : ""}` : own ? (both ? `${t.line} after ${both}` : `Hole ${layout[prev].n} is in`) : t.line;
   return <div className="hole-board duel-board" role="dialog" aria-modal="true" aria-label={`${head}. ${t.line}`} onClick={own ? () => end.current() : undefined} style={full.course ? { background: `linear-gradient(${awayCourse(full.course)?.c1 ?? "#1c2750"}, #0b1022 46%)` } : undefined}>
     <img src={`./road/hero/${full.course || "newport"}.webp`} alt="" onError={(e) => { e.currentTarget.style.visibility = "hidden"; }} />
@@ -283,6 +289,6 @@ export function AddFriends({ d, account, friends, ask }: { d: Duel; account?: st
 }
 export function DuelResult({ d, layout, asked }: { d: Duel; layout: { n: number; par: number }[]; /** A friend has already set up the rematch. */ asked: boolean }) {
   const t = tally(d, layout.map((l) => l.par)), one = t.winners.length === 1 ? t.winners[0] : -1;
-  const [tabs, setTabs] = useState<Tab[]>([]); useEffect(() => { if (!d.code) return; patchMatch(d.code, { line: t.line }); noteResult(d.code, resultsFor(d, layout.map((l) => l.par))); const names = d.players.filter((_, i) => i !== d.seat).map((p) => p.name.toLowerCase()); setTabs(records().filter((r) => names.includes(r.name.toLowerCase()))); }, [d.code]); // eslint-disable-line react-hooks/exhaustive-deps
-  return <><section className="podium plain duel-win"><small>{DUEL_GAMES.find((g) => g.id === d.game)!.name} · {duelPlace(d)}</small><strong style={{ color: one >= 0 ? DUEL_COLORS[one] : undefined }}>{t.line}</strong>{tabs.map((r) => <small key={r.name}>{recordLine(r)}</small>)}</section>{asked && <p className="duel-asked" role="status">{othersOf(d)} wants a rematch</p>}<DuelCard d={d} layout={layout} bare /></>;
+  const [tabs, setTabs] = useState<Tab[]>([]); useEffect(() => { if (!d.code) return; patchMatch(d.code, { line: t.line }); noteResult(d.code, resultsFor(d, layout.map((l) => l.par))); noteCards(d); const names = d.players.filter((_, i) => i !== d.seat).map((p) => p.name.toLowerCase()); setTabs(records().filter((r) => names.includes(r.name.toLowerCase()))); }, [d.code]); // eslint-disable-line react-hooks/exhaustive-deps
+  return <>{one >= 0 && !!d.code && <WinnerCard d={d} i={one} />}<section className="podium plain duel-win"><small>{DUEL_GAMES.find((g) => g.id === d.game)!.name} · {duelPlace(d)}</small><strong style={{ color: one >= 0 ? DUEL_COLORS[one] : undefined }}>{t.line}</strong>{tabs.map((r) => <small key={r.name}>{recordLine(r)}</small>)}</section>{asked && <p className="duel-asked" role="status">{othersOf(d)} wants a rematch</p>}<DuelCard d={d} layout={layout} bare /></>;
 }
