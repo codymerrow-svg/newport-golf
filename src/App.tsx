@@ -39,6 +39,7 @@ import {
 } from "./engine/engine";
 import { SaveV1, loadSave, writeSave, profileByName, bagToClubs, exportSave, importSave, addRound } from "./engine/save";
 import { Walkthrough, walkSeen, wantsWalk } from "./Walkthrough";
+import { HeadsRow, HeadsSheet } from "./heads";
 import { SurveyPage } from "./SurveyPage";
 import { AFTER, markSurvey, surveyDone } from "./survey";
 import { previewsLeft, spendPreview } from "./previews";
@@ -62,7 +63,7 @@ import { emptySave, storage } from "./engine/save";
 import { EVENTS, Event, unlocked, wonKey, roundPrefix, pinFor, bestIn, DailyEvent, dailyLoop, localDateKey, dailyKey, dailyRoundId, dailyResult, dailyStreak, dailyAward, dailyResultText , fmtDate } from "./season";
 import { bagFromDriver, tidyBag, DRIVER_MIN, DRIVER_MAX } from "./bag";
 import { BagEntry } from "./engine/save";
-import { asTour, finish as finishRoad, roadCoins, golfer as roadGolfer, canPlay as canRoad, roadBoard, roadDiff, roadId, roadRound, type Board as RoadBoard, type Road, type RoadEvent } from "./road/rules";
+import { shotNeed, overall, asTour, finish as finishRoad, roadCoins, golfer as roadGolfer, canPlay as canRoad, roadBoard, roadDiff, roadId, roadRound, type Board as RoadBoard, type Road, type RoadEvent } from "./road/rules";
 import { colorsOf as roadColors, shade } from "./road/colors";
 import { finishMajorRound, keepMajor, loadMajor, majorBoard, majorId, majorPin, majorRound, newTag, setupOf, MAJOR } from "./major";
 import { boardLine, MajorPage, MajorResult, MajorStrip, MajorTable } from "./MajorPage";
@@ -96,7 +97,7 @@ const brief = (t: string): string => (t.match(/[^.!?]+[.!?]+/g) ?? [t]).map((x) 
 /** The swatch for a ball in the picker. */
 const ballLook = (color: string): CSSProperties => { const [a, p, b] = color.split("/"); return { background: p === "split" ? `linear-gradient(${a} 50%, ${b} 50%)` : p === "stripe" ? `linear-gradient(${a} 36%, ${b} 36% 64%, ${a} 64%)` : p === "dots" ? `radial-gradient(circle at 50% 50%, ${b} 14%, transparent 15%), radial-gradient(circle at 18% 24%, ${b} 13%, transparent 14%), radial-gradient(circle at 82% 24%, ${b} 13%, transparent 14%), radial-gradient(circle at 18% 78%, ${b} 13%, transparent 14%), radial-gradient(circle at 82% 78%, ${b} 13%, transparent 14%), ${a}` : p === "ring" ? `radial-gradient(circle, ${a} 30%, ${b} 31% 52%, ${a} 53%)` : a }; };
 const CREDITS = "Map data © OpenStreetMap contributors (ODbL) · Elevation: USGS 3DEP lidar · Weather: National Weather Service";
-type Sheet = null | "survey" | "club" | "shot" | "menu" | "caddie" | "bag" | "career" | "scorecard" | "info" | "install" | "boards" | "invite" | "leaders" | "awards" | "ranks" | "away" | "map" | "major" | "friends" | "pass" | "h2h" | "duel" | "join" | "talk" | "band" | "week" | "coin" | "tracer" | "cup" | "cupnew" | "suggest";
+type Sheet = null | "heads" | "survey" | "club" | "shot" | "menu" | "caddie" | "bag" | "career" | "scorecard" | "info" | "install" | "boards" | "invite" | "leaders" | "awards" | "ranks" | "away" | "map" | "major" | "friends" | "pass" | "h2h" | "duel" | "join" | "talk" | "band" | "week" | "coin" | "tracer" | "cup" | "cupnew" | "suggest";
 const Info = lazy(() => import("./Info"));
 const FriendsPage = lazy(() => import("./FriendsPage"));
 const RoadPage = lazy(() => import("./road/Career"));
@@ -1048,7 +1049,7 @@ export default function App() {
   const endWalk = () => { walkSeen(); setWalk(""); };
   // After 5 rounds, back on the main menu: one short survey, asked once.
   useEffect(() => { if (home && !sheet && !setupOpen && homeMenu === "main" && !walk && !surveyDone() && roundsDone(save.rounds) >= AFTER && (!navigator.webdriver || localStorage.getItem("newport-walk-test") === "1")) { const t = setTimeout(() => setSheet((c) => c ?? "survey"), 900); return () => clearTimeout(t); } }, [home, sheet, setupOpen, homeMenu, walk]); // eslint-disable-line react-hooks/exhaustive-deps
-  const surveyGame = () => { const [e, l, n] = missMix(); return { up: 78, r: roundsDone(save.rounds), m: swingMode, d: DIFFS.indexOf(diff), w: innerWidth, h: innerHeight, e, l, n, in: login ? 1 as const : 0 as const }; };
+  const surveyGame = () => { const [e, l, n] = missMix(); return { up: 79, r: roundsDone(save.rounds), m: swingMode, d: DIFFS.indexOf(diff), w: innerWidth, h: innerHeight, e, l, n, in: login ? 1 as const : 0 as const }; };
   // What the invite is for, so the first page can say it, and nobody sets up a golfer for a tournament that's gone or full.
   const [peek, setPeek] = useState("");
   const [cupPeek, setCupPeek] = useState<{ code: string; b: CupBoard | null } | null>(null);
@@ -1319,8 +1320,8 @@ export default function App() {
       {sheet === "shot" && (
         <div className="sheet">
           <SheetHeader title="Shot" onClose={() => setSheet(null)} />
-          <div className="seg shapes">{SHAPES.map((x) => <button key={x} className={x === shape ? "on" : ""} onClick={() => setShape(x)}>{x}</button>)}</div>
-          <label className="toggle"><input type="checkbox" checked={boost} onChange={(e) => setBoost(e.target.checked)} /> Power boost (+10% distance, wider spread)</label>
+          <div className="seg shapes">{SHAPES.map((x) => { const need = roadEv ? shotNeed(road, x) : 0; return <button key={x} className={x === shape ? "on" : ""} disabled={!!need} onClick={() => setShape(x)}>{x}{need > 0 && <small>At {need}</small>}</button>; })}</div>{roadEv && road && shotNeed(road, "Power") > 0 && <p className="small">You're {overall(road)} overall. New shots open as your golfer gets better, and the power shot comes last.</p>}
+          <label className="toggle"><input type="checkbox" checked={boost} disabled={!!roadEv && shotNeed(road, "Power") > 0} onChange={(e) => setBoost(e.target.checked)} /> Power shot (+10% distance, wider spread){roadEv && shotNeed(road, "Power") > 0 ? `, opens at ${shotNeed(road, "Power")}` : ""}</label>
         </div>
       )}
       {sheet === "caddie" && (
@@ -1422,7 +1423,7 @@ export default function App() {
           <Sec title="Tees" color="#e9b91e"><TeePick value={teeIdx} ladies={ladies} disabled={lockTees} set={(i, l) => { setTeeIdx(i); setLadies(l); }} />{why && <p className="muted small">{why}</p>}</Sec>
           <Sec title="Difficulty" color="#ff9d2e"><Ramp value={DIFFS.indexOf(diff)} disabled={!!event || !!maj || !!roadEv || !!duel} set={(i) => setDiff(DIFFS[i])} />
             <label className="toggle"><input type="checkbox" checked={gimme} disabled={!!event || !!roadEv || !!duel || diff === "Tour"} onChange={(e) => setGimme(e.target.checked)} /> Gimmes inside 3 ft{diff === "Tour" ? " (not on Tour)" : ""}</label></Sec>
-          <Sec title="Ball marker and tracer" color="#ffc531"><CoinRow open={() => setSheet("coin")} /><TracerRow open={() => setSheet("tracer")} /></Sec>
+          <Sec title="Ball marker and tracer" color="#ffc531"><CoinRow open={() => setSheet("coin")} /><TracerRow open={() => setSheet("tracer")} /><HeadsRow open={() => setSheet("heads")} /></Sec>
           <Sec title="Swing" color="#b98bff">{roadEv ? <p className="small">Road to the Tour always uses the swing meter.</p> : <SwingPick value={swingMode} set={setSwingMode} />}<label className="toggle"><input type="checkbox" checked={!!face} disabled={!roadEv && swingMode !== "Meter"} onChange={(e) => pickFace(e.target.checked)} /> Show the clubface after each swing</label></Sec>
           <Sec title="Weather" color="#6fd3ff" note="Simulated picks a Newport wind and turf each round. Live uses the real forecast."><div className="seg" role="group" aria-label="Weather mode">{([["simulated", "Simulated"], ["live", "Live"], ["calm", "Calm"]] as const).map(([m, lbl]) => <button key={m} className={m === weatherMode ? "on" : ""} disabled={!!event || !!duel} onClick={() => setWeatherMode(m)}>{lbl}</button>)}</div></Sec>
           <Sec title="Commentary" color="#ff7a5c" note="A line of commentary after each shot. With it off, you still see where the ball went and why."><label className="toggle"><input type="checkbox" checked={calls} onChange={(e) => pickCalls(e.target.checked)} /> Commentary</label>{!calls && <label className="toggle"><input type="checkbox" checked={quip} onChange={(e) => pickQuip(e.target.checked)} /> Let my caddie comment instead</label>}</Sec>
@@ -1443,6 +1444,7 @@ export default function App() {
       {sheet === "pass" && <div className="sheet tall"><SheetHeader title="Pass and play" onClose={() => setSheet(null)} /><PassSetup me={login?.name || myName || guestName()} tee={teePref} diff={DIFFS.indexOf(diffPref)} msg={duelMsg} start={(d) => { void openDuel(d); }} /></div>}
       {sheet === "h2h" && !needGolfer && <div className="sheet tall"><SheetHeader title="Head to head" onClose={() => { setSheet(null); setPlayCode(""); setFoe(null); }} /><H2HSetup cup={(c) => { setPlayCode(""); setCupCode(c); setSheet("cup"); }} account={login?.name} key={playCode + joinTab + (foe?.key ?? "")} foe={foe?.name} code={playCode} join={joinTab} guest={!login && !myName} me={login?.name || myName || guestName()} tee={teePref} diff={DIFFS.indexOf(diffPref)} msg={duelMsg} open={(x, fresh) => { const to = foe; findable(); setFoe(null); void openDuel(x.d, x.ver, fresh).then(() => { if (!to || !fresh || !login) return; void import("./friends").then(({ Friends }) => Friends.start(login, myCard())).then((f) => f.challenge(to.key, x.d.code!)).then(() => setChip({ text: `${to.name} has your invite.`, key: Date.now() })).catch(() => setChip({ text: `The invite to ${to.name} didn't go through. Send them the link instead.`, key: Date.now() })); }); }} /></div>}
       {sheet === "survey" && <div className="sheet tall"><SheetHeader title="How is it going?" onClose={() => { if (!surveyDone()) markSurvey("later"); setSheet(null); }} /><SurveyPage game={surveyGame} close={() => setSheet(null)} /></div>}
+      {sheet === "heads" && <div className="sheet tall"><SheetHeader title="Driver and putter looks" onClose={() => setSheet(null)} /><HeadsSheet face={!!face} show={() => pickFace(true)} /></div>}
       {sheet === "suggest" && <div className="sheet tall"><SheetHeader title="Suggest a course" onClose={() => setSheet(null)} /><SuggestPage name={login?.name || myName} /></div>}
       {sheet === "tracer" && <div className="sheet tall"><SheetHeader title="Shot tracer" onClose={() => setSheet(null)} /><TracerSheet /></div>}
       {sheet === "coin" && <div className="sheet tall"><SheetHeader title="Your ball marker" onClose={() => setSheet(null)} /><CoinSheet /></div>}
