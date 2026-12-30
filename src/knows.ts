@@ -31,9 +31,10 @@ const LOOK = "newport-meter-look", looks = new Set<() => void>(); let lookNow: "
 export const meterLook = (): "bar" | "circle" => { if (lookNow === null) { try { lookNow = localStorage.getItem(LOOK) === "circle" ? "circle" : "bar"; } catch { lookNow = "bar"; } } return lookNow; };
 export function setMeterLook(x: "bar" | "circle"): void { lookNow = x; try { localStorage.setItem(LOOK, x); } catch { /* this visit only */ } looks.forEach((f) => f()); }
 export const useMeterLook = (): "bar" | "circle" => useSyncExternalStore((f) => { looks.add(f); return () => { looks.delete(f); }; }, meterLook);
-/** Screen look: Broadcast (black and gold TV graphics) or Classic (the green one from before it). A class on the page does the work, see desk.css. */
-export const classicLook = (): boolean => { try { return localStorage.getItem("newport-look") === "classic"; } catch { return false; } };
-export function setClassicLook(on: boolean): void { try { localStorage.setItem("newport-look", on ? "classic" : "broadcast"); } catch { /* this visit only */ } document.documentElement.classList.toggle("classic", on); }
+/** Screen look: Classic (green, rounded) goes with the bar meter and Broadcast (black and gold TV graphics) with the circle, unless the player picks one. App puts the class on the page, see desk.css. */
+export type ScreenLook = "auto" | "broadcast" | "classic";
+export const lookPref = (): ScreenLook => { try { const x = localStorage.getItem("newport-look"); return x === "classic" || x === "broadcast" ? x : "auto"; } catch { return "auto"; } };
+export const setLookPref = (x: ScreenLook): void => { try { localStorage.setItem("newport-look", x); } catch { /* this visit only */ } };
 
 // What rides on the end of the circle. The dot unless they pick another.
 const END = "newport-meter-end", ends = new Set<() => void>();

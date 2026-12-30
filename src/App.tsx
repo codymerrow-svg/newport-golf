@@ -45,7 +45,7 @@ import { HeadsRow, HeadsSheet } from "./heads";
 import { SurveyPage } from "./SurveyPage";
 import { AFTER, markSurvey, surveyDone } from "./survey";
 import { previewsLeft, spendPreview } from "./previews";
-import { facePref, habitTip, knowsMeter, lesson, meterHole, missMix, noteTap, roundsDone, setFacePref, setTvPref, tvPref, classicLook, setClassicLook, meterLook, useMeterLook, wantsCoach } from "./knows";
+import { facePref, habitTip, knowsMeter, lesson, meterHole, missMix, noteTap, roundsDone, setFacePref, setTvPref, tvPref, lookPref, setLookPref, meterLook, useMeterLook, wantsCoach } from "./knows";
 import MapCanvas, { Flight, PuttReadMode } from "./MapCanvas";
 import SwingMeter, { MeterResult, type Read } from "./SwingMeter";
 import { setBite, MAX_POWER, meterOutcome, METER_TOL, LIE_LABEL, styledAim, teeReason, type AimStyle } from "./engine/engine";
@@ -421,7 +421,8 @@ export default function App() {
     hit();
   };
   const circle = useMeterLook() === "circle";
-  const [classic, setClassic] = useState(classicLook), pickLook = (on: boolean) => { setClassic(on); setClassicLook(on); };
+  const [screenLook, setScreenLook] = useState(lookPref), green = !roadEv && (screenLook === "classic" || (screenLook === "auto" && !(swingMode === "Meter" && circle))); // Road to the Tour is always the broadcast look
+  useLayoutEffect(() => { document.documentElement.classList.toggle("classic", green); }, [green]);
   const [tv, setTv] = useState(tvPref), pickTv = (on: boolean) => { setTv(on); setTvPref(on); };
   const [face, setFace] = useState(facePref), [faceAsk, setFaceAsk] = useState(false), pickFace = (on: boolean) => { setFace(on); setFacePref(on); setFaceAsk(false); };
   const onMeter = (pPos: number, acc: number, tempo: string, aimed: number, dial: Read["dial"]) => {
@@ -1446,7 +1447,7 @@ export default function App() {
             <label className="toggle"><input type="checkbox" checked={gimme} disabled={!!event || !!roadEv || !!duel || diff === "Tour"} onChange={(e) => setGimme(e.target.checked)} /> Gimmes inside 3 ft{diff === "Tour" ? " (not on Tour)" : ""}</label></Sec>
           <Sec title="Call sign, coin and tracer" color="#ffc531"><SignRow open={() => setSheet("band")} /><CoinRow open={() => setSheet("coin")} /><TracerRow open={() => setSheet("tracer")} /><HeadsRow open={() => setSheet("heads")} /></Sec>
           <Sec title="Swing" color="#b98bff">{roadEv && <p className="small">Road to the Tour always uses the swing meter.</p>}<SwingPick value={swingMode} set={setSwingMode} only={!!roadEv} /><label className="toggle"><input type="checkbox" checked={!!face} disabled={!roadEv && swingMode !== "Meter"} onChange={(e) => pickFace(e.target.checked)} /> Show the clubface after each swing</label>{(roadEv || swingMode === "Meter") && <>{circle && <EndPick />}<TempoPick /></>}</Sec>
-          <Sec title="Screen colors" color="#ffc531" note="Broadcast is the black and gold TV look. Classic is the green one from before it."><div className="seg" role="group" aria-label="Screen colors">{[false, true].map((c) => <button key={String(c)} type="button" className={classic === c ? "on" : ""} aria-pressed={classic === c} onClick={() => pickLook(c)}>{c ? "Classic" : "Broadcast"}</button>)}</div></Sec>
+          <Sec title="Screen colors" color="#ffc531" note="Match meter: green with the bar, black and gold TV look with the circle."><div className="seg" role="group" aria-label="Screen colors">{([["auto", "Match meter"], ["classic", "Green"], ["broadcast", "TV"]] as const).map(([k, t]) => <button key={k} type="button" className={screenLook === k ? "on" : ""} aria-pressed={screenLook === k} onClick={() => { setScreenLook(k); setLookPref(k); }}>{t}</button>)}</div></Sec>
           <Sec title="Camera" color="#5ad1c0" note="On longer shots the picture moves in where the ball comes down."><label className="toggle"><input type="checkbox" checked={tv} onChange={(e) => pickTv(e.target.checked)} /> TV camera</label></Sec>
           <Sec title="Weather" color="#6fd3ff" note="Simulated picks a Newport wind and turf each round. Live uses the real forecast."><div className="seg" role="group" aria-label="Weather mode">{([["simulated", "Simulated"], ["live", "Live"], ["calm", "Calm"]] as const).map(([m, lbl]) => <button key={m} className={m === weatherMode ? "on" : ""} disabled={!!event || !!duel} onClick={() => setWeatherMode(m)}>{lbl}</button>)}</div></Sec>
           <Sec title="Commentary" color="#ff7a5c" note="A line of commentary after each shot. With it off, you still see where the ball went and why."><label className="toggle"><input type="checkbox" checked={calls} onChange={(e) => pickCalls(e.target.checked)} /> Commentary</label>{!calls && <label className="toggle"><input type="checkbox" checked={quip} onChange={(e) => pickQuip(e.target.checked)} /> Let my caddie comment instead</label>}</Sec>
