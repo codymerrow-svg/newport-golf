@@ -2,11 +2,11 @@
 // Draws on demand only (no idle loop). Aim drags live in refs and redraw once per frame; the parent
 // hears about the aim once, on release.
 import { tracerEdge } from "./tracer";
-import { drawLandscape } from "./landscape-draw";
+import { drawLandscape, groundImage } from "./landscape-draw";
 import { useEffect, useRef } from "react";
 import {
   Club, BallState, Pt, Wind, ShotResult, View, Geo, Lie, lieAt,
-  airPoint, treeAt, inFlight, computeView, decodeTrees, dispersionInfo, rolloutInfo, treeRisk, rollPutt, dist, PUTT_CAP, dayGeos, toWorld, toFrame,
+  airPoint, treeAt, inFlight, computeView, decodeTrees, dispersionInfo, rolloutInfo, treeRisk, rollPutt, dist, puttCap, dayGeos, toWorld, toFrame,
   land,
 } from "./engine/engine";
 import { HoleCtx, Setup, lieForShot, puttTarget, Diff } from "./game";
@@ -399,7 +399,7 @@ export default function MapCanvas(p: Props) {
       if (sideRef.current !== left) { sideRef.current = left; setTimeout(() => propsRef.current.onSide?.(left), 0); }
     }
     // pin
-    const cx = X(P.h.cup), cy = Y(P.h.cup), CUP = green ? Math.max(8.6, .059 * v.s) : 3 /* a real 4.25 inch hole, true to the ball */, DROPS = green ? Math.max(CUP, PUTT_CAP[P.diff][0] * v.s) : 3 /* what counts as in on this level: the faint ring */, F = P.flight, line = F && isPuttRoll(F.r) ? rollLine(F.r.path!, F.r.holed) : null;
+    const cx = X(P.h.cup), cy = Y(P.h.cup), CUP = green ? Math.max(8.6, .059 * v.s) : 3 /* a real 4.25 inch hole, true to the ball */, DROPS = green ? Math.max(CUP, puttCap(P.diff)[0] * v.s) : 3 /* what counts as in on this level: the faint ring */, F = P.flight, line = F && isPuttRoll(F.r) ? rollLine(F.r.path!, F.r.holed) : null;
     ctx.fillStyle = "#111"; ctx.beginPath(); ctx.arc(cx, cy, CUP, 0, Math.PI * 2); ctx.fill();
     if (green) { ctx.strokeStyle = "rgba(255,255,255,.95)"; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(cx, cy, CUP, 0, Math.PI * 2); ctx.stroke(); if (DROPS > CUP + 3) { ctx.fillStyle = "rgba(255,255,255,.1)"; ctx.strokeStyle = "rgba(255,255,255,.45)"; ctx.lineWidth = 1.2; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.arc(cx, cy, DROPS, 0, Math.PI * 2); ctx.arc(cx, cy, CUP + 1, 0, Math.PI * 2, true); ctx.fill(); ctx.beginPath(); ctx.arc(cx, cy, DROPS, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); } }
     const [wx, wy] = P.wind.v, wl = Math.hypot(wx, wy) || 1, air: [number, number] = [(wx * TC - wy * TS) / wl, -(wx * TS + wy * TC) / wl], flagColor = P.h.g.hole.tour28 ? "#ff8114" : "#ff5a4e";
@@ -433,7 +433,7 @@ export default function MapCanvas(p: Props) {
       const target = putt ? puttTarget(ball, sAim, P.h.cup) : aim;
       if (putt) {
         if (P.peek && !dragRef.current || P.showRead && readMode !== "off") {
-          const pr = rollPutt(P.h.g, ball.pos, target, P.h.cup, 1, 0, PUTT_CAP[P.diff], P.wind.greenFrictionMult ?? 1);
+          const pr = rollPutt(P.h.g, ball.pos, target, P.h.cup, 1, 0, puttCap(P.diff), P.wind.greenFrictionMult ?? 1);
           const dg = dragRef.current?.putt ? dragRef.current : null; if (dg?.moved && pr.holed && !inRef.current && performance.now() - tickRef.current > 180) { tickRef.current = performance.now(); setTimeout(() => propsRef.current.onLine?.(), 0); } inRef.current = pr.holed;
 speedLine(ctx, aimLine(pr.path, pr.holed).map((q) => [X(q), Y(q)]), pr.holed);
           if (pr.holed) { const ring = (w: number, col: string) => { ctx.lineWidth = w; ctx.strokeStyle = col; ctx.beginPath(); ctx.arc(cx, cy, Math.max(DROPS, CUP + 5), 0, Math.PI * 2); ctx.stroke(); }; ring(13, "rgba(57,255,20,.3)"); ring(7.5, "rgba(4,32,10,.85)"); ring(4.4, "#39ff14"); } // locked in
@@ -574,7 +574,12 @@ speedLine(ctx, aimLine(pr.path, pr.holed).map((q) => [X(q), Y(q)]), pr.holed);
     if (animating || fx.rings.length || burstLive || puttSmoothing || cam.current) request();
     else if (flowLive) { if (!flowTimer.current) flowTimer.current = window.setTimeout(() => { flowTimer.current = 0; request(); }, 33); } // ~30 fps, only while putting
   };
-  const request = () => { if (!rafRef.current) rafRef.current = requestAnimationFrame(draw); };
+  const waiting = useRef(true); // the first picture waits for the menu to show and the grass photo to load, so it is painted once and not twice
+  const request = () => { if (!rafRef.current && !waiting.current) rafRef.current = requestAnimationFrame(draw); };
+  useEffect(() => {
+    const go = () => { if (waiting.current) { waiting.current = false; request(); } }, t = window.setTimeout(go, 400), r = requestAnimationFrame(() => window.setTimeout(() => { if (groundImage(go, propsRef.current.h.g.w.land?.img)) go(); }));
+    return () => { clearTimeout(t); cancelAnimationFrame(r); };
+  }, []);
 
   // size to the container (the play screen owns the full viewport)
   useEffect(() => {

@@ -6,7 +6,6 @@ import { cleanRoad, further, type Road } from "../road/rules";
 import { Club, Golfer, RoundRec, DEFAULT_CLUBS, GOLFER0, HoleRec } from "./engine";
 
 export const SAVE_KEY = "newport-save";
-export const SCHEMA = 1;
 
 export interface Prefs { teeIdx?: number; swingMode?: string; diff?: string; autoFly?: boolean; gimme?: boolean; sfx?: boolean; haptics?: boolean; format?: string; name?: string; ball?: string; ladies?: boolean; }
 /** Only the club fields a player can customize ("My Bag"). Everything else comes from DEFAULT_CLUBS. */
@@ -126,17 +125,12 @@ export function writeSave(s: SaveV1, st: KV = storage()): void {
 export function bagToClubs(bag: BagEntry[]): Club[] {
   return DEFAULT_CLUBS.map((c: Club) => { const x = bag.find((b) => b.id === c.id); return x ? { ...c, carry: x.carry, lr: x.lr, sb: x.sb, sp: x.sp } : c; });
 }
-export function clubsToBag(clubs: Club[]): BagEntry[] {
-  return clubs.filter((c: Club) => c.id !== "P").map((c: Club) => ({ id: c.id, carry: c.carry, lr: c.lr, sb: c.sb, sp: c.sp }));
-}
 export function profileByName(s: SaveV1, name: string): Profile {
   const hit = Object.values(s.profiles).find((p) => p.name === name);
   if (hit) return hit;
   const p: Profile = { id: newId(), name, bag: [], golfer: cleanGolfer(null) };
   s.profiles[p.id] = p; return p;
 }
-/** Rename keeps the same id, so bag and career progress follow the player. */
-export function renameProfile(s: SaveV1, id: string, name: string): void { if (s.profiles[id]) s.profiles[id].name = name.slice(0, 40); }
 export function addRound(s: SaveV1, r: RoundRec): void { if (!s.rounds.some((x) => x.id === r.id)) s.rounds.push(r); }
 
 // ---------- backup / restore ----------

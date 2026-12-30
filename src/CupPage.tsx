@@ -16,7 +16,6 @@ export const cupPlace = (c: Pick<Cup, "course" | "map">): string => duelPlace(c)
 const leftOf = (ends: number): string => { const h = (ends - serverNow()) / 3600e3; return h <= 0 ? "Closed" : h < 1 ? "Closes within the hour" : h < 48 ? `${Math.round(h)} hours left` : `${Math.round(h / 24)} days left`; };
 /** Everyone tied for the lead among the finished rounds. */
 export const cupWinners = (rows: CupRow[]): CupRow[] => { const f = rows.filter((r) => r.f), low = Math.min(...f.map((r) => r.p)); return f.filter((r) => r.p === low); };
-export const cupDone = (b: Pick<CupBoard, "cup" | "rows">): boolean => over(b.cup);
 const names = (l: { n: string }[]) => l.length < 2 ? l[0]?.n ?? "" : l.slice(0, -1).map((r) => r.n).join(", ") + " and " + l[l.length - 1].n;
 
 /** Drops the link in a group chat through the phone's own share sheet. */

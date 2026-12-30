@@ -45,5 +45,4 @@ const SKY: Record<string, (x: Pen, S: Sky, t: number) => void> = {
   storm: (x, S, t) => { veil(x, S, "#060c16", .24); streaks(x, S, t, 105, "#cfe6ff", .5, 1.4, 700, S.air[0] * .7 || .3, 1, 26); rings(x, S, t, 18, "#e0f2ff", .5); bolts(x, S, t, "#f4faff", "#8fc4ff", 6); },
   rift: (x, S, t) => { veil(x, S, "#0a0220", .12); const a = S.W * .5, b = S.H * .42; for (let i = 0; i < (S.green ? 20 : 60); i++) { const u = 1 - wrap(t * (.1 + h(i) * .12) + h(i + 9), 1), r = u * Math.hypot(S.W, S.H) * .62, w = h(i + 3) * TAU + (1 - u) * 2.6; spot(x, ["#ff5fe0", "#8a6cff", "#5ac8ff"][i % 3], a + Math.cos(w) * r, b + Math.sin(w) * r, 5 + u * 6, .85 * Math.min(1, u * 3)); } bolts(x, S, t, "#ffe0ff", "#c04cff", 5.5); },
 };
-export const hasSky = (k: string): boolean => k in SKY;
 export function drawSky(x: Pen, k: string, S: Sky, t: number): void { x.save(); SKY[k]?.(x, S, t); x.restore(); }

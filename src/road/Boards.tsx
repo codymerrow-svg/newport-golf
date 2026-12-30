@@ -1,6 +1,6 @@
 // Road to the Tour's leaderboards: a small score tower while you play, and a full board between holes.
 // Nothing here touches scoring. Tap anywhere to skip, and phones set to reduce motion just see the finished board.
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { fmtToPar } from "../game";
 import { spot, tourLine, type TourBoard, type TourRow } from "../tourfield";
 import "./boards.css";

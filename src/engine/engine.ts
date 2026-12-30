@@ -51,7 +51,6 @@ export function setAwayCourse(id: string, order: number[]): boolean {
   GEOS = order.map((i, k) => k >= g.length ? { ...g[i], hole: { ...g[i].hole, n: g[i].hole.n + g.length } } : g[i]); awayId = id === "newport" ? "" : id; return true;
 }
 export const awayNow = (): string => awayId;
-export const isNight = (): boolean => GEOS === NIGHT_GEOS && GEOS.length > 0;
 // world <-> hole frame
 export function toWorld(g: Geo, p: Pt): Pt { const o = g.hole.o; return [o[0] + p[0] * g.ca + p[1] * g.sa, o[1] - p[0] * g.sa + p[1] * g.ca]; }
 export function toFrame(g: Geo, w: Pt): Pt { const o = g.hole.o, dx = w[0] - o[0], dy = w[1] - o[1]; return [dx * g.ca - dy * g.sa, dx * g.sa + dy * g.ca]; }
@@ -61,7 +60,6 @@ export type Pt = [number, number];
 export interface HoleRaw { n: number; par: number; si: number; yd: number[]; line: Pt[]; o: Pt; a: number; g: number; pin: Pt; f: number[]; len: number; fr: number[]; tm: string; tw: number; th: number; gc: Pt; gk: number[]; pins: [string, number, number][]; graw: number; src?: number; tf?: (Pt | null)[]; ice?: boolean; tour28?: boolean; }
 export interface ElevRaw { x0: number; y0: number; c: number; nx: number; ny: number; base: number; m: string; }
 export interface CourseRaw { F: [string, Pt[][]][]; R: Pt[][]; H: HoleRaw[]; B: Pt[]; E: ElevRaw; FC: number[][]; OBS: { t: string; tempF: number; mph: number; dir: number; station: string }; FCAT: string; }
-export const PPY = 3;
 export const TEES = ["Blue", "White", "Gold"];
 /** Gold is Newport's women's tee (women's rating 69.1 / slope 117), so Ladies mode plays from Gold. */
 export const teeLabel = (i: number, ladies?: boolean): string => (ladies && i === 2 ? "Ladies" : TEES[i] ?? "");
@@ -69,12 +67,6 @@ export const teeLabel = (i: number, ladies?: boolean): string => (ladies && i ==
 export const AUTO_CARRY: Record<string, number[]> = { Men: [170, 200, 225, 250], Ladies: [120, 140, 160, 185], Senior: [145, 170, 190, 210], Junior: [120, 145, 175, 215] };
 export const AUTO_LEVELS = ["Just starting", "Casual", "Regular", "Low handicap"];
 export function autoTee(carry: number, who: string): { tee: number; ladies: boolean } { if (who === "Ladies") return { tee: 2, ladies: true }; return { tee: carry < 175 ? 2 : carry < 230 ? 1 : 0, ladies: false }; }
-export const TEE_COLORS = ["#2f6fe0", "#f4f4f4", "#e8b83a"];
-export const RATING: [number, number][] = [[71.9, 127], [70.0, 125], [63.3, 105]];
-export const ATTRIB = "Imagery: Esri, Maxar, Earthstar Geographics, and the GIS User Community · Powered by Esri · Map data © OpenStreetMap contributors (ODbL) · Elevation: USGS 3DEP lidar · Weather: National Weather Service";
-export const ATTRIB_SHORT = "© Esri, Maxar, Earthstar · © OpenStreetMap · USGS · NWS";
-export const PILL_SHADOW = "0 2px 8px rgba(0,0,0,0.35)";
-export const PLAYER_COLORS = ["#ffffff", "#ffd23f", "#4fc3f7", "#ff7a7a"];
 export type Lie = "tee" | "fairway" | "rough" | "sand" | "water" | "green" | "fringe" | "trees" | "ob" | "tall";
 export const LIE_LABEL: Record<Lie, string> = { tee: "Tee box", fairway: "Fairway", rough: "Rough", sand: "Bunker", water: "Water", green: "Green", fringe: "Fringe", trees: "Trees", ob: "Out of bounds", tall: "Tall grass" };
 export const B62 = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
@@ -143,7 +135,14 @@ export function greenGrad(g: Geo, p: Pt): Pt {
 export function pipRing(p: Pt, r: Pt[]): boolean { let c = false; const n = r.length; for (let i = 0, j = n - 1; i < n; j = i++) { const a = r[i], b = r[j]; if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; }
 export function inPoly(p: Pt, poly: Poly): boolean { const b = poly.bb; if (p[0] < b[0] || p[0] > b[2] || p[1] < b[1] || p[1] > b[3]) return false; let c = false; for (const r of poly.rings) if (pipRing(p, r)) c = !c; return c; }
 export function distSeg(p: Pt, a: Pt, b: Pt): number { const dx = b[0] - a[0], dy = b[1] - a[1]; const L = dx * dx + dy * dy; let t = L > 0 ? ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L : 0; t = Math.max(0, Math.min(1, t)); return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy); }
-export function distRing(p: Pt, r: Pt[], closed: boolean): number { let m = 1e9; const n = r.length; for (let i = 0; i < n - 1; i++) m = Math.min(m, distSeg(p, r[i], r[i + 1])); if (closed && n > 2) m = Math.min(m, distSeg(p, r[n - 1], r[0])); return m; }
+export function distRing(p: Pt, r: Pt[], closed: boolean): number { // squared distances until the end: this runs hundreds of thousands of times at startup
+  const n = r.length, x = p[0], y = p[1]; let m = 1e18, ex = 1e9, ey = 0;
+  for (let i = 0, k = closed && n > 2 ? n : n - 1; i < k; i++) {
+    const a = r[i], b = r[i + 1 === n ? 0 : i + 1], dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy; let t = L > 0 ? ((x - a[0]) * dx + (y - a[1]) * dy) / L : 0; if (t < 0) t = 0; else if (t > 1) t = 1;
+    const ux = x - a[0] - t * dx, uy = y - a[1] - t * dy, d = ux * ux + uy * uy; if (d < m) { m = d; ex = ux; ey = uy; }
+  }
+  return Math.hypot(ex, ey);
+}
 export const dist = (a: Pt, b: Pt): number => Math.hypot(a[0] - b[0], a[1] - b[1]);
 export const add = (a: Pt, b: Pt, k: number): Pt => [a[0] + b[0] * k, a[1] + b[1] * k];
 export function norm(a: Pt, b: Pt): Pt { const d = dist(a, b) || 1; return [(b[0] - a[0]) / d, (b[1] - a[1]) / d]; }
@@ -179,10 +178,12 @@ function plantTrees(w: World, L: Land): void {
 }
 function rasterTrees(w: World): void {
   const T = w.T, L = w.land!, TOP = w.top; TOP.w = L.w ?? 1760; TOP.h = L.h ?? 1680; TOP.d = new Uint8Array(TOP.w * TOP.h);
-  for (let k = 0; k < T.n; k++) { const r = T.r[k], h = T.h[k], cx = T.x[k] - L.x0, cy = T.y[k] - L.y0; if (r <= 0) continue;
-    for (let y = Math.max(0, Math.floor(cy - r)); y <= Math.min(TOP.h - 1, cy + r); y++) for (let x = Math.max(0, Math.floor(cx - r)); x <= Math.min(TOP.w - 1, cx + r); x++) {
-      const d = Math.hypot(x + 0.5 - cx, y + 0.5 - cy) / r; if (d > 1) continue; // pines taper to a point, hardwoods are domes
-      const t = Math.round(2 * h * (T.pine[k] ? 1 - 0.6 * d : 1 - 0.4 * d * d)), i = y * TOP.w + x; if (t > TOP.d[i]) TOP.d[i] = t; } }
+  const W = TOP.w, d8 = TOP.d;
+  for (let k = 0; k < T.n; k++) { const r = T.r[k], h = 2 * T.h[k], pine = T.pine[k], cx = T.x[k] - L.x0, cy = T.y[k] - L.y0; if (r <= 0) continue;
+    const x0 = Math.max(0, Math.floor(cx - r)), x1 = Math.min(W - 1, cx + r), y1 = Math.min(TOP.h - 1, cy + r), rr = r * r, most = Math.round(h);
+    for (let y = Math.max(0, Math.floor(cy - r)); y <= y1; y++) { const v = y + 0.5 - cy, vv = v * v; for (let x = x0, i = y * W + x0; x <= x1; x++, i++) {
+      const u = x + 0.5 - cx, q = u * u + vv; if (q > rr || d8[i] >= most) continue; // pines taper to a point, hardwoods are domes
+      const t = Math.round(h * (pine ? 1 - 0.6 * Math.sqrt(q) / r : 1 - 0.4 * q / rr)); if (t > d8[i]) d8[i] = t; } } }
 }
 const topWorld = (p: Pt, w: World = HOME): number => { const T = w.top, x = Math.floor(p[0] - w.land!.x0), y = Math.floor(p[1] - w.land!.y0); return x < 0 || y < 0 || x >= T.w || y >= T.h ? 0 : T.d[y * T.w + x] / 2; };
 /** Height of the canopy over a spot, yards; 0 in the open. */
@@ -272,7 +273,7 @@ export function dispersionInfo(g: Geo, from: Pt, aim: Pt, lie: Lie, c: Club, pow
   const sh = shapeFx(shape, c);
   const pm = boostOn ? 1.1 : 1;
   const base = c.carry * (power / 100) * pm;
-  const dm = dispMult(lie, c) * sh.disp * (DIFF_DM[diff] ?? 1) * (boostOn ? 1.6 : 1) * attrK(accAttr) * strain(power);
+  const dm = dispMult(lie, c) * sh.disp * fullDm(diff) * (boostOn ? 1.6 : 1) * attrK(accAttr) * strain(power);
   const tail = w.v[0] * d[0] + w.v[1] * d[1]; const cross = w.v[0] * right[0] + w.v[1] * right[1];
   const un = uneven(g, from, d, lie);
   const apex = Math.max(6, c.apex * (0.55 + 0.45 * power / 100) * sh.apex * (1 + un.along * .75));
@@ -692,11 +693,6 @@ export function defaultAim(g: Geo, pos: Pt, lie: Lie, clubs: Club[], cup: Pt, pl
   for (let i = 0; i < L.length - 1; i++) { const s = dist(L[i], L[i + 1]); for (let k = 0; k <= s; k += 2) { const p = add(L[i], norm(L[i], L[i + 1]), k); if (p[1] > pos[1] && dist(p, pos) <= maxE * 0.98) best = p; } }
   return best || add(pos, norm(pos, cup), maxE * 0.98);
 }
-export function greenFrontBack(g: Geo, from: Pt): [number, number] | null {
-  const u = norm(from, g.center); const ds: number[] = [];
-  for (const r of g.green.rings) for (let i = 0; i < r.length; i++) { const a = r[i], b = r[(i + 1) % r.length]; const ex = b[0] - a[0], ey = b[1] - a[1]; const den = u[0] * ey - u[1] * ex; if (Math.abs(den) < 1e-9) continue; const t = ((a[0] - from[0]) * ey - (a[1] - from[1]) * ex) / den; const s = ((a[0] - from[0]) * u[1] - (a[1] - from[1]) * u[0]) / den; if (t > 0 && s >= 0 && s <= 1) ds.push(t); }
-  if (ds.length < 2) return null; return [Math.min(...ds), Math.max(...ds)];
-}
 
 export interface View { cx: number; cy: number; s: number; }
 export function computeView(g: Geo, mode: "hole" | "green", pos: Pt, tee: Pt, cup: Pt, W: number, H: number): View {
@@ -755,12 +751,6 @@ export function shotSG(startLie: Lie, startYd: number, endLie: Lie, endYd: numbe
   const e1 = holed ? 0 : sgExpected(endLie, endYd);
   return { cat, val: e0 - e1 - (1 + penalty) };
 }
-export function sumSG(hs: HoleRec[]): SGTotals {
-  let ott = 0, app = 0, arg = 0, putt = 0;
-  for (const h of hs) { if (!h.sg) continue; ott += h.sg.ott; app += h.sg.app; arg += h.sg.arg; putt += h.sg.putt; }
-  return { ott, app, arg, putt, total: ott + app + arg + putt };
-}
-export function fmtSG(v: number): string { return (v >= 0 ? "+" : "") + v.toFixed(2); }
 export interface Prefs { teeIdx?: number; swingMode?: string; diff?: string; autoFly?: boolean; gimme?: boolean; format?: string; }
 
 export interface BallState { pos: Pt; lie: Lie; strokes: number; putts: number; holed: boolean; log: LogEntry[]; trails: [Pt, Pt, Pt, number?, ShotResult["impact"]?][]; fir: boolean | null; gir: boolean; sg: SGTotals; }
@@ -773,8 +763,6 @@ export function newBall(p: Pt): BallState { return { pos: p, lie: "tee", strokes
 export function emptyHoles(): HoleRec[] { return GEOS.map(() => ({ score: null, putts: null, fir: null, gir: null })); }
 export function dateSeed(): number { const d = new Date(); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); }
 export function dailyPin(h: HoleRaw): number { const r = mulberry(dateSeed() * 31 + h.n * 977); r(); return Math.floor(r() * h.pins.length); }
-
-export const DARK = "rgba(22,24,23,0.82)";
 
 export const SHAPES = ["Straight", "Draw", "Fade", "Punch", "High"];
 export function shapeFx(shape: string, c: Club): { carry: number; roll: number; apex: number; disp: number; wind: number; bulge: number } {
@@ -846,55 +834,36 @@ export function caddieAdvice(g: Geo, b: BallState, lie: Lie, clubs: Club[], wind
 }
 export interface RoundRec { id: string; date: string; player: string; tee: number; holes: HoleRec[]; }
 export interface Stats { holes: number; score: number; par: number; firHit: number; firOpp: number; gir: number; putts: number; byPar: Record<number, [number, number]>; }
-export function statsOf(hs: HoleRec[]): Stats {
-  const st: Stats = { holes: 0, score: 0, par: 0, firHit: 0, firOpp: 0, gir: 0, putts: 0, byPar: { 3: [0, 0], 4: [0, 0], 5: [0, 0] } };
-  hs.forEach((h: HoleRec, i: number) => { if (h.score === null) return; const par = COURSE.H[i].par; st.holes++; st.score += h.score; st.par += par; st.putts += h.putts || 0; if (h.gir) st.gir++; if (h.fir !== null) { st.firOpp++; if (h.fir) st.firHit++; } st.byPar[par][0] += h.score; st.byPar[par][1]++; });
-  return st;
-}
 export interface TroubleHole { n: number; par: number; rounds: number; avg: number; }
-export function troubleHolesOf(rds: RoundRec[], curHoles?: HoleRec[]): TroubleHole[] {
-  const byH: number[][] = COURSE.H.map(() => []);
-  const all = curHoles ? rds.concat([{ id: "cur", date: "", player: "", tee: 1, holes: curHoles }]) : rds;
-  for (const r of all) {
-    for (let i = 0; i < Math.min(r.holes.length, COURSE.H.length); i++) {
-      const sc = r.holes[i]?.score;
-      if (sc !== null && sc !== undefined) byH[i].push(sc - COURSE.H[i].par);
-    }
-  }
-  const out: TroubleHole[] = [];
-  for (let i = 0; i < byH.length; i++) {
-    if (byH[i].length) out.push({ n: COURSE.H[i].n, par: COURSE.H[i].par, rounds: byH[i].length, avg: byH[i].reduce((a, b) => a + b, 0) / byH[i].length });
-  }
-  return out.sort((a, b) => b.avg - a.avg);
-}
-export function pointFromGreen(g: Geo, yards: number): Pt { return teePos(g, Math.max(0, yards)); }
 export interface Mesh { hole: number; nx: number; ny: number; v: number[][]; }
 
 
 // ---------- inspired by classic console golf games: swing styles, difficulty, golfer career, challenges, commentary ----------
 export interface SwingMods { pm: number; ang: number; dm: number; land?: Pt; roll?: number; cap?: [number, number]; }
 export interface SimArgs { from: Pt; lie: Lie; club: Club; power: number; aim: Pt; wind: Wind; cup: Pt; shape: string; mods: SwingMods; }
-export const SWING_MODES = ["Easy", "3-Click", "Swipe"];
 export const DIFFS = ["Beginner", "Amateur", "Pro", "Tour"];
 export const DIFF_DM: Record<string, number> = { Beginner: 0.65, Amateur: 0.85, Pro: 1, Tour: 1.15 };
 export const METER_TOL: Record<string, number> = { Beginner: 0.07, Amateur: 0.045, Pro: 0.03, Tour: 0.018 };
-export const SWIPE_SENS: Record<string, [number, number]> = { Beginner: [0.25, 0.08], Amateur: [0.4, 0.05], Pro: [0.55, 0.03], Tour: [0.7, 0.015] };
-export const SPIN_MAX: Record<string, number> = { Beginner: 0.08, Amateur: 0.06, Pro: 0.03, Tour: 0 };
 export const XP_MULT: Record<string, number> = { Beginner: 0.5, Amateur: 1, Pro: 1.5, Tour: 2 };
 export const PUTT_SPEED_SD = 0.022; // one-sigma speed error of a putt, before difficulty and golfer scaling
 export const PUTT_ANG_SD = 0.55; // one-sigma line error in degrees
 export const PUTT_DM: Record<string, number> = { Beginner: 0.5, Amateur: 0.8, Pro: 1.7, Tour: 2.1 };
 export const PUTT_CAP: Record<string, [number, number]> = { Beginner: [.28, 2.6], Amateur: [.22, 2.3], Pro: [.165, 2.05], Tour: [.11, 1.8] }; // the hole: 10, 8, 6 and 4 inches either side of the middle, drawn as the faint ring round a real-size hole; then the fastest ball (yd/s) that still drops over the middle. A real hole takes about 1.7
 export const PUTT_SNAP: Record<string, number> = { Beginner: 0.14, Amateur: 0.1, Pro: 0.06, Tour: 0.03 }; // meter/pad: error inside this share of the putt distance counts as perfect pace
+/** How much harder a Play Away course bites back than its holes alone would. On Amateur it holds putts to Pro's numbers and widens full shots; on Pro it widens them a third as much. Home is 0. */
+let bite = 0; export const setBite = (b: number): void => { bite = b; };
+export const fullDm = (diff: string): number => (DIFF_DM[diff] ?? 1) * (diff === "Amateur" ? 1 + bite : diff === "Pro" ? 1 + bite / 3 : 1);
+const puttLevel = (diff: string): string => bite > 0 && diff === "Amateur" ? "Pro" : diff;
+export const puttDm = (diff: string): number => PUTT_DM[puttLevel(diff)] ?? 1;
+export const puttCap = (diff: string): [number, number] => PUTT_CAP[puttLevel(diff)];
 export const PUTT_GIMME = 1; // yds = 3 ft
 export const PUTT_SCALE = 0.8;
 // A putt = a direction (the aim point) plus a roll length in feet on the putt control; the break is applied by the green itself.
 export function puttAimPoint(pos: Pt, aim: Pt, ft: number, cup: Pt): Pt { const d = dist(pos, aim) < 0.05 ? norm(pos, cup) : norm(pos, aim); return add(pos, d, Math.max(0.2, ft / 3)); }
 export function puttSetup(g: Geo, pos: Pt, cup: Pt, diff: string, frictionMult = 1): { aim: Pt; ft: number } {
-  const a = readPutt(g, pos, cup, PUTT_CAP[diff], frictionMult);
+  const a = readPutt(g, pos, cup, puttCap(diff), frictionMult);
   return { aim: a, ft: dist(pos, a) * 3 };
-} // on the meter and the swing pad, the aimed putt distance sits at 80%
-export const PAD_FULL = 0.42; // fraction of the swing pad's height that equals a full (100%) backswing
+}
 export function snapPace(raw: number, diff: string): number { const t = PUTT_SNAP[diff] ?? 0.06; const e = raw - 1; return Math.abs(e) <= t ? 1 : 1 + e - Math.sign(e) * t; }
 /** Swinging past 100%: how much wider shots spray, and how much smaller the meter's yellow gets. Up to 109% it's a fair gamble. From 110% it gets wild fast. */
 export const MAX_POWER = 115;
@@ -907,23 +876,10 @@ export function meterOutcome(pPos: number, accPos: number, diff: string, putt: b
   if (putt) return { power: 100, mods: { pm: Math.sqrt(Math.max(0.02, snapPace(pPos / PUTT_SCALE, diff))), ang, dm }, note };
   return { power: Math.round(Math.max(0.05, Math.min(1.2, pPos)) * 100), mods: { pm: 1, ang, dm }, note: pPos >= 1.1 ? "overswing, " + note : note };
 }
-export function swipeOutcome(back: number, fwdAng: number, fwdSec: number, diff: string, putt: boolean): { power: number; mods: SwingMods; note: string } {
-  const sv = SWIPE_SENS[diff] ?? [0.55, 0.03]; const k = putt ? sv[0] * 0.35 : sv[0];
-  const ex = Math.sign(fwdAng) * Math.max(0, Math.abs(fwdAng) - sv[1] * (putt ? 2 : 1));
-  let pw = Math.max(0.05, Math.min(1.15, back)); let dm = 1;
-  let note = ex === 0 ? "on line" : ex > 0 ? "swiped right, pushed" : "swiped left, pulled";
-  if (fwdSec > 0.6) { pw *= Math.max(0.75, 1 - (fwdSec - 0.6) * 0.5); dm *= 1.2; note += ", slow tempo"; }
-  if (!putt && pw > 1) { dm *= 1 + (pw - 1) * 5; note = "overswing, " + note; }
-  if (putt) return { power: 100, mods: { pm: Math.sqrt(Math.max(0.02, snapPace(pw / PUTT_SCALE, diff))), ang: -ex * k, dm: dm * 0.8 }, note };
-  return { power: Math.round(Math.min(1.1, pw) * 100), mods: { pm: 1, ang: -ex * k, dm }, note };
-}
 export interface Attrs { pow: number; acc: number; sg: number; putt: number; }
 export interface Golfer { xp: number; pts: number; a: Attrs; done: string[]; }
 export const GOLFER0: Golfer = { xp: 0, pts: 0, a: { pow: 60, acc: 60, sg: 60, putt: 60 }, done: [] };
-export const ATTR_NAMES: [keyof Attrs, string, string][] = [["pow", "Power", "how far every club carries"], ["acc", "Accuracy", "spread on full shots"], ["sg", "Short game", "spread inside 100 yds, wedges and sand"], ["putt", "Putting", "speed and line control"]];
 export const XP_PER_LEVEL = 300;
-export const HOLE_CARD_MS = 2500;
-export const HUD_BG = "rgba(16,18,17,0.80)";
 export function levelOf(xp: number): number { return 1 + Math.floor(xp / XP_PER_LEVEL); }
 export function addXp(gf: Golfer, xp: number, milestone?: string): Golfer {
   if (milestone && gf.done.indexOf(milestone) >= 0) return gf;
@@ -940,31 +896,8 @@ export function attrMods(a: Attrs, club: Club, d: number, lie: Lie): { pm: numbe
 export const MILESTONES: [string, string, number][] = [["birdie", "Make a birdie", 100], ["eagle", "Make an eagle", 250], ["round", "Finish an 18-hole round", 100], ["b100", "Break 100 over 18 holes", 150], ["b90", "Break 90 over 18 holes", 250], ["b80", "Break 80 over 18 holes", 400], ["fir50", "Hit half your fairways in an 18-hole round", 150], ["gir8", "8+ greens in regulation in a round", 200], ["sf36", "36+ Stableford points in a round", 250], ["ctp10", "Closest to the pin: inside 10 ft", 150], ["ld250", "Long drive: 250+ yds in the fairway", 150], ["tourpar", "Par or better on a hole at Tour difficulty", 100], ["click", "Pure strike with the 3-click meter", 50], ["swipe", "Pure, on-line swipe swing", 50]];
 export function msXp(id: string): number { const m = MILESTONES.find((x: [string, string, number]) => x[0] === id); return m ? m[2] : 0; }
 export function holeXp(score: number, par: number, diff: string): number { const d = score - par; const base = d <= -2 ? 100 : d === -1 ? 50 : d === 0 ? 25 : d === 1 ? 12 : 5; return Math.round(base * (XP_MULT[diff] ?? 1)); }
-export function stablefordPts(score: number, par: number): number { return Math.max(0, 2 - (score - par)); }
 export interface ChShot { p: number; v: number | null; ok: boolean; end: Pt; }
 export interface Challenge { kind: "ctp" | "ld"; hole: number; balls: number; shots: ChShot[]; done: boolean; }
-export function chBest(c: Challenge, p: number): number | null { const v = c.shots.filter((x: ChShot) => x.p === p && x.ok && x.v !== null).map((x: ChShot) => x.v as number); if (!v.length) return null; return c.kind === "ctp" ? Math.min(...v) : Math.max(...v); }
-export function fmtCh(c: Challenge, v: number | null): string { if (v === null) return "-"; return c.kind === "ctp" ? (v * 3 < 100 ? Math.round(v * 3) + " ft" : Math.round(v) + " yds") : Math.round(v) + " yds"; }
-export function pickOne(a: string[]): string { return a[Math.floor(rng() * a.length)]; }
-export function commentLine(r: ShotResult, o: { tee: boolean; par: number; strokes: number; dCup: number }): string {
-  if (r.holed) return pickOne(o.strokes === 1 ? ["Are you kidding me? An ace!", "Hole in one! Drinks are on you."] : o.strokes - o.par <= -1 ? ["That's how you score.", "Drained it. Beautiful.", "Right in the heart of the cup."] : ["Gets it in the hole.", "Tidy finish.", "That'll do."]);
-  if (r.penalty > 0) return pickOne(r.note.toLowerCase().indexOf("water") >= 0 ? ["Oh no, that's wet.", "The fish are going to enjoy that one.", "Splash. That's going to hurt."] : ["That one's gone. Reload.", "Way off line. Stroke and distance."]);
-  const ft = o.dCup * 3;
-  if (r.putt) return ft < 2 ? pickOne(["Leaves a tap-in.", "Lagged it close."]) : ft < 6 ? pickOne(["Burned the edge.", "Just missed. Knee-knocker coming back."]) : pickOne(["Speed was off on that one.", "Didn't play enough break.", "Still a long way to go."]);
-  if (o.tee && o.par >= 4) {
-    if (r.lie === "fairway") return r.total > 260 ? pickOne(["Absolutely crushed it!", "Bombed, and in the short grass."]) : pickOne(["Right down the middle.", "Fairway found. Good start.", "Nice and safe."]);
-    if (r.lie === "trees") return pickOne(["Into the trees. Tough break.", "Timber! That's in the woods."]);
-    if (r.lie === "sand") return "Found the fairway bunker.";
-    return pickOne(["Missed the fairway. Rough lie.", "A little offline, in the rough."]);
-  }
-  if (r.lie === "green") return ft < 10 ? pickOne(["Stuffed it! Great look at it.", "Dart! That's tight.", "Fantastic approach."]) : ft < 30 ? pickOne(["On the dance floor.", "Safely on the green."]) : pickOne(["Green found, long putt left.", "On, but a long way away."]);
-  if (r.lie === "fringe") return pickOne(["Just off the edge.", "On the fringe. Putter or chip?"]);
-  if (r.lie === "sand") return pickOne(["In the sand. Up and down from here?", "Bunker. Open the face."]);
-  if (r.lie === "trees") return pickOne(["Trouble. That's in the trees.", "Blocked out behind the trees."]);
-  if (r.lie === "tall") return pickOne(["That's in the tall stuff. Just get it out.", "Knee-high grass. Take plenty of loft."]);
-  if (r.lie === "rough") return pickOne(["In the rough. Lie looks heavy.", "Missed it a bit, in the long stuff."]);
-  return pickOne(["Solid shot.", "Good contact.", "Right where you wanted it."]);
-}
 
 // The kit can put more than one <img> in a picture (a tiny blurred stand-in, then the real photo); use the largest decoded one.
 // GPS-style vector map drawn from the OpenStreetMap shapes and the tree mask whenever the satellite photo is not on screen.

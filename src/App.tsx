@@ -12,18 +12,18 @@ import { ShotFace, ShotPick } from "./ShotPick";
 import { Gear, Award, Crest, EV_ART, ModeMark } from "./Emblems";
 import { MODES, modeById } from "./modes";
 import { EndPick, PlayerLookup, Ramp, Sec, SwingPick, TeePick, TempoPick } from "./Pickers";
-import { FIELD_SIZE, medalFor, doneWithMedals, medalKey, medalScores, METALS, nth, placeOf, standing, type Place, type Standing } from "./field";
+import { FIELD_SIZE, medalKey, METALS, nth, placeOf, standing, type Place, type Standing } from "./field";
 import {SchoolMark} from "./SchoolMark";
 import { Boards, MainBoard, VersusCard, WaitingNote } from "./Compete";
 import { BadgeWall, EventCard, TourList, TrophyCase, useCareer } from "./CareerTours";
-import { loadAway, awayCourse, AWAY, awayId, awayRound, hasBoard, layoutName, nameAway, postAway, saveAway, teeOffAway, type AwayCourse, type AwayGame, type AwayLayout, awayTip, markSent, resendAway, wasSent } from "./away";
+import { biteOf, loadAway, awayCourse, AWAY, awayId, awayRound, hasBoard, layoutName, nameAway, postAway, saveAway, teeOffAway, type AwayCourse, type AwayGame, type AwayLayout, awayTip, markSent, resendAway, wasSent } from "./away";
 import { CourseMap, MapIcon } from "./CourseMap";
 import { AwayBoard, AwayPage } from "./AwayPage";
 import { GUESTS, celebRounds, saveCeleb, venueName, currentSeason, guestScore, invite, inviteId, inviteSeed, inviteState, seasonState, shortNames, teamScore, type Invite, type InviteKind } from "./invitational";
 import { InviteCard, InvitePicker, InviteStrip, SeasonCard } from "./InvitePicker";
 import { mateBag, mateShot, worth } from "./scramble";
 import { versus, versusState, type VersusKind, proFoe, RIVAL, RIVAL_CHAPTERS, rivalKey, rivalNext } from "./versus";
-import { weekKey, weeklyEvent, clubEvent, weeklyBag, weeklyById, weeklyKind } from "./weekly";
+import { weekKey, weeklyEvent, clubEvent, weeklyBag, weeklyKind } from "./weekly";
 import { BADGES, badgeKey, earned, playStreak } from "./badges";
 import { CADDIES, caddieLine, moment, type CaddieId } from "./caddie";
 import { claim, sync, LD_HOLES } from "./feats";
@@ -31,12 +31,12 @@ import { playLine, unlockSound, playStrike, playLand, playCup, playReaction, vib
 import { Crowd, CrowdLine } from "./CrowdPulse";
 import { inviteStakes, majorStakes, moment as crowdMoment, reaction, tourStakes, type Moment, type Reaction } from "./crowd";
 import type { Lie } from "./engine/engine";
-import { checkpointEvent, moveCheckpoint, readCheckpoint, writeCheckpoint, type RoundCheckpoint, type SavedShot, goStraight, parkedRound, parkRound, unparkRound } from "./resume";
+import { checkpointEvent, moveCheckpoint, readCheckpoint, writeCheckpoint, type SavedShot, goStraight, parkedRound, parkRound, unparkRound } from "./resume";
 import {Heritage,SkipAsk} from './Heritage'
 import { useLayoutEffect, Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
 import {
-  Club, addXp, setCourseMode, ROUTE_2027, teeLabel, AUTO_CARRY, AUTO_LEVELS, autoTee, NIGHT_ROUTE, FROZEN_NAMES, frozenGeos, dayGeos, Pt, HoleRec, Golfer, Advice, COURSE, TEES, SHAPES, getGeos, emptyHoles, playsLikeBreakdown, caddieAdvice, shapeFx,
+  Club, addXp, setCourseMode, ROUTE_2027, teeLabel, AUTO_CARRY, AUTO_LEVELS, autoTee, NIGHT_ROUTE, FROZEN_NAMES, frozenGeos, dayGeos, Pt, HoleRec, Golfer, Advice, TEES, SHAPES, getGeos, emptyHoles, playsLikeBreakdown, caddieAdvice, shapeFx,
   dist, norm, fmtDist, puttElevationInfo, treeAt, lieAt, add,
 } from "./engine/engine";
 import { SaveV1, loadSave, writeSave, profileByName, bagToClubs, exportSave, importSave, addRound } from "./engine/save";
@@ -48,7 +48,7 @@ import { previewsLeft, spendPreview } from "./previews";
 import { facePref, habitTip, knowsMeter, lesson, meterHole, missMix, noteTap, roundsDone, setFacePref, setTvPref, tvPref, meterLook, useMeterLook, wantsCoach } from "./knows";
 import MapCanvas, { Flight, PuttReadMode } from "./MapCanvas";
 import SwingMeter, { MeterResult, type Read } from "./SwingMeter";
-import { MAX_POWER, meterOutcome, METER_TOL, LIE_LABEL, styledAim, teeReason, type AimStyle } from "./engine/engine";
+import { setBite, MAX_POWER, meterOutcome, METER_TOL, LIE_LABEL, styledAim, teeReason, type AimStyle } from "./engine/engine";
 import { ScorecardView, SGStrip } from "./ScorecardView";
 import { scorecard, recordHole, teesText } from "./scorecard";
 import { clearPendingScore, flushPendingScores, pendingScores, postScore, queuePendingScore, WAITING_EVENT } from "./leaderboard";
@@ -62,7 +62,7 @@ import { adjust, groupOf, GROUPS, habit, habitText, noteMiss, readBook } from ".
 import { holeStats, worstHoles } from "./holestats";
 import { nameKey, CareerLogin, CAREER_KEY, createCareer, loadCareer, pushCareer, playerCard, completedRounds, careerStrokesGained, BALLS, titleFor, validName, validPin } from "./career";
 import { emptySave, storage } from "./engine/save";
-import { EVENTS, Event, unlocked, wonKey, roundPrefix, pinFor, bestIn, DailyEvent, dailyLoop, localDateKey, dailyKey, dailyRoundId, dailyResult, dailyStreak, dailyAward, dailyResultText , fmtDate } from "./season";
+import { EVENTS, Event, unlocked, wonKey, roundPrefix, pinFor, DailyEvent, dailyLoop, localDateKey, dailyKey, dailyRoundId, dailyResult, dailyStreak, dailyAward, dailyResultText , fmtDate } from "./season";
 import { bagFromDriver, tidyBag, DRIVER_MIN, DRIVER_MAX } from "./bag";
 import { BagEntry } from "./engine/save";
 import { shotNeed, overall, asTour, finish as finishRoad, roadCoins, totals as roadTotals, golfer as roadGolfer, canPlay as canRoad, roadBoard, roadDiff, roadId, roadRound, type Board as RoadBoard, type Road, type RoadEvent } from "./road/rules";
@@ -85,7 +85,7 @@ import { MatchCenter } from "./MatchCenter";
 import { TracerRow, TracerSheet, pickedTracer, tracerHex } from "./tracer";
 import { CoinRow, CoinSheet, keepCoins } from "./coin";
 import { withSay, differs, afterShot, DUEL_COLORS, duelPin, imIn, mergeOwn, othersOf, newDuel, newPlayer, shareLine, tally, type Duel, type DuelShot } from "./duel";
-import { WeekCover, WeekPage, WeekStrip, weekPlace } from "./WeekPage";
+import { WeekCover, WeekPage, WeekStrip } from "./WeekPage";
 import { openWeek, postRow, loadWeek, rowOf, thisWeek, withRow, type WeekRow } from "./weeklyOpen";
 import { giveUp, quitAsk, idFor, AddFriends, DuelCard, DuelCover, DuelIn, DuelLobby, duelPlace, DuelResult, DuelSay, DuelStrip, SayPad, DuelWait, H2HSetup, matchStates, PassSetup, seated, type MatchState } from "./DuelPage";
 import { serverNow, settleLate, cleanCode, flushOut, guestName, matches, records, mergeStore, packStore, noteMatch, okCode, patchMatch, pollGap, pull, push, rematch, stash, unstash, type Seen } from "./duelnet";
@@ -154,6 +154,7 @@ export default function App() {
   const away = awayRound(roundId.current); // another course: nothing here may reach Newport's records
   const maj = majorRound(roundId.current), majLoan = !!maj && setupOf(maj.tag).tee === 0; // the spring major
   const roadEv = roadRound(roundId.current); // Road to the Tour: its own golfer, clubs, tees and swing
+  setBite(away && !roadEv && !maj ? biteOf(away.course.id) : 0); // Road and the majors have their own balance
   const [road, setRoad] = useState<Road | undefined>(save0.road), [roadOpen, setRoadOpen] = useState(false), [roadLast, setRoadLast] = useState<RoadBoard | null>(null), [roadBusy, setRoadBusy] = useState(""), [roadWon, setRoadWon] = useState<string[]>([]);
   useEffect(() => { if (!road) return; countRoad(roadTotals(road), road.past?.no1 ?? 0); const add = keepCoins(roadCoins(road)); if (add.length) setRoadWon((x) => [...x, ...add]); }, [road]);
   const roadMe = useMemo(() => roadEv && road ? roadGolfer(road) : null, [roadEv?.id, road]);
@@ -372,7 +373,6 @@ export default function App() {
   const shotApex = Math.max(6, club.apex * (0.55 + 0.45 * s.power / 100) * sh.apex);
   const pl = playsLikeBreakdown(h.g, ball.pos, target, wind, putt ? 28 : shotApex, putt ? 1 : sh.wind);
   const toPin = dist(ball.pos, h.cup); const onGreen = ball.lie === "green";
-  const dirToPin = norm(ball.pos, h.cup);
   const scoreTP = toRoundPar(holes);
   const dayPars = useMemo(() => dayGeos().map((g) => g.hole.par), []), career = useCareer(golfer.done, save.rounds, dayPars);
 
@@ -1766,6 +1766,4 @@ export default function App() {
     </div>
   );
 }
-
-export function courseLoaded(): boolean { return !!COURSE; }
 

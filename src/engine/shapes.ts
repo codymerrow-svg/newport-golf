@@ -25,4 +25,3 @@ export function hug(green: Ring, from: number, to: number, gap: number, depth: n
 }
 /** A small, deep, nearly round pot. */
 export const pot = (c: P, r: number, seed = 1): Ring => Array.from({ length: 26 }, (_, k): P => { const t = k / 26 * TAU, m = 1 + .05 * Math.sin(2 * t + seed) + .035 * Math.sin(3 * t + seed * 2); return [c[0] + Math.cos(t) * r * m, c[1] + Math.sin(t) * r * m]; });
-export const area = (r: Ring): number => Math.abs(r.reduce((t, p, i) => { const q = r[(i + 1) % r.length]; return t + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;

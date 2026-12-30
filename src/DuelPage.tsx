@@ -2,7 +2,7 @@ import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNo
 import { wordFor } from "./road/Boards";
 import { ModeMark } from "./Emblems";
 import { awayGeos, dayGeos, TEES } from "./engine/engine";
-import { AWAY, awayCourse, awayId, awayRound, loadAway, type AwayLayout } from "./away";
+import { awayCourse, awayId, awayRound, loadAway, type AwayLayout } from "./away";
 import { DIFFS, fmtToPar } from "./game";
 import { clocks, imIn, DUEL_COLORS, DUEL_GAMES, freeSeat, holeLine, isIn, MAX_OWN, othersOf, place, visible, type Tab, newDuel, newPlayer, recordLine, resultsFor, standingOf, tally, toParOf, totalOf, type Duel, type DuelGame } from "./duel";
 import { quitMatch, serverNow, settleLate, claimPin, cleanCode, dropMatch, findPin, flushOut, matches, newCode, noteMatch, noteResult, okCode, okPin, patchMatch, pull, push, records, type Seen } from "./duelnet";
@@ -13,10 +13,9 @@ import { pickedTracer } from "./tracer";
 import { BandPick, BANDS, bandsOf, myBand, okBand, setMyBand, type Band } from "./bands";
 import { countMatch, sentSign, stripsOf, WinnerCard } from "./sign";
 import { lineOf, muted, SAY, setMuted } from "./say";
-import { fmtDate } from "./season";
 import { nameKey } from "./career";
 
-const NEWPORT_NAME = "Newport Golf Club", KEY = "newport-pass-setup-v1";
+const KEY = "newport-pass-setup-v1";
 export const duelPlace = (d: Pick<Duel, "course" | "map">): string => d.course ? awayCourse(d.course)?.name ?? "another course" : d.map ? "Horizon Golf 2030" : "Newport";
 /** The number on the tee sign of a player's current hole, or "" once they're in. */
 export const holeNow = (d: Duel, i: number): string => { const k = d.players[i].holes.findIndex((h) => h.score === null); return k < 0 ? "" : String((d.course ? awayRound(d.id)?.order[k] ?? k : (d.back ? 9 : 0) + k) + 1); };
@@ -228,7 +227,7 @@ export function SayPad({ d, send }: { d: Duel; send: (i: number) => void }) {
 function DuelBoard({ d: full, layout, prev, ready, dist }: { d: Duel; layout: { n: number; par: number }[]; prev: number; ready: () => void; dist: string }) {
   const d = visible(full), own = full.by === "own", net = full.seat !== undefined, pars = layout.map((l) => l.par), t = tally(d, pars), me = full.seat ?? full.turn, mine = own ? d.players[me].holes[prev].score : null, end = useRef(ready); end.current = ready;
   useEffect(() => { if (!own) return; const k = setTimeout(() => end.current(), 3800); return () => clearTimeout(k); }, [own]);
-  const head = mine !== null ? wordFor(mine, pars[prev]) : holeLine(d, t, prev).replace(/\.$/, ""), both = t.holes.length, low = mine !== null ? mine - pars[prev] : 0, p = full.players[full.turn], now = layout[full.hole], col = stripsOf(full);
+  const head = mine !== null ? wordFor(mine, pars[prev]) : holeLine(d, t, prev).replace(/\.$/, ""), both = t.holes.length, p = full.players[full.turn], now = layout[full.hole], col = stripsOf(full);
   const bar = d.game === "skins" ? `Next hole is worth ${t.pot} skin${t.pot > 1 ? "s" : ""}` : own ? (both ? `${t.line} after ${both}` : `Hole ${layout[prev].n} is in`) : t.line;
   return <div className="hole-board duel-board" role="dialog" aria-modal="true" aria-label={`${head}. ${t.line}`} onClick={own ? () => end.current() : undefined} style={full.course ? { background: `linear-gradient(${awayCourse(full.course)?.c1 ?? "#1c2750"}, #0b1022 46%)` } : undefined}>
     <img src={`./road/hero/${full.course || "newport"}.webp`} alt="" onError={(e) => { e.currentTarget.style.visibility = "hidden"; }} />

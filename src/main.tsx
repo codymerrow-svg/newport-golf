@@ -23,7 +23,7 @@ for (const e of ["resize", "orientationchange", "pageshow"]) window.addEventList
 
 const root = createRoot(document.getElementById("root") as HTMLElement);
 // course.json = the same course data v9's build pasted into '__DATA__' (OSM geometry, elevation, pins, saved forecast).
-fetch("./course.json", { cache: "no-cache" })
+((window as unknown as { newportCourse?: Promise<Response> }).newportCourse ?? fetch("./course.json", { cache: "no-cache" })) // index.html starts this download before the game code arrives
   .then((r) => { if (!r.ok) throw new Error("course.json " + r.status); return r.json(); })
   .then(async (c: CourseRaw) => {
     initEngine(c);

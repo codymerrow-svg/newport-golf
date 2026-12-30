@@ -2,8 +2,8 @@
 // Shot bookkeeping mirrors v9's finishShot: penalties, pick-up at 10, gimmes, FIR/GIR, strokes gained, XP.
 import {
   Geo, Club, BallState, HoleRec, ShotResult, Wind, Pt, Lie, SGTotals, Golfer, SwingMods,
-  getGeos, teePos, teeSpot, fairwayDrop, lieAt, defaultAim, pickClub, playsLikeInfo, simulate, puttSetup, puttAimPoint, attrMods,
-  PUTT_DM, DIFF_DM, PUTT_CAP, PUTT_GIMME, scoreName, fmtDist, newBall, shotSG, sgExpected, dist,
+  getGeos, teeSpot, fairwayDrop, lieAt, defaultAim, pickClub, playsLikeInfo, simulate, puttSetup, puttAimPoint, attrMods,
+  puttDm, fullDm, puttCap, PUTT_GIMME, scoreName, fmtDist, newBall, shotSG, sgExpected, dist,
   holeXp, addXp, msXp, dailyPin, LIE_LABEL,
 } from "./engine/engine";
 
@@ -65,8 +65,8 @@ export function takeShot(x: ShotInput): ShotOutcome {
   const boostOn = x.boost && !putt;
   const mods: SwingMods = {
     pm: am.pm * (boostOn ? 1.1 : 1), ang: 0,
-    dm: am.dm * (putt ? (PUTT_DM[diff] ?? 1) * (x.puttSkill ?? 1) : (DIFF_DM[diff] ?? 1)) * (boostOn ? 1.6 : 1),
-    cap: putt ? [PUTT_CAP[diff][0] / Math.max(.5, x.puttSkill ?? 1), PUTT_CAP[diff][1]] : undefined,
+    dm: am.dm * (putt ? puttDm(diff) * (x.puttSkill ?? 1) : fullDm(diff)) * (boostOn ? 1.6 : 1),
+    cap: putt ? [puttCap(diff)[0] / Math.max(.5, x.puttSkill ?? 1), puttCap(diff)[1]] : undefined,
   };
   const mt = x.meter;
   if (mt) { mods.pm *= mt.mods.pm; mods.ang = mt.mods.ang; mods.dm *= mt.mods.dm; }

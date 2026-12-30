@@ -154,6 +154,9 @@ export function loadAway(id: string): Promise<void> {
   const p = fetch(`./away/${id}.json`, { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error("course " + r.status); return r.json(); }).then((c: AwayRaw) => { addAway(c); }).finally(() => loading.delete(id));
   loading.set(id, p); return p;
 }
+/** Courses my test player went too low on, and how much each one pushes back (see setBite). Set so a clean Amateur round from the white tees lands a few shots under par. */
+const BITE: Record<string, number> = { burrmeadow: .6, greyfriar: .6, gullbreak: .6, redplainstrace: .6, rockybend: .6, kettlecrown: .6, copperbackridge: .6, suncook: .35, blastrock: .35, sprucenotch: .35, blackthorn: .35, juniperbench: .35, granitewake: .35, brinecrest: .3, kahalashore: .35, heronbell: .25, claremont: .35, windsor: .3, cedarshoal: .25, lynncommon: .25, grantham: .25, mossveil: .2, cathedral: .2, stoningtonpines: .2, foxhollowridge: .15 };
+export const biteOf = (id: string): number => BITE[id] ?? 0;
 export const teeOffAway = (r: AwayRound): boolean => setAwayCourse(r.course.id, r.order);
 
 export interface AwayDone { id: string; tee: number; diff: number; date: string; toPar: number; total: number; won: boolean; /** Who played it. */ name?: string; /** Times the board turned it down. */ no?: number; }

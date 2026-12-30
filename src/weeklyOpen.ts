@@ -10,7 +10,7 @@ import { weekKey } from "./weekly";
 
 export interface WeekRow { /** Name key. */ k: string; n: string; /** Strokes to par. */ p: number; /** Holes finished. */ t: number; b?: Band; /** Finished, in a shorter round. */ f?: true; }
 export interface WeekBoard { rows: WeekRow[]; ver: string; }
-export const WEEK_TEE = 1, WEEK_DIFF = 2, WEEK_CARRY = 250, WEEK_RE = /^20\d\d-\d\d-\d\d$/;
+export const WEEK_TEE = 1, WEEK_DIFF = 2, WEEK_CARRY = 250;
 /** Weeks turn over at midnight Sunday in Newport, wherever the player is. */
 export const thisWeek = (now = new Date()): string => weekKey(new Date(now.toLocaleString("en-US", { timeZone: "America/New_York" })));
 export const weekBefore = (w: string): string => new Date(Date.parse(w + "T12:00:00Z") - 7 * 864e5).toISOString().slice(0, 10);

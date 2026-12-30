@@ -483,7 +483,6 @@ export function teamsAt(r: Road, ev: RoadEvent): number[] {
   if (!ev.year) return schools.map((_, i) => i); const me = COLLEGES.findIndex((c) => c.key === r.college), rnd = mulberry(hash(`${r.seed}:${NATIONALS.includes(ev.id) ? "nation" : "conference"}`)), rest = COLLEGES.map((_, i) => i).filter((i) => i !== me);
   for (let i = rest.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [rest[i], rest[j]] = [rest[j], rest[i]]; } if (NATIONALS.includes(ev.id)) rest.sort((a, b) => COLLEGES[b].stars - COLLEGES[a].stars); return [me, ...rest.slice(0, 7)];
 }
-export const teamName = (ev: RoadEvent, i: number): string => ev.year ? COLLEGES[i]?.nick ?? "" : schools[i]?.[0] ?? "";
 /** Everybody through the holes you've finished. Drawn once from the career's own seed, so a reload never rerolls it. */
 export function roadBoard(r: Road, ev: RoadEvent, holes: HoleRec[], pars: number[]): Board {
   if (ev.id === "cup") return cupBoard(r, ev, holes, pars); if (ev.stage || ev.host) return proBoard(r, ev, holes, pars);

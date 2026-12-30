@@ -52,7 +52,7 @@ export function drawBird(c: C, W: number, H: number, ms: number, word: string, s
   const dim = Math.min(1, t * 7, (1 - t) * 6); c.fillStyle = `rgba(3,16,10,${.42 * dim})`; c.fillRect(0, 0, W, H);
   c.save(); c.globalAlpha = .34 * dim; c.translate(px + 34 * z, py + 62 * z); c.rotate(ang); c.drawImage(shade(k, flap, bank), -150 * z, -150 * z, 300 * z, 300 * z); c.restore();
   // the word is uncovered as the bird passes over it
-  const size = Math.min(W * .94 / (word.length * .69), H * .2), wy = H * .47 + size * .2, end = clamp((1 - t) * 7), wide = word.length * size * .69, left = W / 2 - wide / 2;
+  const size = Math.min(W * .94 / (word.length * .69), H * .2), wy = H * .47 + size * .2, end = clamp((1 - t) * 7);
   c.save(); c.globalAlpha = end; c.beginPath(); c.moveTo(0, 0); const cut = px; c.lineTo(cut + size, 0); c.lineTo(cut - size * .4, H); c.lineTo(0, H); c.closePath(); if (cut < W * .86) c.clip();
   bigWord(c, word, W / 2, wy, size, "#ffffff", "#0b2417", -.14); c.font = `800 ${Math.max(17, size * .24)}px ${FONT}`; c.textAlign = "center"; c.textBaseline = "middle"; c.lineJoin = "round"; c.lineWidth = 6; c.strokeStyle = "#0b2417"; c.strokeText(sub, W / 2, wy + size * .82); c.fillStyle = "#fff"; c.fillText(sub, W / 2, wy + size * .82); c.restore();
   c.save(); c.translate(px, py); c.rotate(ang + Math.sin(t * TAU) * .05); c.scale(z, z); bird(c, k, flap, bank); c.restore();
