@@ -43,7 +43,7 @@ import { HeadsRow, HeadsSheet } from "./heads";
 import { SurveyPage } from "./SurveyPage";
 import { AFTER, markSurvey, surveyDone } from "./survey";
 import { previewsLeft, spendPreview } from "./previews";
-import { facePref, habitTip, knowsMeter, lesson, meterHole, missMix, noteTap, roundsDone, setFacePref, setTvPref, tvPref, wantsCoach } from "./knows";
+import { facePref, habitTip, knowsMeter, lesson, meterHole, missMix, noteTap, roundsDone, setFacePref, setTvPref, tvPref, useMeterLook, wantsCoach } from "./knows";
 import MapCanvas, { Flight, PuttReadMode } from "./MapCanvas";
 import SwingMeter, { MeterResult, type Read } from "./SwingMeter";
 import { MAX_POWER, meterOutcome, METER_TOL, LIE_LABEL, styledAim, teeReason, type AimStyle } from "./engine/engine";
@@ -413,13 +413,14 @@ export default function App() {
     if (swingMode === "Meter") { setSheet(null); setMeterActive(true); setTaps((t) => t + 1); return; }
     hit();
   };
+  const circle = useMeterLook() === "circle";
   const [tv, setTv] = useState(tvPref), pickTv = (on: boolean) => { setTv(on); setTvPref(on); };
   const [face, setFace] = useState(facePref), [faceAsk, setFaceAsk] = useState(false), pickFace = (on: boolean) => { setFace(on); setFacePref(on); setFaceAsk(false); };
-  const onMeter = (pPos: number, acc: number, tempo: string, aimed: number) => {
+  const onMeter = (pPos: number, acc: number, tempo: string, aimed: number, dial: Read["dial"]) => {
     acc *= roadMe?.calm ?? 1; // a shirt in Road to the Tour makes the meter more forgiving
     const off = acc / (METER_TOL[diff] ?? 0.03); if (coach) lesson(); else if (facePref() === null && Math.abs(off) > 2) setFaceAsk(true);
     noteTap(duel ? `${duel.id}-${duel.turn}` : roundId.current, holes.filter((x) => x.score !== null).length, off);
-    setMeterRead({ power: pPos / Math.max(.05, aimed), off: acc / (METER_TOL[diff] ?? 0.03), tempo, putt, club: putt ? "P" : clubs[s.clubIdx].id });
+    setMeterRead({ power: pPos / Math.max(.05, aimed), off: acc / (METER_TOL[diff] ?? 0.03), tempo, putt, dial, club: putt ? "P" : clubs[s.clubIdx].id });
     const miss = !putt && pPos > Math.max(1, aimed) + .03 || Math.abs(acc) > (METER_TOL[diff] ?? 0.03);
     setMeterActive(false); setMeterMiss(miss); hit(meterOutcome(pPos, acc, diff, putt), !miss);
   };
@@ -1050,7 +1051,7 @@ export default function App() {
   const endWalk = () => { walkSeen(); setWalk(""); };
   // After 5 rounds, back on the main menu: one short survey, asked once.
   useEffect(() => { if (home && !sheet && !setupOpen && homeMenu === "main" && !walk && !surveyDone() && roundsDone(save.rounds) >= AFTER && (!navigator.webdriver || localStorage.getItem("newport-walk-test") === "1")) { const t = setTimeout(() => setSheet((c) => c ?? "survey"), 900); return () => clearTimeout(t); } }, [home, sheet, setupOpen, homeMenu, walk]); // eslint-disable-line react-hooks/exhaustive-deps
-  const surveyGame = () => { const [e, l, n] = missMix(); return { up: 81, r: roundsDone(save.rounds), m: swingMode, d: DIFFS.indexOf(diff), w: innerWidth, h: innerHeight, e, l, n, in: login ? 1 as const : 0 as const }; };
+  const surveyGame = () => { const [e, l, n] = missMix(); return { up: 82, r: roundsDone(save.rounds), m: swingMode, d: DIFFS.indexOf(diff), w: innerWidth, h: innerHeight, e, l, n, in: login ? 1 as const : 0 as const }; };
   // What the invite is for, so the first page can say it, and nobody sets up a golfer for a tournament that's gone or full.
   const [peek, setPeek] = useState("");
   const [cupPeek, setCupPeek] = useState<{ code: string; b: CupBoard | null } | null>(null);
@@ -1097,7 +1098,7 @@ export default function App() {
   useEffect(() => { if (!chip || inCard) return; const t = setTimeout(() => setChip(null), chip.why || chip.call ? 6500 : 4500); return () => clearTimeout(t); }, [chip, inCard]);
   if (islandOpen) return <Suspense fallback={<div className="app" role="status" />}><IslandGreen clubs={bagToClubs(prof.bag)} tee={teeIdx} diff={diff} swingMode={swingMode} sfx={sfx} haptics={haptics} golfer={golfer} name={myName} ballColor={ballColor} steps={!knows} close={() => setIslandOpen(false)} /></Suspense>;
   return (
-    <div className={(home && !setupOpen ? "app is-home" : "app") + (away && !home ? " away-on" : "") + (roadEv && !home && !setupOpen ? " road-on" : "") + (hudOpen ? " hud-open" : "") + (meterActive ? " map-lock" : "") + (crowdUp.level ? ` crowd-${crowdUp.level}` : "") + (burst && burst.kind === "roar" && !home ? ` roar-${burst.key % 2}` : "") + (finishedScore && (sheet === "scorecard" || sheet === "awards") ? " is-done" : "")} style={away && !home ? { "--c1": roadHue?.c1 ?? away.course.c1, "--c2": roadHue ? shade(roadHue.c1, 1.45) : away.course.c2, "--ink": roadHue ? "#ffffff" : away.course.ink, "--hi": away.course.hi, "--bf": away.course.font } as CSSProperties : undefined}>
+    <div className={(home && !setupOpen ? "app is-home" : "app") + (away && !home ? " away-on" : "") + (roadEv && !home && !setupOpen ? " road-on" : "") + (hudOpen ? " hud-open" : "") + (meterActive ? " map-lock" : "") + (circle && swingMode === "Meter" ? " circle-on" : "") + (crowdUp.level ? ` crowd-${crowdUp.level}` : "") + (burst && burst.kind === "roar" && !home ? ` roar-${burst.key % 2}` : "") + (finishedScore && (sheet === "scorecard" || sheet === "awards") ? " is-done" : "")} style={away && !home ? { "--c1": roadHue?.c1 ?? away.course.c1, "--c2": roadHue ? shade(roadHue.c1, 1.45) : away.course.c2, "--ink": roadHue ? "#ffffff" : away.course.ink, "--hi": away.course.hi, "--bf": away.course.font } as CSSProperties : undefined}>
       {teeSheet && <iframe className="tee-sheet" src="./teesheet.html" title="Newport Tee Sheet Simulator"/>}
       {rangeOpen && <Suspense fallback={<div role="status">Loading range…</div>}><SmashRange close={()=>setRangeOpen(false)}/></Suspense>}
       {intro && !flight && !night && !away && <Heritage hole={courseHoleIdx} tee={teeIdx} cup={h.cup} onDone={(ended)=>{setIntro(false);if(!ended && holeIdx<holesInRound-1)setFlyAsk(true)}}/>}
@@ -1107,7 +1108,7 @@ export default function App() {
       {flyAsk && !home && !flight && <SkipAsk yes={()=>{flyOff.current=roundId.current;try{localStorage.setItem('newport-fly-off',roundId.current)}catch{/* this visit only */}setFlyAsk(false)}} no={()=>setFlyAsk(false)}/>}
       {fly !== null && !flight && <Heritage hole={fly} tee={teeIdx} cup={dayGeos()[fly].center} geos={dayGeos()} onDone={() => setFly(null)} />}
       <MapCanvas tv={tv} h={h} ball={ball} clubs={clubs} s={s} wind={wind} diff={diff} shape={shape} boost={boost}
-        flight={flight} onImpact={onImpact} onFlightDone={onFlightDone} onAim={onAim} onPuttPreview={setDragPace} onLine={() => { if (haptics && typeof navigator.vibrate === "function") vibrate(14); else if (sfx) playLine(); }} showRead={showRead} peek={peeking} puttReadMode={puttReadMode} ballColor={duel ? DUEL_COLORS[duel.turn] : ballColor} tracer={tracerHex(duel && duel.seat !== undefined && duel.turn !== duel.seat ? duel.players[duel.turn].tr : pickedTracer())} still={locked} others={duel?.players.flatMap((p, i) => duel.by !== "own" && i !== duel.turn && p.ball && !(p.holes[duel.hole].score !== null) ? [{ pos: p.ball.pos, color: DUEL_COLORS[i], name: p.name }] : [])} onSide={roadEv || duel ? setTowerLeft : undefined} night={night} frozen={frozen} zoom={putt ? puttZoom : 1} meter={swingMode === "Meter"} scenery={!home && !setupOpen} rain={cond.profileId === "light-rain"} gust={cond.gustMph} />
+        flight={flight} onImpact={onImpact} onFlightDone={onFlightDone} onAim={onAim} onPuttPreview={setDragPace} onLine={() => { if (haptics && typeof navigator.vibrate === "function") vibrate(14); else if (sfx) playLine(); }} showRead={showRead} peek={peeking} puttReadMode={puttReadMode} ballColor={duel ? DUEL_COLORS[duel.turn] : ballColor} tracer={tracerHex(duel && duel.seat !== undefined && duel.turn !== duel.seat ? duel.players[duel.turn].tr : pickedTracer())} still={locked} others={duel?.players.flatMap((p, i) => duel.by !== "own" && i !== duel.turn && p.ball && !(p.holes[duel.hole].score !== null) ? [{ pos: p.ball.pos, color: DUEL_COLORS[i], name: p.name }] : [])} onSide={roadEv || duel ? setTowerLeft : undefined} night={night} frozen={frozen} zoom={putt ? puttZoom : 1} meter={(swingMode === "Meter") && (circle ? "circle" : true)} scenery={!home && !setupOpen} rain={cond.profileId === "light-rain"} gust={cond.gustMph} />
       {bravo && !home && <Celebrate c={bravo} sound={sfx} done={() => setBravo(null)} />}
 
       {crowdOn && !home && (pro >= 0 || maj || inv || roadEv?.big) && <Crowd m={crowdUp} burst={burst} sound={sfx} />}
@@ -1425,7 +1426,7 @@ export default function App() {
           <Sec title="Difficulty" color="#ff9d2e"><Ramp value={DIFFS.indexOf(diff)} disabled={!!event || !!maj || !!roadEv || !!duel} set={(i) => setDiff(DIFFS[i])} />
             <label className="toggle"><input type="checkbox" checked={gimme} disabled={!!event || !!roadEv || !!duel || diff === "Tour"} onChange={(e) => setGimme(e.target.checked)} /> Gimmes inside 3 ft{diff === "Tour" ? " (not on Tour)" : ""}</label></Sec>
           <Sec title="Ball marker and tracer" color="#ffc531"><CoinRow open={() => setSheet("coin")} /><TracerRow open={() => setSheet("tracer")} /><HeadsRow open={() => setSheet("heads")} /></Sec>
-          <Sec title="Swing" color="#b98bff">{roadEv ? <p className="small">Road to the Tour always uses the swing meter.</p> : <SwingPick value={swingMode} set={setSwingMode} />}<label className="toggle"><input type="checkbox" checked={!!face} disabled={!roadEv && swingMode !== "Meter"} onChange={(e) => pickFace(e.target.checked)} /> Show the clubface after each swing</label></Sec>
+          <Sec title="Swing" color="#b98bff">{roadEv && <p className="small">Road to the Tour always uses the swing meter.</p>}<SwingPick value={swingMode} set={setSwingMode} only={!!roadEv} /><label className="toggle"><input type="checkbox" checked={!!face} disabled={!roadEv && swingMode !== "Meter"} onChange={(e) => pickFace(e.target.checked)} /> Show the clubface after each swing</label></Sec>
           <Sec title="Camera" color="#5ad1c0" note="On longer shots the picture moves in where the ball comes down."><label className="toggle"><input type="checkbox" checked={tv} onChange={(e) => pickTv(e.target.checked)} /> TV camera</label></Sec>
           <Sec title="Weather" color="#6fd3ff" note="Simulated picks a Newport wind and turf each round. Live uses the real forecast."><div className="seg" role="group" aria-label="Weather mode">{([["simulated", "Simulated"], ["live", "Live"], ["calm", "Calm"]] as const).map(([m, lbl]) => <button key={m} className={m === weatherMode ? "on" : ""} disabled={!!event || !!duel} onClick={() => setWeatherMode(m)}>{lbl}</button>)}</div></Sec>
           <Sec title="Commentary" color="#ff7a5c" note="A line of commentary after each shot. With it off, you still see where the ball went and why."><label className="toggle"><input type="checkbox" checked={calls} onChange={(e) => pickCalls(e.target.checked)} /> Commentary</label>{!calls && <label className="toggle"><input type="checkbox" checked={quip} onChange={(e) => pickQuip(e.target.checked)} /> Let my caddie comment instead</label>}</Sec>

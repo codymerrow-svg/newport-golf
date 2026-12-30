@@ -1,4 +1,4 @@
-import { facePref, tvPref } from "./knows";
+import { facePref, tvPref, useMeterLook } from "./knows";
 import { WindDial } from "./WindDial";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { awayGeos, DEFAULT_CLUBS, dist, norm, MAX_POWER, METER_TOL, meterOutcome, playsLikeInfo, teeSpot, type Club, type Golfer, type Pt } from "./engine/engine";
@@ -22,6 +22,7 @@ export default function IslandGreen({ clubs: bag, tee, diff, swingMode, sfx, hap
 }
 function Game({ clubs: own, tee, diff, swingMode, sfx, haptics, golfer, name, ballColor, steps, close }: { steps: boolean; clubs: Club[]; tee: number; diff: Diff; swingMode: "Tap" | "Meter"; sfx: boolean; haptics: boolean; golfer: Golfer; name: string; ballColor: string; close: () => void }) {
   const clubs = own.length ? own : DEFAULT_CLUBS, d = DIFFS.indexOf(diff);
+  const circle = useMeterLook() === "circle";
   const [seed, setSeed] = useState(() => Math.floor(Math.random() * 1e9)), [shots, setShots] = useState<Shot[]>([]), [ready, setReady] = useState(true);
   const k = Math.min(shots.length - (ready ? 0 : 1), BALLS - 1), done = ready && shots.length === BALLS, tot = totals(shots);
   const g = awayGeos("island")[0], w = islandWind(seed, k);
@@ -50,9 +51,9 @@ function Game({ clubs: own, tee, diff, swingMode, sfx, haptics, golfer, name, ba
   const replay = () => { kept.current = false; setRecord(false); setShots([]); setReady(true); setSeed(Math.floor(Math.random() * 1e9)); };
   const last = shots[shots.length - 1], toPin = dist(ball.pos, h.cup), pl = playsLikeInfo(g, ball.pos, s.aim, wind).pl, club = clubs[s.clubIdx];
   const pick = (i: number | null) => { setS((c) => i === null ? autoSetup(h, ball, clubs, wind, diff) : { ...c, clubIdx: i, power: 100, manualClub: true }); setPicking(false); };
-  return <div className={"app island" + (swinging ? " map-lock" : "") + (done ? " is-done" : "")}>
+  return <div className={"app island" + (circle && swingMode === "Meter" ? " circle-on" : "") + (swinging ? " map-lock" : "") + (done ? " is-done" : "")}>
     <MapCanvas tv={tvPref()} h={h} ball={ball} clubs={clubs} s={s} wind={wind} diff={diff} shape="Straight" boost={false} flight={flight} onFlightDone={landed} onAim={(p: Pt) => ready && !flight && setS((c) => { const u = norm(ball.pos, h.cup), v = norm(ball.pos, p); return u[0] * v[0] + u[1] * v[1] < -.2 ? c : reAim(h, ball, clubs, wind, c, p); })}
-      onImpact={(stage, lie) => { if (sfx) stage === "cup" ? playCup(-2) : playLand(lie); if (haptics) vibrate(stage === "cup" ? [10, 30, 18] : 25); }} showRead={false} puttReadMode="off" ballColor={ballColor} meter={swingMode === "Meter"} still={!ready || done} />
+      onImpact={(stage, lie) => { if (sfx) stage === "cup" ? playCup(-2) : playLand(lie); if (haptics) vibrate(stage === "cup" ? [10, 30, 18] : 25); }} showRead={false} puttReadMode="off" ballColor={ballColor} meter={(swingMode === "Meter") && (circle ? "circle" : true)} still={!ready || done} />
     <div className="top-stack"><div className="hud">
       <div className="hud-row"><span className="hud-hole"><b><i>Ball </i>{k + 1}</b><small>of {BALLS}</small></span>
         <span className="hud-dist"><b>{Math.round(toPin)} yds</b><small>Aim {Math.round(dist(ball.pos, s.aim))} · plays {Math.round(pl)}</small></span>
@@ -64,7 +65,7 @@ function Game({ clubs: own, tee, diff, swingMode, sfx, haptics, golfer, name, ba
     {!done && <WindDial deg={windArrowDeg(wind, norm(ball.pos, s.aim))} range={`${w.mph} mph`} meter={swingMode === "Meter"} />}
     {!done && <div className="side"><button className="round" aria-label="Leave" onClick={() => { if (!shots.length || window.confirm("Leave this game? Your score so far won't be saved.")) close(); }}>✕</button></div>}
     {swingMode === "Meter" && flight && read && <MeterResult r={read} face={!!facePref()} />}
-    {swingMode === "Meter" && !flight && ready && !done && <SwingMeter key={k + "-" + seed} taps={taps} tapAt={tapAt} diff={diff} target={s.power / 100} shot="full" sound={sfx} steps={steps} onDone={(p, acc, t, aimed) => { setRead({ power: p / Math.max(.05, aimed), off: acc / (METER_TOL[diff] ?? .03), tempo: t, putt: false, club: clubs[s.clubIdx].id }); setSwinging(false); hit(meterOutcome(p, acc, diff, false), !(p > 1 || Math.abs(acc) > (METER_TOL[diff] ?? .03))); }} />}
+    {swingMode === "Meter" && !flight && ready && !done && <SwingMeter key={k + "-" + seed} taps={taps} tapAt={tapAt} diff={diff} target={s.power / 100} shot="full" sound={sfx} steps={steps} onDone={(p, acc, t, aimed, dial) => { setRead({ power: p / Math.max(.05, aimed), off: acc / (METER_TOL[diff] ?? .03), tempo: t, putt: false, dial, club: clubs[s.clubIdx].id }); setSwinging(false); hit(meterOutcome(p, acc, diff, false), !(p > 1 || Math.abs(acc) > (METER_TOL[diff] ?? .03))); }} />}
     <div className={"dock" + (swinging ? " swinging" : "")}>
       <button className="dock-side" onClick={() => setPicking(!picking)} aria-expanded={picking} disabled={!!flight || !ready}><b>{club.short}</b><small>{Math.round(club.carry + club.sb)}y{s.manualClub ? " · set" : ""}</small></button>
       <div className="dock-hit"><button className="nudge" aria-label="Less power" onClick={() => setS((c) => ({ ...c, power: Math.max(20, c.power - 5) }))}>−</button>

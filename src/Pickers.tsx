@@ -1,3 +1,5 @@
+import MeterCircle from "./MeterCircle";
+import { setMeterLook, useMeterLook } from "./knows";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { DIFFS, fmtToPar } from "./game";
 import { TEES } from "./engine/engine";
@@ -34,16 +36,19 @@ export function TeePick({ value, set, disabled, ladies }: { value: number; set: 
 }
 
 /** Swing style, picked by picture. */
-export function SwingPick({ value, set }: { value: "Tap" | "Meter"; set: (m: "Tap" | "Meter") => void }) {
-  return <div className="swing-pick" role="group" aria-label="Swing style">
-    <button type="button" className={value === "Tap" ? "on" : ""} aria-pressed={value === "Tap"} onClick={() => set("Tap")}>
+export function SwingPick({ value, set, only }: { value: "Tap" | "Meter"; set: (m: "Tap" | "Meter") => void; /** The mode is locked to the meter: pick only how it looks. */ only?: boolean }) {
+  const look = useMeterLook(), meter = value === "Meter" || only, pick = (x: "bar" | "circle") => { setMeterLook(x); if (!only) set("Meter"); };
+  return <div className={"swing-pick" + (only ? "" : " three")} role="group" aria-label="Swing style">
+    {!only && <button type="button" className={value === "Tap" ? "on" : ""} aria-pressed={value === "Tap"} onClick={() => set("Tap")}>
       <svg viewBox="0 0 150 90" aria-hidden="true"><rect x="22" y="14" width="106" height="40" rx="12" fill="#2fbf71" /><text x="75" y="40" textAnchor="middle" fontSize="18" fontWeight="800" fill="#06210f">HIT</text>
         <circle cx="92" cy="46" r="15" fill="none" stroke="#fff" strokeWidth="2" opacity=".5" /><path d="M88 46c0-6 8-6 8 0v14l13 3c4 1 6 4 5 8l-2 13H93L80 68c-3-4 2-8 5-5l3 3z" fill="#ffe0c2" stroke="#5a3416" strokeWidth="1.500" /></svg>
-      <b>One tap</b><small>Tap HIT and it goes</small></button>
-    <button type="button" className={value === "Meter" ? "on" : ""} aria-pressed={value === "Meter"} onClick={() => set("Meter")}>
+      <b>One tap</b><small>Tap HIT and it goes</small></button>}
+    <button type="button" className={meter && look === "bar" ? "on" : ""} aria-pressed={meter && look === "bar"} onClick={() => pick("bar")}>
       <svg viewBox="0 0 150 90" aria-hidden="true"><rect x="8" y="34" width="134" height="24" rx="5" fill="#3f5a48" /><rect x="22" y="31" width="30" height="30" rx="2" fill="#ffe63c" /><rect x="124" y="34" width="18" height="24" rx="3" fill="#c94a40" /><rect x="118" y="29" width="4" height="34" fill="#fff" /><rect x="36" y="29" width="3" height="34" fill="#7a4b00" />
         {[[14, "1"], [120, "2"], [37, "3"]].map(([x, n]) => <g key={n}><circle cx={x} cy="15" r="10" fill="#fff" /><text x={x} y="20" textAnchor="middle" fontSize="13" fontWeight="800" fill="#14201a">{n}</text></g>)}<path d="M26 74h84m0 0l-7-5m7 5l-7 5" stroke="#cfe9d4" strokeWidth="2.500" fill="none" strokeLinecap="round" /></svg>
       <b>Swing meter</b><small>Start, power, strike</small></button>
+    <button type="button" className={meter && look === "circle" ? "on" : ""} aria-pressed={meter && look === "circle"} onClick={() => pick("circle")}>
+      <span className="mc-pic"><MeterCircle a={-.13} b={.13} target={1} pos={.62} /></span><b>Swing circle</b><small>The same three taps</small></button>
   </div>;
 }
 

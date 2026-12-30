@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { METER_TOL, MISS_START, headOf, PUTT_SCALE, strain, type HeadKind } from "./engine/engine";
 import { backPos, downPos, HI, LO, tempo, tempoText, WINDOW, type Shot } from "./tempo";
 import { playBeat } from "./audio";
+import { meterLook, useMeterLook } from "./knows";
+import MeterCircle, { type Dial } from "./MeterCircle";
 import { myDriver, myPutter } from "./heads";
 
 const pct = (p: number) => ((p - LO) / (HI - LO)) * 100;
@@ -10,16 +12,17 @@ const REST = 0.9; // pause between practice swings, seconds
 const calm = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export default function SwingMeter({ taps, tapAt, diff, target, shot, sound, steps, coach, onSkip, onDone }: {
-  taps: number; tapAt: { current: number }; diff: string; target: number; shot: Shot; sound: boolean; /** Say what each tap does: only until the player knows it. */ steps: boolean; /** A first swing: slow, with a pointer at the spot to tap. */ coach?: boolean; onSkip?: () => void; onDone: (pPos: number, acc: number, tempo: string, aimed: number) => void;
+  taps: number; tapAt: { current: number }; diff: string; target: number; shot: Shot; sound: boolean; /** Say what each tap does: only until the player knows it. */ steps: boolean; /** A first swing: slow, with a pointer at the spot to tap. */ coach?: boolean; onSkip?: () => void; onDone: (pPos: number, acc: number, tempo: string, aimed: number, dial: Dial) => void;
 }) {
   const m = useRef({ phase: 0, t0: 0, t1: 0, pPos: 0, beat: 0 });
   const [, force] = useState(0);
+  const look = useMeterLook();
   const slow = coach ? 2 : 1, beatOf = tempo(diff, shot), back = beatOf.back * slow, down = beatOf.down * slow, win = slow * (WINDOW[diff] ?? 0.042) / (shot === "putt" ? 1 : strain(Math.round(Math.max(target, m.current.pPos) * 100))), tol = METER_TOL[diff] ?? 0.03;
   const tgt = shot === "putt" ? PUTT_SCALE : target;
   const live = useRef({ onDone, back, down, tgt, win, tol, sound }); live.current = { onDone, back, down, tgt, win, tol, sound };
   const born = useRef(performance.now());
   const beat = (n: number) => { if (live.current.sound) playBeat(n); };
-  const finish = (acc: number, at: number) => { const p = m.current.pPos, read = tempoText((m.current.t1 - m.current.t0) / 1000, Math.max(0, (at - m.current.t1) / 1000), { back: live.current.back, down: live.current.down, ratio: 0 }); m.current = { phase: 0, t0: 0, t1: 0, pPos: 0, beat: 0 }; born.current = performance.now(); live.current.onDone(p, acc, read, live.current.tgt); };
+  const finish = (acc: number, at: number) => { const m1 = Math.max(0, at - m.current.t1), p = m.current.pPos, read = tempoText((m.current.t1 - m.current.t0) / 1000, Math.max(0, (at - m.current.t1) / 1000), { back: live.current.back, down: live.current.down, ratio: 0 }); m.current = { phase: 0, t0: 0, t1: 0, pPos: 0, beat: 0 }; born.current = performance.now(); const L = live.current, t = m1 / 1000; live.current.onDone(p, acc, read, L.tgt, { a: downPos(L.down + L.win, L.down, p), b: downPos(Math.max(0, L.down - L.win), L.down, p), target: L.tgt, top: p, pos: downPos(t, L.down, p) }); };
 
   const last = useRef(taps);
   useEffect(() => {
@@ -60,6 +63,11 @@ export default function SwingMeter({ taps, tapAt, diff, target, shot, sound, ste
   const hint = ["Tap HIT to start", "Stop at the white line", "Tap in the yellow"][s.phase];
   // the coach's words, and the spot on the bar they point at
   const at = s.phase === 2 ? 0 : tgt, near = s.phase === 1 ? pos >= tgt - .07 : s.phase === 2 && pos <= b, spot = pct(at);
+  if (look === "circle") return <div className={"meter meter-circle" + (coach ? " coached" : "") + (coach && near ? " tap-now" : "") + (s.phase ? " swinging-now" : " resting") + (steps ? " taught" : "")} aria-live="polite">
+    {coach && <div className="coach">{s.phase === 0 ? <p>First swing? Tap HIT<button type="button" onClick={onSkip}>Skip</button></p> : <p>{near ? "Tap now!" : s.phase === 1 ? "Wait for the white line…" : "Wait for the yellow…"}</p>}</div>}
+    <MeterCircle a={a} b={b} target={tgt} top={s.phase === 2 ? s.pPos : undefined} pos={s.phase ? pos : undefined} ghost={ghost} />
+    {steps && !coach && s.phase > 0 && <p className="meter-say"><b>{s.phase + 1}</b>{hint}</p>}
+  </div>;
   return (
     <div className={"meter" + (coach ? " coached" : "") + (coach && near ? " tap-now" : "") + (s.phase ? "" : " resting")} aria-live="polite">
       {coach && <div className="coach">{s.phase === 0 ? <p>First swing? Tap HIT<button type="button" onClick={onSkip}>Skip</button></p>
@@ -81,7 +89,7 @@ export default function SwingMeter({ taps, tapAt, diff, target, shot, sound, ste
   );
 }
 
-export interface Read { /** Where the power stopped, against where it was aimed (1 is right on). */ power: number; /** Early (+) or late (-), where 1 is the edge of the yellow. */ off: number; tempo: string; putt: boolean; /** The club that was hit, by id. */ club?: string; }
+export interface Read { /** Where the power stopped, against where it was aimed (1 is right on). */ power: number; /** Early (+) or late (-), where 1 is the edge of the yellow. */ off: number; tempo: string; putt: boolean; /** The club that was hit, by id. */ club?: string; /** The circle, as it was at the last tap. */ dial?: Dial; }
 /** The club head looking down at the ball, right-handed: the face is the colored edge, the shaft comes in at the heel. */
 function Head({ kind, col }: { kind: HeadKind; col: string }) {
   const crown = { fill: "#2b3036", stroke: "#aeb8b2", strokeWidth: 2 }, steel = { fill: "#c3cbc7", stroke: "#eef2ef", strokeWidth: 1.6 }, face = (x1: number, x2: number, y = 77) => <path d={`M${x1} ${y}H${x2}`} stroke={col} strokeWidth="4" strokeLinecap="round" />;
@@ -108,6 +116,8 @@ function FaceView({ r, good }: { r: Read; good: boolean }) {
 /** What the last tap did: the marker stays frozen on a close-up of the hitting zone while the ball flies. */
 export function MeterResult({ r, face }: { r: Read; /** Show the clubface from above: open, square or closed. */ face?: boolean }) {
   const p = Math.round((r.power - 1) * 100), good = Math.abs(r.off) <= 1, x = 50 + Math.max(-1, Math.min(1, r.off / 2)) * 31, word = r.tempo.split(", ")[1] ?? "";
+  if (r.dial && meterLook() === "circle" && !face) return <div className={"meter meter-circle meter-result mc-result" + (good ? " good" : "")} role="status"><MeterCircle {...r.dial} good={good} />
+    <div><b>{verdict(r.off).split(". ")[0]}</b><small>{good ? "" : r.off > 0 ? "Goes right. " : "Goes left. "}{r.putt ? "Pace" : "Power"} {Math.abs(p) <= 2 ? "right on" : p < 0 ? `${-p}% short` : `${p}% too much`}</small></div></div>;
   if (face) return <div className={"meter meter-result mr-face" + (good ? " good" : "")} role="status"><FaceView r={r} good={good} />
     <div><b>{Math.abs(r.off) <= .5 ? "Perfect strike" : good ? "Good strike" : r.off > 0 ? "Tapped early" : "Tapped late"}</b><div className="mr-track" aria-hidden="true"><div className="mr-zone" /><div className="mr-line" /><div className="mr-hit" style={{ left: x + "%" }} /></div>
       <small>{good ? "Face square" : r.off > 0 ? "Late release, open" : "Hands flipped, closed"}</small></div></div>;

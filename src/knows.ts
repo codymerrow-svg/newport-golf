@@ -1,4 +1,5 @@
 // Does this player know the swing meter yet? The step text goes away after 3 rounds.
+import { useSyncExternalStore } from "react";
 import type { RoundRec } from "./engine/engine";
 import { awayDone } from "./away";
 import { celebRounds } from "./invitational";
@@ -23,6 +24,12 @@ export function lesson(all = false): void { try { localStorage.setItem(COACH, St
 const FACE = "newport-clubface";
 export const facePref = (): boolean | null => { try { const v = localStorage.getItem(FACE); return v === "on" ? true : v === "off" ? false : null; } catch { return false; } };
 export function setFacePref(on: boolean): void { try { localStorage.setItem(FACE, on ? "on" : "off"); } catch { /* this visit only */ } }
+
+// The swing meter as a bar or as a circle. Same swing and same timing either way.
+const LOOK = "newport-meter-look", looks = new Set<() => void>(); let lookNow: "bar" | "circle" | null = null;
+export const meterLook = (): "bar" | "circle" => { if (lookNow === null) { try { lookNow = localStorage.getItem(LOOK) === "circle" ? "circle" : "bar"; } catch { lookNow = "bar"; } } return lookNow; };
+export function setMeterLook(x: "bar" | "circle"): void { lookNow = x; try { localStorage.setItem(LOOK, x); } catch { /* this visit only */ } looks.forEach((f) => f()); }
+export const useMeterLook = (): "bar" | "circle" => useSyncExternalStore((f) => { looks.add(f); return () => { looks.delete(f); }; }, meterLook);
 
 // The camera that moves in on longer shots. On unless they switch it off.
 const TV = "newport-tv-camera";

@@ -18,7 +18,7 @@ export function Walkthrough({ s, guest, account, done, replay }: { s: WalkSet; g
   const pic = (n: string, alt: string) => <img src={`./walk/${n}.webp`} alt={alt} />;
   const pages: [string, ReactNode][] = [
     ["Your swing", <>{pic("swing", "The swing meter, with the marker at the white line")}
-      <p>Pick how you want to swing.</p>{s.lockSwing ? <p className="small">This mode always uses the swing meter.</p> : <SwingPick value={s.swing} set={s.setSwing} />}
+      <p>Pick how you want to swing.</p>{s.lockSwing && <p className="small">This mode always uses the swing meter.</p>}<SwingPick value={s.swing} set={s.setSwing} only={s.lockSwing} />
       {s.swing === "Meter" ? <><p><b>1.</b> Tap HIT to start. <b>2.</b> Tap at the white line for power. <b>3.</b> Tap in the yellow to strike it.</p><p>Tap 3 early and the clubface is still open, so the ball goes right. Late, and it has closed, so it goes left. That's for a right-handed golfer.</p><Sw f={s.face}>Show the clubface after each swing</Sw></> : <p>Aim, set your power and tap HIT once. The game makes the swing for you.</p>}</>],
     ["Aim and power", <>{pic("aim", "The aim circle with a yellow line to it")}
       <p>Drag the circle to where you want the ball. The shaded area around it is where most shots land.</p><p>Use <b>−</b> and <b>+</b> for power. Past 100% the line turns yellow, then red. The ball goes farther, but the swing gets harder and misses get bigger.</p><p>Tap your club to change it. Tap the shot button to hit a draw, a fade, a low punch or a high one.</p></>],
