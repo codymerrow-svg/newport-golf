@@ -51,6 +51,9 @@ export function drawCoin(c: CanvasRenderingContext2D, x: number, y: number, r: n
   else { c.scale(.083, .083); c.translate(-128, -128); c.fill(pathOf(k.d)); }
   c.restore();
 }
+let pic: { key: string; url: string } | null = null;
+/** The player's own coin as a picture, for places drawn as SVG. */
+export function myCoinURL(): string { const k = myCoin(), key = JSON.stringify(k); if (pic?.key === key) return pic.url; const el = document.createElement("canvas"), c = el.getContext("2d"); el.width = el.height = 96; if (!c) return ""; drawCoin(c, 48, 47, 44, k); pic = { key, url: el.toDataURL() }; return pic.url; }
 export function CoinPic({ coin, size }: { coin: Coin; size: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => { const el = ref.current, c = el?.getContext("2d"); if (!el || !c) return; const d = Math.min(3, window.devicePixelRatio || 1); el.width = el.height = size * d; c.setTransform(d, 0, 0, d, 0, 0); drawCoin(c, size / 2, size / 2 - 1, size / 2 - 3, coin); }, [coin, size]);

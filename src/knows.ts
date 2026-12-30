@@ -32,6 +32,13 @@ export const meterLook = (): "bar" | "circle" => { if (lookNow === null) { try {
 export function setMeterLook(x: "bar" | "circle"): void { lookNow = x; try { localStorage.setItem(LOOK, x); } catch { /* this visit only */ } looks.forEach((f) => f()); }
 export const useMeterLook = (): "bar" | "circle" => useSyncExternalStore((f) => { looks.add(f); return () => { looks.delete(f); }; }, meterLook);
 
+// What rides on the end of the circle. The dot unless they pick another.
+const END = "newport-meter-end", ends = new Set<() => void>();
+export const ENDS = [["dot", "Dot"], ["ball", "Golf ball"], ["coin", "Your coin"], ["comet", "Comet"], ["fire", "Fireball"], ["needle", "Needle"]] as const; export type End = typeof ENDS[number][0]; let endNow: End | null = null;
+export const meterEnd = (): End => { if (endNow === null) { try { endNow = ENDS.find(([k]) => k === localStorage.getItem(END))?.[0] ?? "dot"; } catch { endNow = "dot"; } } return endNow; };
+export function setMeterEnd(x: End): void { endNow = x; try { localStorage.setItem(END, x); } catch { /* this visit only */ } ends.forEach((f) => f()); }
+export const useMeterEnd = (): End => useSyncExternalStore((f) => { ends.add(f); return () => { ends.delete(f); }; }, meterEnd);
+
 // How fast the meter swings: matched to the level, or one of three tour tempos.
 const PACE = "newport-tempo", paces = ["level", "quick", "medium", "smooth"] as const;
 export const tempoPref = (): Pace => { try { const v = localStorage.getItem(PACE) as Pace; return paces.includes(v) ? v : "level"; } catch { return "level"; } };

@@ -1,5 +1,5 @@
-import MeterCircle from "./MeterCircle";
-import { setMeterLook, setTempoPref, tempoPref, useMeterLook } from "./knows";
+import MeterCircle, { EndPic } from "./MeterCircle";
+import { setMeterLook, setTempoPref, tempoPref, ENDS, setMeterEnd, useMeterEnd, useMeterLook } from "./knows";
 import { PACES, type Pace } from "./tempo";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { DIFFS, fmtToPar } from "./game";
@@ -53,12 +53,17 @@ export function SwingPick({ value, set, only }: { value: "Tap" | "Meter"; set: (
   </div>;
 }
 
+/** What rides on the end of the swing circle. Looks only: the swing and its timing never change. */
+export function EndPick() {
+  const now = useMeterEnd();
+  return <div className="ends"><b>End of the circle</b><div className="ends-grid" role="group" aria-label="End of the circle">{ENDS.map(([k, l]) => <button key={k} type="button" className={now === k ? "on" : ""} aria-pressed={now === k} onClick={() => setMeterEnd(k)}><EndPic k={k} /><small>{l}</small></button>)}</div></div>;
+}
 /** How fast the meter swings. */
-export function TempoPick() {
+export function TempoPick({ simple }: { /** Plain words in the walkthrough, frame counts everywhere else. */ simple?: boolean }) {
   const [at, set] = useState<Pace>(tempoPref), pick = (x: Pace) => { set(x); setTempoPref(x); }, name = { quick: "Quick", medium: "Medium", smooth: "Smooth" };
   return <div className="tempo"><b>Swing tempo</b><small>Tour pros swing back three times longer than they swing down. These are their three most common speeds, in frames of video. How much room you get on the last tap still depends on your level.</small>
-    <div className="tempo-grid" role="group" aria-label="Swing tempo"><button type="button" className={at === "level" ? "on" : ""} aria-pressed={at === "level"} onClick={() => pick("level")}><b>My level</b><small>Set by difficulty</small></button>
-      {(Object.keys(PACES) as (keyof typeof PACES)[]).map((k) => <button key={k} type="button" className={at === k ? "on" : ""} aria-pressed={at === k} onClick={() => pick(k)}><b>{name[k]}</b><small>{PACES[k].join(" and ")}, {((PACES[k][0] + PACES[k][1]) / 30).toFixed(2)} sec</small></button>)}</div></div>;
+    <div className="tempo-grid" role="group" aria-label="Swing tempo"><button type="button" className={at === "level" ? "on" : ""} aria-pressed={at === "level"} onClick={() => pick("level")}><b>My level</b><small>{simple ? "Fits your level" : "Set by difficulty"}</small></button>
+      {(Object.keys(PACES) as (keyof typeof PACES)[]).map((k) => <button key={k} type="button" className={at === k ? "on" : ""} aria-pressed={at === k} onClick={() => pick(k)}><b>{name[k]}</b><small>{simple ? { quick: "The fastest", medium: "In the middle", smooth: "The slowest pro speed" }[k] : `${PACES[k].join(" and ")}, ${((PACES[k][0] + PACES[k][1]) / 30).toFixed(2)} sec`}</small></button>)}</div></div>;
 }
 
 interface Card { name: string; toPar: number; total: number; tee: number; diff: number; date: string; }
