@@ -65,14 +65,14 @@ import { emptySave, storage } from "./engine/save";
 import { EVENTS, Event, unlocked, wonKey, roundPrefix, pinFor, bestIn, DailyEvent, dailyLoop, localDateKey, dailyKey, dailyRoundId, dailyResult, dailyStreak, dailyAward, dailyResultText , fmtDate } from "./season";
 import { bagFromDriver, tidyBag, DRIVER_MIN, DRIVER_MAX } from "./bag";
 import { BagEntry } from "./engine/save";
-import { shotNeed, overall, asTour, finish as finishRoad, roadCoins, golfer as roadGolfer, canPlay as canRoad, roadBoard, roadDiff, roadId, roadRound, type Board as RoadBoard, type Road, type RoadEvent } from "./road/rules";
+import { shotNeed, overall, asTour, finish as finishRoad, roadCoins, totals as roadTotals, golfer as roadGolfer, canPlay as canRoad, roadBoard, roadDiff, roadId, roadRound, type Board as RoadBoard, type Road, type RoadEvent } from "./road/rules";
 import { colorsOf as roadColors, shade } from "./road/colors";
 import { finishMajorRound, keepMajor, loadMajor, majorBoard, majorId, majorPin, majorRound, newTag, setupOf, MAJOR } from "./major";
 import { boardLine, MajorPage, MajorResult, MajorStrip, MajorTable } from "./MajorPage";
 import { WindDial } from "./WindDial";
 import { lineOf, muted } from "./say";
 import { myBand } from "./bands";
-import { CardWin, countHole, countShot, freshCards, mySign, sawCard, sentSign, setMySign, SignRow, SignSheet, MatchIntro, met, meet, signsOn } from "./sign";
+import { CardWin, countHole, countShot, freshCards, CardsWon, countOld, countRoad, sawAll, mySign, sawCard, sentSign, setMySign, SignRow, SignSheet, MatchIntro, met, meet, signsOn } from "./sign";
 import "./cards.css";
 import { cupPlace, CupPage, CupSetup } from "./CupPage";
 import { cupRow, isCup, loadCup, MAX_CUP, myCups, over, openCup, patchCup, postCup, type CupBoard, type CupRow, type Entry } from "./cup";
@@ -152,7 +152,7 @@ export default function App() {
   const maj = majorRound(roundId.current), majLoan = !!maj && setupOf(maj.tag).tee === 0; // the spring major
   const roadEv = roadRound(roundId.current); // Road to the Tour: its own golfer, clubs, tees and swing
   const [road, setRoad] = useState<Road | undefined>(save0.road), [roadOpen, setRoadOpen] = useState(false), [roadLast, setRoadLast] = useState<RoadBoard | null>(null), [roadBusy, setRoadBusy] = useState(""), [roadWon, setRoadWon] = useState<string[]>([]);
-  useEffect(() => { if (!road) return; const add = keepCoins(roadCoins(road)); if (add.length) setRoadWon((x) => [...x, ...add]); }, [road]);
+  useEffect(() => { if (!road) return; countRoad(roadTotals(road), road.past?.no1 ?? 0); const add = keepCoins(roadCoins(road)); if (add.length) setRoadWon((x) => [...x, ...add]); }, [road]);
   const roadMe = useMemo(() => roadEv && road ? roadGolfer(road) : null, [roadEv?.id, road]);
   const [between, setBetween] = useState<Between | null>(null), betweenGo = useRef<(() => void) | null>(null), [towerLeft, setTowerLeft] = useState(false); // Road to the Tour: the board between holes, and which side the small one sits on
   const roadHue = roadEv && road ? roadColors(road) : null;
@@ -445,6 +445,7 @@ export default function App() {
   };
   const shotInput = (setup: Setup, bag = clubs) => ({ h, ball, clubs: bag, s: setup, shape, boost: false, wind, diff, gimme, golfer, awardHoleXp: !daily && !away && !duel, puttSkill: roadMe?.putt });
   const flightOf = (r: ReturnType<typeof takeShot>["r"]) => { const d1 = r.putt ? 0 : 0.9 + r.carry / 170; const rollYd = r.roll ? r.roll.reduce((a, q, i, arr) => a + (i ? dist(arr[i - 1], q) : 0), 0) : dist(r.land, r.end); return { r, t0: performance.now(), d1, d2: r.putt ? rollTime(rollLine(r.path ?? [], r.holed)) : 0.65 + rollYd / 35 }; };
+  useEffect(() => { countOld(completedRounds(save.rounds).map((c) => ({ holes: c.r.holes, pars: c.model.holes.map((x) => x.par), nos: c.model.holes.map((x) => x.n) }))); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- once, for rounds from before call signs
   const [, setSigns] = useState(0), pureHit = useRef<boolean | null>(null); // the last swing on a meter: caught pure or not
   const launch = (out: ReturnType<typeof takeShot>, mate: { r: typeof out.r; s: Setup } | null, good: boolean) => {
     firing.current = true;
@@ -690,7 +691,11 @@ export default function App() {
     const mine = !/'s ball\. /.test(out.note); // a scramble partner's ball says nothing about this player
     if (mine && !out.r.putt && !roadEv && !duel) setBook((b) => noteMiss(b, swingMode, usedClub, out.r, aimed, h.cup));
     if (out.holeRec && swingMode === "Meter") meterHole();
-    if (mine && (!duel || duel.seat !== undefined)) { countShot({ putt: !!out.r.putt, tree: !!out.r.impact, water: !!out.r.penalty && !/out of bounds|\bOB\b/i.test(out.r.note), sand: ball.lie === "sand", ace: out.r.holed && ball.strokes === 0, pure: pureHit.current }); if (out.holeRec && !scr) countHole(recordHole(holes, holeIdx, out.holeRec), roundLayout().map((l) => l.par), holeIdx); }
+    if (mine && (!duel || duel.seat !== undefined)) { // calling cards: every round counts, wherever it's played
+      const isOb = !!out.r.penalty && /out of bounds|\bOB\b/i.test(out.r.note), tee = ball.strokes === 0, near = dist(out.r.final, h.cup) * 3;
+      countShot({ tee, putt: !!out.r.putt, tree: !!out.r.impact, water: !!out.r.penalty && !isOb, ob: isOb, sand: !out.r.putt && ball.lie === "sand", ace: out.r.holed && tee, pure: pureHit.current, holed: out.r.holed, from: dist(ball.pos, h.cup), drive: tee && h.par > 3 && !out.r.penalty ? out.r.total : 0, close: tee && h.par === 3 && out.r.lie === "green" ? near : null });
+      if (out.holeRec && !scr) { const lay = roundLayout(); countHole(recordHole(holes, holeIdx, out.holeRec), lay.map((l) => l.par), holeIdx, { n: holesInRound, nos: lay.map((l) => l.n), mph: wind.mph, night, frozen: roundId.current.startsWith("frozen-"), away: away?.course.id ?? "", world: worldName(h.g) }); }
+    }
     const after = out.holeRec ? recordHole(holes, holeIdx, out.holeRec) : holes, why = mine ? whyShot(out.r, h.cup, aimed) : "";
     const callOf = () => callShot({ tee: ball.strokes === 0 && h.par > 3, putt: !!out.r.putt, holed: out.holed, gimme: out.gimmed, picked: out.holed && !out.r.holed && !out.gimmed, score: out.ball.strokes, par: h.par, lie: out.r.lie, penalty: out.r.penalty, ob: /out of bounds|\bOB\b/i.test(out.r.note),
       toCupFt: dist(out.r.final, h.cup) * 3, total: out.r.total, clipped: !!out.r.fx?.clipped, last: after.slice(0, holesInRound).every((x) => x.score !== null), roundToPar: toRoundPar(after), at: away?.course.name });
@@ -1058,7 +1063,7 @@ export default function App() {
   const endWalk = () => { walkSeen(); setWalk(""); };
   // After 5 rounds, back on the main menu: one short survey, asked once.
   useEffect(() => { if (home && !sheet && !setupOpen && homeMenu === "main" && !walk && !surveyDone() && roundsDone(save.rounds) >= AFTER && (!navigator.webdriver || localStorage.getItem("newport-walk-test") === "1")) { const t = setTimeout(() => setSheet((c) => c ?? "survey"), 900); return () => clearTimeout(t); } }, [home, sheet, setupOpen, homeMenu, walk]); // eslint-disable-line react-hooks/exhaustive-deps
-  const surveyGame = () => { const [e, l, n] = missMix(); return { up: 92, r: roundsDone(save.rounds), m: swingMode, d: DIFFS.indexOf(diff), w: innerWidth, h: innerHeight, e, l, n, in: login ? 1 as const : 0 as const }; };
+  const surveyGame = () => { const [e, l, n] = missMix(); return { up: 93, r: roundsDone(save.rounds), m: swingMode, d: DIFFS.indexOf(diff), w: innerWidth, h: innerHeight, e, l, n, in: login ? 1 as const : 0 as const }; };
   // What the invite is for, so the first page can say it, and nobody sets up a golfer for a tournament that's gone or full.
   const [peek, setPeek] = useState("");
   const [cupPeek, setCupPeek] = useState<{ code: string; b: CupBoard | null } | null>(null);
@@ -1241,7 +1246,8 @@ export default function App() {
       {duel && !theirs && duelMsg && !setupOpen && <p className="duel-note" role="status">{duelMsg}</p>}
       {duel?.code && !duel.week && !duel.done && duel.seat !== undefined && !home && !setupOpen && !cover && !sheet && !flight && !meterActive && (theirs || ball.strokes === 0) && duel.players.filter((p) => p.name).length > 1 && signsOn() && !met(duel.code) && <MatchIntro d={duel} wins={(n) => { const r = records().find((x) => x.name.toLowerCase() === n.toLowerCase()); return [r?.w ?? 0, r?.l ?? 0]; }} go={() => { meet(duel.code!); setSigns((n) => n + 1); }} />}
       {!home && !setupOpen && !sheet && !cover && !flight && !meterActive && ball.strokes === 0 && worldSky(h.g) && <div key={roundId.current + h.holeIdx} className="world-card" role="status"><b>{worldName(h.g)}</b><span>{worldSky(h.g)!.name}</span><small>{worldSky(h.g)!.line}</small></div>}
-      {home && !sheet && !roadOpen && signsOn() && freshCards().length > 0 && <CardWin key={freshCards()[0]} n={freshCards()[0]} use={() => { setMySign({ ...mySign(), c: freshCards()[0] }); sawCard(); setSigns((n) => n + 1); }} close={() => { sawCard(); setSigns((n) => n + 1); }} />}
+      {home && !sheet && !roadOpen && signsOn() && freshCards().length > 1 && <CardsWon ids={freshCards()} see={() => { sawAll(); setSheet("band"); }} close={() => { sawAll(); setSigns((n) => n + 1); }} />}
+      {home && !sheet && !roadOpen && signsOn() && freshCards().length === 1 && <CardWin key={freshCards()[0]} n={freshCards()[0]} use={() => { setMySign({ ...mySign(), c: freshCards()[0] }); sawCard(); setSigns((n) => n + 1); }} close={() => { sawCard(); setSigns((n) => n + 1); }} />}
       {duel && cover && !home && !setupOpen && (duel.week && meKey ? <WeekCover cup={cupIn && { name: cupIn.name, course: duel.course, shut: over(cupIn) }} rows={weekRows ?? []} me={meKey} week={duel.week} hole={roundLayout()[cover.prev ?? 0]} made={duel.players[0].holes[cover.prev ?? 0].score ?? 0} next={roundLayout()[duel.hole].n} ready={() => { setCover(null); setChip(null); }} /> : cover.lobby ? <DuelLobby d={duel} ready={() => setCover(null)} /> : <DuelCover d={duel} layout={roundLayout()} prev={cover.prev} dist={fmtDist(toPin, onGreen)} ready={() => { setCover(null); setChip(null); }} />)}
       {between && !home && <HoleBoard x={between} done={() => { setBetween(null); const go = betweenGo.current; betweenGo.current = null; go?.(); }} />}
 

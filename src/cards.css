@@ -1,20 +1,38 @@
-/* Lettering for the calling cards. Each file holds only the letters its phrase uses. SIL Open Font License, see public/licenses/card-fonts.txt. */
-@font-face { font-family: "card-pacifico"; src: url(./cards/pacifico.woff2) format("woff2"); font-display: swap; }
-@font-face { font-family: "card-mr-dafoe"; src: url(./cards/mr-dafoe.woff2) format("woff2"); font-display: swap; }
-@font-face { font-family: "card-bangers"; src: url(./cards/bangers.woff2) format("woff2"); font-display: swap; }
-@font-face { font-family: "card-rye"; src: url(./cards/rye.woff2) format("woff2"); font-display: swap; }
-@font-face { font-family: "card-titan-one"; src: url(./cards/titan-one.woff2) format("woff2"); font-display: swap; }
-@font-face { font-family: "card-lobster"; src: url(./cards/lobster.woff2) format("woff2"); font-display: swap; }
-@font-face { font-family: "card-mountains-of-christmas"; src: url(./cards/mountains-of-christmas.woff2) format("woff2"); font-display: swap; }
-@font-face { font-family: "card-racing-sans-one"; src: url(./cards/racing-sans-one.woff2) format("woff2"); font-display: swap; }
-@font-face { font-family: "card-saira-stencil-one"; src: url(./cards/saira-stencil-one.woff2) format("woff2"); font-display: swap; }
-@font-face { font-family: "card-creepster"; src: url(./cards/creepster.woff2) format("woff2"); font-display: swap; }
-@font-face { font-family: "card-limelight"; src: url(./cards/limelight.woff2) format("woff2"); font-display: swap; }
-@font-face { font-family: "card-knewave"; src: url(./cards/knewave.woff2) format("woff2"); font-display: swap; }
+/* Lettering for the calling cards. Each file holds only the letters its phrases use. SIL Open Font License, see public/licenses/card-fonts.txt. */
 @font-face { font-family: "card-abril-fatface"; src: url(./cards/abril-fatface.woff2) format("woff2"); font-display: swap; }
-@font-face { font-family: "card-pirata-one"; src: url(./cards/pirata-one.woff2) format("woff2"); font-display: swap; }
-@font-face { font-family: "card-metal-mania"; src: url(./cards/metal-mania.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: "card-alfa-slab-one"; src: url(./cards/alfa-slab-one.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: "card-bangers"; src: url(./cards/bangers.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: "card-barrio"; src: url(./cards/barrio.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: "card-black-ops-one"; src: url(./cards/black-ops-one.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: "card-bungee"; src: url(./cards/bungee.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: "card-chango"; src: url(./cards/chango.woff2) format("woff2"); font-display: swap; }
 @font-face { font-family: "card-cinzel-decorative"; src: url(./cards/cinzel-decorative.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: "card-creepster"; src: url(./cards/creepster.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: "card-fascinate-inline"; src: url(./cards/fascinate-inline.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: "card-faster-one"; src: url(./cards/faster-one.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: "card-knewave"; src: url(./cards/knewave.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: "card-lilita-one"; src: url(./cards/lilita-one.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: "card-limelight"; src: url(./cards/limelight.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: "card-lobster"; src: url(./cards/lobster.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: "card-londrina-solid"; src: url(./cards/londrina-solid.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: "card-metal-mania"; src: url(./cards/metal-mania.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: "card-mountains-of-christmas"; src: url(./cards/mountains-of-christmas.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: "card-mr-dafoe"; src: url(./cards/mr-dafoe.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: "card-pacifico"; src: url(./cards/pacifico.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: "card-permanent-marker"; src: url(./cards/permanent-marker.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: "card-pirata-one"; src: url(./cards/pirata-one.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: "card-press-start-2p"; src: url(./cards/press-start-2p.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: "card-racing-sans-one"; src: url(./cards/racing-sans-one.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: "card-rammetto-one"; src: url(./cards/rammetto-one.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: "card-righteous"; src: url(./cards/righteous.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: "card-rock-salt"; src: url(./cards/rock-salt.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: "card-rubik-wet-paint"; src: url(./cards/rubik-wet-paint.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: "card-rye"; src: url(./cards/rye.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: "card-saira-stencil-one"; src: url(./cards/saira-stencil-one.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: "card-sedgwick-ave-display"; src: url(./cards/sedgwick-ave-display.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: "card-special-elite"; src: url(./cards/special-elite.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: "card-titan-one"; src: url(./cards/titan-one.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: "card-vampiro-one"; src: url(./cards/vampiro-one.woff2) format("woff2"); font-display: swap; }
 .bn{display:block;width:100%;height:100%}
 .bn .bspin{animation:lsp 60s linear infinite}
 .bn .btw{animation:ltw 2.600s ease-in-out infinite}

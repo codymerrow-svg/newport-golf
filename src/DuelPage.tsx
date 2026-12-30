@@ -123,7 +123,8 @@ const pars0 = (d: Duel): number[] => { const g = (d.course ? awayGeos(d.course) 
 /** Calling cards earned from a finished match. Safe to run twice. */
 function noteCards(d: Duel): void {
   if (!d.code || !d.done || d.seat === undefined || d.players[d.seat].out) return; const pars = pars0(d), me = d.players[d.seat], full = (p: Duel["players"][number]) => !!p.name && !p.out && p.holes.every((h) => h.score !== null);
-  const by = d.game === "stroke" && full(me) ? Math.max(0, ...d.players.filter((p) => p !== me && full(p)).map((p) => toParOf(p, pars) - toParOf(me, pars))) : 0; countMatch(d.code, by, d.game === "skins" ? tally(d, pars).skins[d.seat] : 0);
+  const by = d.game === "stroke" && full(me) ? Math.max(0, ...d.players.filter((p) => p !== me && full(p)).map((p) => toParOf(p, pars) - toParOf(me, pars))) : 0; const t = tally(d, pars), won = t.winners.length === 1 && t.winners[0] === d.seat, close = won && !d.players.some((p) => p.out) && (d.game === "match" ? Math.abs(t.up) === 1 : d.game === "stroke" && d.players.some((p) => p !== me && full(p) && toParOf(p, pars) - toParOf(me, pars) === 1));
+  countMatch(d.code, by, d.game === "skins" ? t.skins[d.seat] : 0, close, records());
 }
 /** One line of a match's scoreboard. */
 export interface MatchRow { n: string; c: string; me: boolean; info: string; s: string; }
