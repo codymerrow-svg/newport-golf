@@ -689,9 +689,9 @@ export function defaultAim(g: Geo, pos: Pt, lie: Lie, clubs: Club[], cup: Pt, pl
   if (g.hole.tour28 && lie === "tee" && (g.hole.n === 13 || g.hole.n === 8)) { const t = safeLand(g, pos, maxE, cup); if (t) return t; } // 2028: shorter hitters get a dry landing line on 13
   if (!plain && lie === "tee" && g.hole.par >= 4 && !g.hole.ice) { const t = teeAim(g, pos, clubs, maxE, cup); if (t) return t; } // down the fairway, not across the corner
   if (dp <= maxE * 1.02) return cup;
-  const L = g.line; let best: Pt | null = null;
-  for (let i = 0; i < L.length - 1; i++) { const s = dist(L[i], L[i + 1]); for (let k = 0; k <= s; k += 2) { const p = add(L[i], norm(L[i], L[i + 1]), k); if (p[1] > pos[1] && dist(p, pos) <= maxE * 0.98) best = p; } }
-  return best || add(pos, norm(pos, cup), maxE * 0.98);
+  const L = g.line; let best: Pt | null = null, dry: Pt | null = null; const wet = (p: Pt) => { const l = lieAt(g, p); return l === "water" || l === "ob"; };
+  for (let i = 0; i < L.length - 1; i++) { const s = dist(L[i], L[i + 1]); for (let k = 0; k <= s; k += 2) { const p = add(L[i], norm(L[i], L[i + 1]), k), d = dist(p, pos); if (p[1] > pos[1] && d <= maxE * 0.98) { best = p; if (d >= 20 && !wet(p) && !wet(add(p, norm(pos, p), 8))) dry = p; } } }
+  return dry || best || add(pos, norm(pos, cup), maxE * 0.98);
 }
 
 export interface View { cx: number; cy: number; s: number; }

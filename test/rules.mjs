@@ -31,3 +31,5 @@ for(const g of G){ const tee=E.teeSpot(g,1)
 }
 console.log({water,ob,drops,problems:bad.length}); if(bad.length)console.log(bad.slice(0,10))
 assert(drops>100); assert.equal(bad.length,0); console.log('rules ok')
+// after a bad tee shot the first aim is on dry ground whenever there is some within reach: these spots used to point into the river and ponds
+for(const [n,p] of [[5,[95,302]],[13,[-2,16]],[13,[4,51]],[15,[-40,104]],[17,[24,-2]]]){const g=G[n-1];for(const k of [190,250]){const cl=E.DEFAULT_CLUBS.map(c=>({...c,carry:c.carry*k/230})),a=E.defaultAim(g,p,'rough',cl,g.center);assert(!['water','ob'].includes(E.lieAt(g,a)),`H${n} from ${p}, ${k} yd driver, aims into ${E.lieAt(g,a)}`)}}
