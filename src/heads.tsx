@@ -2,19 +2,21 @@
 // made-up brands. Drawn looking down at a right-handed club: the face runs along y = 77, the heel is on the left and the ball sits above.
 // TO ADD ONE: add an entry. `at` is where the shaft meets the head, `lead` is how far the hands sit ahead of it.
 import { useState, type ReactNode } from "react";
+import { HEADS, socket, WoodHead } from "./woods";
 
-export interface Look { name: string; note: string; at: [number, number]; lead: number; art: (col: string) => ReactNode; }
+export interface Look { name: string; note: string; at: [number, number]; lead: number; /** Shaft thickness, if not a putter's. */ shaft?: number; art: (col: string) => ReactNode; }
 const face = (col: string, x1: number, x2: number, y = 77) => <path d={`M${x1} ${y}H${x2}`} stroke={col} strokeWidth="4" strokeLinecap="round" />;
 const line = (d: string, c = "#fff", w = 2) => <path d={d} stroke={c} strokeWidth={w} strokeLinecap="round" fill="none" />;
 const dark = { fill: "#2b3036", stroke: "#aeb8b2", strokeWidth: 2 }, steel = { fill: "#c3cbc7", stroke: "#eef2ef", strokeWidth: 1.6 }, black = { fill: "#15181b", stroke: "#8f9a94", strokeWidth: 1.8 };
 
+const wood = (k: keyof typeof HEADS, name: string, note: string, lead = 1): Look => ({ name, note, at: socket(HEADS[k].w), lead, shaft: 3.3, art: (col) => <WoodHead c={HEADS[k]} col={col} /> });
 export const DRIVERS: Look[] = [
-  { name: "All-around", note: "Full size and balanced. A good fit for most golfers.", at: [33, 81], lead: 0, art: (c) => <><path d="M29 76H88Q97 77 96 85Q93 108 62 109Q30 108 27 86Q26 76 29 76Z" {...dark} />{face(c, 31, 92)}</> },
-  { name: "Max forgiving", note: "Stretched back so it twists less on off-center hits.", at: [32, 81], lead: 0, art: (c) => <><path d="M28 76H90Q99 77 98 86Q97 100 84 109Q62 113 40 109Q26 101 25 86Q25 76 28 76Z" {...black} /><path d="M52 106Q62 109 73 106" stroke="#ffcc33" strokeWidth="3" fill="none" />{line("M62 80V86")}{face(c, 30, 94)}</> },
-  { name: "Low spin", note: "Smaller, with the weight forward for a flatter flight. Made for fast swings.", at: [36, 81], lead: 0, art: (c) => <><path d="M32 76H84Q93 77 92 85Q88 104 66 105Q37 104 31 86Q29 76 32 76Z" {...black} /><path d="M34 83Q60 87 89 83" stroke="#e5484d" strokeWidth="2" fill="none" />{face(c, 35, 88)}</> },
-  { name: "Draw bias", note: "Extra weight by the heel helps the face close, which fights a slice.", at: [31, 80], lead: 3, art: (c) => <><path d="M27 76H86Q95 77 94 85Q90 106 58 109Q27 108 24 88Q23 76 27 76Z" {...dark} /><circle cx="38" cy="97" r="5" fill="#ffcc33" />{face(c, 31, 90)}</> },
-  { name: "Mini driver", note: "About two thirds the size. Easier to control, and playable off the fairway.", at: [37, 81], lead: 1, art: (c) => <><path d="M33 76H83Q91 77 90 84Q86 101 62 102Q36 101 32 85Q31 76 33 76Z" {...dark} />{line("M52 88H72", "#7fd0ff", 2.5)}{face(c, 36, 86)}</> },
-  { name: "Old persimmon", note: "Real wood, the way they used to make them. Small sweet spot.", at: [39, 80], lead: 1, art: (c) => <><path d="M35 76H79Q87 77 86 84Q82 99 60 99Q38 98 35 84Q33 76 35 76Z" fill="#7a3b1c" stroke="#d9a66a" strokeWidth="2" /><path d="M42 88Q60 94 78 86" stroke="#a65a2c" strokeWidth="1.500" fill="none" /><path d="M54 77H70V81H54Z" fill="#d8c39a" />{face(c, 38, 82)}</> },
+  wood("all", "All-around", "Full size and balanced. A good fit for most golfers."),
+  wood("max", "Max forgiving", "Stretched back so it twists less on off-center hits."),
+  wood("low", "Low spin", "Smaller, with the weight forward for a flatter flight. Made for fast swings."),
+  wood("draw", "Draw bias", "Extra weight by the heel helps the face close, which fights a slice.", 3),
+  wood("mini", "Mini driver", "Smaller than a driver. Easier to control, and playable off the fairway."),
+  wood("old", "Old persimmon", "Real wood, the way they used to make them. Small sweet spot."),
 ];
 export const PUTTERS: Look[] = [
   { name: "Scooter Camden blade", note: "Classic heel and toe weights with a bent neck. Suits a slight arc.", at: [42, 78], lead: 5, art: (c) => <><path d="M35 76H86V89H76V84H45V89H35Z" {...steel} />{line("M60.500 80V84", "#d33", 2)}{face(c, 37, 84)}<rect x="37" y="75" width="9" height="6" rx="1.500" fill="#eef2ef" stroke="#5d6863" /></> },
@@ -33,7 +35,7 @@ const KEY = "newport-heads"; type Pick = { d: number; p: number };
 const read = (): Pick => { try { const x = JSON.parse(localStorage.getItem(KEY) || "null") as Partial<Pick> | null, n = (v: unknown, m: number) => Number.isInteger(v) && (v as number) >= 0 && (v as number) < m ? v as number : 0; return { d: n(x?.d, DRIVERS.length), p: n(x?.p, PUTTERS.length) }; } catch { return { d: 0, p: 0 }; } };
 let mine = read(); export const myDriver = () => DRIVERS[mine.d], myPutter = () => PUTTERS[mine.p];
 const keep = (x: Partial<Pick>) => { mine = { ...mine, ...x }; try { localStorage.setItem(KEY, JSON.stringify(mine)); } catch { /* this visit only */ } };
-export function LookPic({ look, col = "#6dff5a", size }: { look: Look; col?: string; size?: number }) { return <svg viewBox="8 52 98 62" width={size} aria-hidden="true">{look.art(col)}<path d={`M${look.at[0]} ${look.at[1]}L9 ${look.at[1] - look.lead}`} stroke="#dfe5e1" strokeWidth="4.5" strokeLinecap="round" /><circle cx="60" cy="66" r="7.5" fill="#fff" stroke="#111" strokeWidth="1.5" /></svg>; }
+export function LookPic({ look, col = "#6dff5a", size }: { look: Look; col?: string; size?: number }) { return <svg viewBox="8 54 98 68" width={size} aria-hidden="true">{look.art(col)}<path d={`M${look.at[0]} ${look.at[1]}L9 ${look.at[1] - look.lead}`} stroke="#dfe5e1" strokeWidth={look.shaft ?? 4.5} strokeLinecap="round" /><circle cx="60" cy="66" r="7.5" fill="#fff" stroke="#111" strokeWidth="1.5" /></svg>; }
 export function HeadsSheet({ face: on, show }: { /** The clubface picture is switched on. */ face: boolean; show: () => void }) {
   const [, redraw] = useState(0), list = (title: string, all: Look[], at: number, set: (i: number) => void) => <><h4>{title}</h4><div className="head-grid" role="group" aria-label={title}>{all.map((l, i) => <button key={l.name} type="button" className={at === i ? "sel" : ""} aria-pressed={at === i} onClick={() => { set(i); redraw((n) => n + 1); }}><LookPic look={l} /><b>{l.name}</b><small>{l.note}</small></button>)}</div></>;
   return <div className="heads"><p>Pick how your clubs look in the picture after each swing. Looks only. They don't change your shots.</p>{!on && <button type="button" className="walk-btn" onClick={show}>Turn on the clubface picture</button>}{list("Driver", DRIVERS, mine.d, (d) => keep({ d }))}{list("Putter", PUTTERS, mine.p, (p) => keep({ p }))}</div>;

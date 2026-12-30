@@ -6,6 +6,7 @@ import { playBeat } from "./audio";
 import { meterLook, useMeterLook } from "./knows";
 import MeterCircle, { type Dial } from "./MeterCircle";
 import { myDriver, myPutter } from "./heads";
+import { HEADS, socket, WoodHead } from "./woods";
 
 const pct = (p: number) => ((p - LO) / (HI - LO)) * 100;
 const REST = 0.9; // pause between practice swings, seconds
@@ -92,11 +93,10 @@ export default function SwingMeter({ taps, tapAt, diff, target, shot, sound, ste
 export interface Read { /** Where the power stopped, against where it was aimed (1 is right on). */ power: number; /** Early (+) or late (-), where 1 is the edge of the yellow. */ off: number; tempo: string; putt: boolean; /** The club that was hit, by id. */ club?: string; /** The circle, as it was at the last tap. */ dial?: Dial; }
 /** The club head looking down at the ball, right-handed: the face is the colored edge, the shaft comes in at the heel. */
 function Head({ kind, col }: { kind: HeadKind; col: string }) {
-  const crown = { fill: "#2b3036", stroke: "#aeb8b2", strokeWidth: 2 }, steel = { fill: "#c3cbc7", stroke: "#eef2ef", strokeWidth: 1.6 }, face = (x1: number, x2: number, y = 77) => <path d={`M${x1} ${y}H${x2}`} stroke={col} strokeWidth="4" strokeLinecap="round" />;
+  const steel = { fill: "#c3cbc7", stroke: "#eef2ef", strokeWidth: 1.6 }, face = (x1: number, x2: number, y = 77) => <path d={`M${x1} ${y}H${x2}`} stroke={col} strokeWidth="4" strokeLinecap="round" />;
   const groove = (y: number, a: number, b: number) => <path key={y} d={`M${a} ${y}H${b}`} stroke="#5d6863" strokeWidth="1.3" />;
   return <g data-head={kind}>{kind === "driver" ? myDriver().art(col)
-    : kind === "wood" ? <><path d="M35 76H81Q88 77 87 83Q84 98 61 99Q37 98 34 83Q33 76 35 76Z" {...crown} />{face(37, 84)}</>
-    : kind === "hybrid" ? <><path d="M39 76H77Q83 77 82 81Q79 90 61 91Q41 90 38 81Q37 76 39 76Z" {...crown} />{face(41, 80)}</>
+    : kind === "wood" ? <WoodHead c={HEADS.fairway} col={col} /> : kind === "hybrid" ? <WoodHead c={HEADS.hybrid} col={col} />
     : kind === "iron" ? <><path d="M38 76H78Q83 77 83 83L82 87H40L36 82Z" {...steel} />{[80, 83.5].map((y) => groove(y, 46, 76))}{face(40, 79)}</>
     : kind === "wedge" ? <><path d="M38 76H74Q86 78 87 89Q86 97 78 97L41 88L36 82Z" {...steel} />{[80, 83.5, 87].map((y) => groove(y, 47, 78))}{face(40, 77)}</>
     : myPutter().art(col)}</g>;
@@ -104,14 +104,14 @@ function Head({ kind, col }: { kind: HeadKind; col: string }) {
 export const verdict = (off: number): string => { const a = Math.abs(off); return a <= .5 ? "Perfect strike" : a <= 1 ? "Good strike" : off > 0 ? `${a <= 2 ? "A little early" : "Way early"}. Goes right` : `${a <= 2 ? "A little late" : "Way late"}. Goes left`; };
 // Impact from above, for a right-hander. [heel x, how far the hands lead the ball, share of the start line set by the face, start line as a share of where it lands]
 // The ball starts mostly where the face points, then curves the same way. Low loft curves most, so the driver bends far more than a wedge.
-const IMPACT: Record<HeadKind, [number, number, number, number]> = { driver: [33, 0, .85, MISS_START.driver], wood: [37, 2, .83, MISS_START.wood], hybrid: [41, 4, .8, MISS_START.hybrid], iron: [38, 7, .75, MISS_START.iron], wedge: [38, 6, .72, MISS_START.wedge], putter: [38, 2, .92, 1] };
+const IMPACT: Record<HeadKind, [number, number, number, number]> = { driver: [33, 0, .85, MISS_START.driver], wood: [socket(HEADS.fairway.w)[0], 2, .83, MISS_START.wood], hybrid: [socket(HEADS.hybrid.w)[0], 4, .8, MISS_START.hybrid], iron: [38, 7, .75, MISS_START.iron], wedge: [38, 6, .72, MISS_START.wedge], putter: [38, 2, .92, 1] };
 function FaceView({ r, good }: { r: Read; good: boolean }) {
   // striking before the face has turned back (a late release) leaves it open; after, it has turned past square
   const kind = headOf(r.club, r.putt), [heel0, lead0, share, start] = IMPACT[kind], look = kind === "driver" ? myDriver() : kind === "putter" ? myPutter() : null, [heel, hosel] = look ? look.at : [heel0, 81], lead = look ? look.lead : lead0, deg = good ? 0 : Math.sign(r.off) * Math.min(16, 6 + Math.abs(r.off) * 3), col = good ? "#6dff5a" : "#ff9d8c", D = Math.PI / 180;
   const a = deg * share * D, b = Math.max(-42 * D, Math.min(42 * D, a / start)), mid = [60 + 27 * Math.sin(a), 60 - 27 * Math.cos(a)], end = [60 + 50 * Math.sin(b), 60 - 50 * Math.cos(b)], tip = Math.atan2(end[0] - mid[0], mid[1] - end[1]) / D;
   const hx = 60 + (heel - 60) * Math.cos(deg * D) - (hosel - 76) * Math.sin(deg * D), hy = 76 + (heel - 60) * Math.sin(deg * D) + (hosel - 76) * Math.cos(deg * D), hands = hy - lead - deg * .55; // late release: hands well ahead. Flipped: the head has passed them
-  return <svg viewBox="0 0 120 112" aria-hidden="true"><path d="M60 62V6" stroke="#7d8a82" strokeWidth="2" strokeDasharray="4 4" /><path d={`M60 60Q${mid[0].toFixed(1)} ${mid[1].toFixed(1)} ${end[0].toFixed(1)} ${end[1].toFixed(1)}`} fill="none" stroke={col} strokeWidth="4" /><path d="M0-6L7 6H-7z" fill={col} transform={`translate(${end[0].toFixed(1)} ${end[1].toFixed(1)}) rotate(${tip.toFixed(1)})`} />
-    <g transform={`rotate(${deg.toFixed(1)} 60 76)`}><Head kind={kind} col={col} /></g><path d={`M${hx.toFixed(1)} ${hy.toFixed(1)}L2 ${hands.toFixed(1)}`} stroke="#dfe5e1" strokeWidth="4.5" strokeLinecap="round" /><circle cx="60" cy="66" r="7.5" fill="#fff" stroke="#111" strokeWidth="1.5" /></svg>;
+  return <svg viewBox="0 0 120 122" aria-hidden="true"><path d="M60 62V6" stroke="#7d8a82" strokeWidth="2" strokeDasharray="4 4" /><path d={`M60 60Q${mid[0].toFixed(1)} ${mid[1].toFixed(1)} ${end[0].toFixed(1)} ${end[1].toFixed(1)}`} fill="none" stroke={col} strokeWidth="4" /><path d="M0-6L7 6H-7z" fill={col} transform={`translate(${end[0].toFixed(1)} ${end[1].toFixed(1)}) rotate(${tip.toFixed(1)})`} />
+    <g transform={`rotate(${deg.toFixed(1)} 60 76)`}><Head kind={kind} col={col} /></g><path d={`M${hx.toFixed(1)} ${hy.toFixed(1)}L2 ${hands.toFixed(1)}`} stroke="#dfe5e1" strokeWidth={kind === "putter" ? 4.5 : 3.4} strokeLinecap="round" /><circle cx="60" cy="66" r="7.5" fill="#fff" stroke="#111" strokeWidth="1.5" /></svg>;
 }
 /** What the last tap did: the marker stays frozen on a close-up of the hitting zone while the ball flies. */
 export function MeterResult({ r, face }: { r: Read; /** Show the clubface from above: open, square or closed. */ face?: boolean }) {
