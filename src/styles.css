@@ -97,14 +97,14 @@ textarea { width: 100%; margin-top: 8px; border-radius: 10px; border: 1px solid 
 }
 
 /* ---- bag setup ---- */
-.setup { position: fixed; inset: 0; z-index: 50; background: #0d2a1a; color: #fff; display: flex; flex-direction: column; padding: calc(env(safe-area-inset-top) + 20px) 20px calc(var(--safe-b) + 20px); overflow-y: auto; }
+.setup { position: fixed; inset: 0; z-index: 50; background: #0d2a1a; color: #fff; display: flex; flex-direction: column; padding: calc(var(--safe-t) + 20px) 20px calc(var(--safe-b) + 20px); overflow-y: auto; }
 .setup h2 { margin: 0 0 4px; font-size: 26px; }
 .setup .big { font-size: 56px; font-weight: 800; text-align: center; margin: 18px 0 4px; }
 .setup h3 { margin: 18px 0 10px; }
 .setup input[type=range] { width: 100%; }
 .setup button { min-width: 44px; }
 @media (max-height: 700px) {
-  .setup { padding-block: calc(env(safe-area-inset-top) + 12px) calc(var(--safe-b) + 12px); }
+  .setup { padding-block: calc(var(--safe-t) + 12px) calc(var(--safe-b) + 12px); }
   .setup h3 { margin: 10px 0 6px; }
   .setup p { margin: 8px 0; }
   .setup .big { margin: 6px 0 4px; font-size: 48px; }
@@ -463,6 +463,7 @@ textarea { width: 100%; margin-top: 8px; border-radius: 10px; border: 1px solid 
 @media (max-width: 374px) { .home:has(.home-flag) .home-brand small { letter-spacing: .1em; font-size: 10px; } }
 
 /* Installed on an iPhone (see measureCut in main.tsx): backgrounds reach the real bottom of the screen, controls stay where iOS shows them */
+@media (orientation: portrait) { html.ios-blur { --safe-t: calc(env(safe-area-inset-top, 0px) + 38px); } }
 html.ios-app { height: auto; min-height: calc(100% + var(--stretch, 0px)); overflow: visible; }
 html.ios-app body, html.ios-app #root { height: 100vh; min-height: calc(100% + var(--stretch, 0px)); }
 html.ios-app .app { height: auto; bottom: calc(-1 * var(--cut)); }

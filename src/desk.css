@@ -1,43 +1,43 @@
 /* Black desk: one TV graphics look for everything on the play screen. Black panels, square corners, tall numbers, gold for what matters.
-   Each course keeps its own color band and name at the very top. .app.app outranks the course, mode and Road to the Tour colors. */
+   Each course keeps its own color band and name at the very top. :where(html:not(.classic)) .app.app outranks the course, mode and Road to the Tour colors. */
 @font-face { font-family: "Anton TV"; src: url("./road/anton.woff2") format("woff2"); font-weight: 400 900; font-display: swap; }
 :root { --desk: rgba(9, 10, 12, .95); --gold: #ffc531; --tall: "Anton TV", "Arial Narrow", Impact, sans-serif; }
 
 /* top bar */
-.app.app .top-stack { top: 0; left: 0; right: 0; gap: 8px; } .app.app .top-stack > :not(.hud, .tower) { margin-inline: calc(var(--safe-l) + 8px) calc(var(--safe-r) + 8px); }
-.app.app .hud { background: var(--desk) !important; color: #fff; border: 0 !important; border-radius: 0 !important; padding: var(--safe-t) var(--safe-r) 0 var(--safe-l) !important; box-shadow: 0 4px 16px rgba(0, 0, 0, .35); }
-.app.app:not(.road-on) .away-tag, .app.app.road-on:is(.crowd-1, .crowd-2, .crowd-3) .away-tag { display: flex; margin: 0; border-radius: 0; padding: 5px 12px; }
-.app.app .hud-row { gap: 12px; padding-right: 12px; }
-.app.app .hud-hole { flex: none; width: 60px; height: auto; min-height: 58px; align-self: stretch; margin: 0; border-radius: 0; background: #fff !important; color: #090a0c !important; }
-.app.app .hud-hole b { font: 400 30px/1 var(--tall); } .app.app .hud .hud-hole small { color: #090a0c; font-size: 12px; font-weight: 700; }
-.app.app .hud-dist { text-align: left; } .app.app .hud-dist b { font: 400 28px/1.1 var(--tall); letter-spacing: .01em; } .app.app .hud small { color: #c7ccd6; } .app.app .hud-dist.has-putt-read small { margin-inline: 0; }
-.app.app .hud-score { font: 400 23px/1.3 var(--tall); min-width: 44px; padding: 1px 9px; border-radius: 0; text-align: center; letter-spacing: .01em; background: var(--gold); color: #090a0c; }
-.app.app .hud-bar { height: 3px; margin: 0; border-radius: 0; } .app.app .hud-bar i { border-radius: 0; background: var(--gold); }
-.app.app .hud-foot { margin: 0; padding: 5px 12px 6px; border: 0; } .app.app .hud-foot > .hud-say { left: 12px; right: 12px; } .app.app .hud-more { margin: 0; padding: 6px 12px 10px; }
-.app.app .hud > .arc-goal { margin: 0; padding: 0 12px 7px; }
-.app.app .chip:not(.told) { background: var(--desk); border: 0; border-radius: 0; }
-.app.app .tower span { background: var(--desk); } .app.app .tower .you:not([style]) { background: #d81f46; }
+:where(html:not(.classic)) .app.app .top-stack { top: 0; left: 0; right: 0; gap: 8px; } :where(html:not(.classic)) .app.app .top-stack > :not(.hud, .tower) { margin-inline: calc(var(--safe-l) + 8px) calc(var(--safe-r) + 8px); }
+:where(html:not(.classic)) .app.app .hud { background: var(--desk) !important; color: #fff; border: 0 !important; border-radius: 0 !important; padding: var(--safe-t) var(--safe-r) 0 var(--safe-l) !important; box-shadow: 0 4px 16px rgba(0, 0, 0, .35); }
+:where(html:not(.classic)) .app.app:not(.road-on) .away-tag, :where(html:not(.classic)) .app.app.road-on:is(.crowd-1, .crowd-2, .crowd-3) .away-tag { display: flex; margin: 0; border-radius: 0; padding: 5px 12px; }
+:where(html:not(.classic)) .app.app .hud-row { gap: 12px; padding-right: 12px; }
+:where(html:not(.classic)) .app.app .hud-hole { flex: none; width: 60px; height: auto; min-height: 58px; align-self: stretch; margin: 0; border-radius: 0; background: #fff !important; color: #090a0c !important; }
+:where(html:not(.classic)) .app.app .hud-hole b { font: 400 30px/1 var(--tall); } :where(html:not(.classic)) .app.app .hud .hud-hole small { color: #090a0c; font-size: 12px; font-weight: 700; }
+:where(html:not(.classic)) .app.app .hud-dist { text-align: left; } :where(html:not(.classic)) .app.app .hud-dist b { font: 400 28px/1.1 var(--tall); letter-spacing: .01em; } :where(html:not(.classic)) .app.app .hud small { color: #c7ccd6; } :where(html:not(.classic)) .app.app .hud-dist.has-putt-read small { margin-inline: 0; }
+:where(html:not(.classic)) .app.app .hud-score { font: 400 23px/1.3 var(--tall); min-width: 44px; padding: 1px 9px; border-radius: 0; text-align: center; letter-spacing: .01em; background: var(--gold); color: #090a0c; }
+:where(html:not(.classic)) .app.app .hud-bar { height: 3px; margin: 0; border-radius: 0; } :where(html:not(.classic)) .app.app .hud-bar i { border-radius: 0; background: var(--gold); }
+:where(html:not(.classic)) .app.app .hud-foot { margin: 0; padding: 5px 12px 6px; border: 0; } :where(html:not(.classic)) .app.app .hud-foot > .hud-say { left: 12px; right: 12px; } :where(html:not(.classic)) .app.app .hud-more { margin: 0; padding: 6px 12px 10px; }
+:where(html:not(.classic)) .app.app .hud > .arc-goal { margin: 0; padding: 0 12px 7px; }
+:where(html:not(.classic)) .app.app .chip:not(.told) { background: var(--desk); border: 0; border-radius: 0; }
+:where(html:not(.classic)) .app.app .tower span { background: var(--desk); } :where(html:not(.classic)) .app.app .tower .you:not([style]) { background: #d81f46; }
 
 /* buttons, meters and dials on the course */
-.app.app .side .round { border-radius: 0; } .app.app .side .round:not(.armed) { background: var(--desk) !important; } .app.app .side .round:not(.safe, .bold, .armed) { border-color: rgba(255, 255, 255, .16); }
-.app.app :is(.meter, .pacebar) { border-radius: 0; background: rgba(9, 10, 12, .9); }
-.app.app .wind-dial:not(.green-dial) { background: rgba(9, 10, 12, .92); }
+:where(html:not(.classic)) .app.app .side .round { border-radius: 0; } :where(html:not(.classic)) .app.app .side .round:not(.armed) { background: var(--desk) !important; } :where(html:not(.classic)) .app.app .side .round:not(.safe, .bold, .armed) { border-color: rgba(255, 255, 255, .16); }
+:where(html:not(.classic)) .app.app :is(.meter, .pacebar) { border-radius: 0; background: rgba(9, 10, 12, .9); }
+:where(html:not(.classic)) .app.app .wind-dial:not(.green-dial) { background: rgba(9, 10, 12, .92); }
 
 /* bottom row */
-.app.app :is(.dock-side, .nudge) { background: var(--desk) !important; border: 0 !important; border-radius: 0; color: #fff; } .app.app .dock-side small { color: #c7ccd6; }
-.app.app .hit { border-radius: 0; box-shadow: none; background: var(--gold); color: #090a0c; } .app.app .hit:active { transform: none; filter: brightness(.9); }
-.app.app .hit span { font: 400 28px/1.05 var(--tall); letter-spacing: .02em; } .app.app .dock-side b { font: 400 16px/1.25 var(--tall); letter-spacing: .01em; }
-.app.app :is(.dock, .dock-hit) { gap: 0; } .app.app .dock > .dock-side:first-child { border-right: 1px solid rgba(255, 255, 255, .16) !important; } .app.app .dock > .dock-side:last-child { border-left: 1px solid rgba(255, 255, 255, .16) !important; }
+:where(html:not(.classic)) .app.app :is(.dock-side, .nudge) { background: var(--desk) !important; border: 0 !important; border-radius: 0; color: #fff; } :where(html:not(.classic)) .app.app .dock-side small { color: #c7ccd6; }
+:where(html:not(.classic)) .app.app .hit { border-radius: 0; box-shadow: none; background: var(--gold); color: #090a0c; } :where(html:not(.classic)) .app.app .hit:active { transform: none; filter: brightness(.9); }
+:where(html:not(.classic)) .app.app .hit span { font: 400 28px/1.05 var(--tall); letter-spacing: .02em; } :where(html:not(.classic)) .app.app .dock-side b { font: 400 16px/1.25 var(--tall); letter-spacing: .01em; }
+:where(html:not(.classic)) .app.app :is(.dock, .dock-hit) { gap: 0; } :where(html:not(.classic)) .app.app .dock > .dock-side:first-child { border-right: 1px solid rgba(255, 255, 255, .16) !important; } :where(html:not(.classic)) .app.app .dock > .dock-side:last-child { border-left: 1px solid rgba(255, 255, 255, .16) !important; }
 @media (orientation: portrait) {
-  .app.app .dock { left: 0; right: 0; } .app.app .dock::after { content: ""; position: absolute; top: 100%; left: 0; right: 0; height: 160px; background: var(--desk); pointer-events: none; }
-  .app.app .credits { color: #a9afba; }
+  :where(html:not(.classic)) .app.app .dock { left: 0; right: 0; } :where(html:not(.classic)) .app.app .dock::after { content: ""; position: absolute; top: 100%; left: 0; right: 0; height: 160px; background: var(--desk); pointer-events: none; }
+  :where(html:not(.classic)) .app.app .credits { color: #a9afba; }
 }
 @media (max-width: 345px) and (orientation: portrait) {
-  .app.app .hud-row { gap: 9px; padding-right: 9px; } .app.app .hud-hole { width: 50px; min-height: 52px; } .app.app .hud-hole b { font-size: 26px; } .app.app .hud-dist b { font-size: 25px; } .app.app .hud-score { font-size: 20px; }
-  .app.app .away-tag { padding-block: 3px !important; } .app.app .hit span { font-size: 24px; } .app.app .dock-side b { font-size: 15px; }
+  :where(html:not(.classic)) .app.app .hud-row { gap: 9px; padding-right: 9px; } :where(html:not(.classic)) .app.app .hud-hole { width: 50px; min-height: 52px; } :where(html:not(.classic)) .app.app .hud-hole b { font-size: 26px; } :where(html:not(.classic)) .app.app .hud-dist b { font-size: 25px; } :where(html:not(.classic)) .app.app .hud-score { font-size: 20px; }
+  :where(html:not(.classic)) .app.app .away-tag { padding-block: 3px !important; } :where(html:not(.classic)) .app.app .hit span { font-size: 24px; } :where(html:not(.classic)) .app.app .dock-side b { font-size: 15px; }
 }
-@media (max-width: 319px) and (orientation: portrait) { .app.app .hit span { font-size: 20px; } .app.app .dock-side b { font-size: 13px; } }
-@media (orientation: landscape) and (max-height: 500px) { .app.app .top-stack { right: auto; width: calc(var(--safe-l) + 360px); } }
+@media (max-width: 319px) and (orientation: portrait) { :where(html:not(.classic)) .app.app .hit span { font-size: 20px; } :where(html:not(.classic)) .app.app .dock-side b { font-size: 13px; } }
+@media (orientation: landscape) and (max-height: 500px) { :where(html:not(.classic)) .app.app .top-stack { right: auto; width: calc(var(--safe-l) + 360px); } }
 
 /* the shot button and its window */
 .app.app .dock-side.shot-btn { position: relative; gap: 1px; } .shot-btn .shot-tab { position: absolute; left: 0; right: 0; top: -19px; height: 19px; background: var(--gold); color: #090a0c; font: 800 12px/19px Inter, system-ui, sans-serif; text-align: center; white-space: nowrap; }
@@ -51,26 +51,26 @@
 @media (prefers-reduced-motion: reduce) { .shot-pick { animation: none; } }
 
 /* pull-up pages */
-.app.app :is(.sheet, .sheet-header) { background: #090a0c; border-radius: 0; } .app.app .sheet { border-top: 3px solid var(--gold); }
-.app.app .sheet :is(.sec, .primary, .sheet-close, .grid button, .seg, .seg button, .row button, .tiles button, .branded-card, .round-metrics > div, .sg-pill, input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea) { border-radius: 0; }
-.app.app .sheet .sec { background: #15171b; } .app.app .sheet .sheet-header :is(h2, h3, b, strong) { font: 400 24px/1.2 var(--tall); letter-spacing: .01em; text-transform: none; color: #fff; }
+:where(html:not(.classic)) .app.app :is(.sheet, .sheet-header) { background: #090a0c; border-radius: 0; } :where(html:not(.classic)) .app.app .sheet { border-top: 3px solid var(--gold); }
+:where(html:not(.classic)) .app.app .sheet :is(.sec, .primary, .sheet-close, .grid button, .seg, .seg button, .row button, .tiles button, .branded-card, .round-metrics > div, .sg-pill, input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea) { border-radius: 0; }
+:where(html:not(.classic)) .app.app .sheet .sec { background: #15171b; } :where(html:not(.classic)) .app.app .sheet .sheet-header :is(h2, h3, b, strong) { font: 400 24px/1.2 var(--tall); letter-spacing: .01em; text-transform: none; color: #fff; }
 /* the gold Shot tab stands above the row, so everything on that side moves up to clear it */
 @media (orientation: portrait) { .app.app:has(.shot-btn) .side { bottom: calc(var(--cut) + 118px); } }
 @media (max-width: 345px) and (orientation: portrait) { .app.app:has(.shot-btn) .side { bottom: calc(var(--cut) + 107px); } .app.app .dock-side.shot-btn b { font-size: 14px; } }
 @media (orientation: landscape) and (max-height: 500px) { .app.app:has(.shot-btn) .side { bottom: calc(var(--safe-b) + 114px); } }
 /* leftovers: the question box, the scorecard tab under an opened top bar, and big buttons inside the pull-up pages */
-.app.app .fly-ask > div { background: #090a0c; border-radius: 0; border-top: 3px solid var(--gold); } .app.app .fly-ask b { font: 400 25px/1.2 var(--tall); } .app.app .fly-ask button { border-radius: 0; background: #1d1f24; color: #fff; } .app.app .fly-ask button.yes { background: var(--gold); color: #090a0c; }
-.app.app .hud-scorecard { border-radius: 0; background: var(--desk); border: 0; }
-.app.app .sheet :is(.see-all, .share-btn, .branded-card header, .branded-card > div) { border-radius: 0; }
+:where(html:not(.classic)) .app.app .fly-ask > div { background: #090a0c; border-radius: 0; border-top: 3px solid var(--gold); } :where(html:not(.classic)) .app.app .fly-ask b { font: 400 25px/1.2 var(--tall); } :where(html:not(.classic)) .app.app .fly-ask button { border-radius: 0; background: #1d1f24; color: #fff; } :where(html:not(.classic)) .app.app .fly-ask button.yes { background: var(--gold); color: #090a0c; }
+:where(html:not(.classic)) .app.app .hud-scorecard { border-radius: 0; background: var(--desk); border: 0; }
+:where(html:not(.classic)) .app.app .sheet :is(.see-all, .share-btn, .branded-card header, .branded-card > div) { border-radius: 0; }
 /* four choices in a row become two rows of two on a small phone, not three and a lonely one */
 @media (max-width: 374px) { .app.app .sheet .duel-seg:has(> :nth-child(4):last-child) { display: grid; grid-template-columns: 1fr 1fr; } }
 /* Multiplayer pop-ups match the black Match Center behind them */
-.app.app .sheet :is(.duel-go, .duel-row, .duel-styles button, .duel-seg button, .duel-code input, .band-grid button) { border-radius: 0; }
+:where(html:not(.classic)) .app.app .sheet :is(.duel-go, .duel-row, .duel-styles button, .duel-seg button, .duel-code input, .band-grid button) { border-radius: 0; }
 /* page titles get the whole row, with the little grab bar above them */
-.app.app .sheet .sheet-header { grid-template-columns: minmax(0, 1fr) 0 auto; } .app.app .sheet .sheet-grabber { position: absolute; left: 50%; top: 7px; margin: 0 0 0 -19px; }
+:where(html:not(.classic)) .app.app .sheet .sheet-header { grid-template-columns: minmax(0, 1fr) 0 auto; } :where(html:not(.classic)) .app.app .sheet .sheet-grabber { position: absolute; left: 50%; top: 7px; margin: 0 0 0 -19px; }
 /* the group strip under the top bar lines up with the bar's edges */
-.app.app .top-stack > .invite-strip { width: auto; align-self: stretch; margin-top: 0; border-radius: 0; background: var(--desk); border: 0; }
-.app.app .sheet .sec button:not(.away-map *) { border-radius: 0; }
+:where(html:not(.classic)) .app.app .top-stack > .invite-strip { width: auto; align-self: stretch; margin-top: 0; border-radius: 0; background: var(--desk); border: 0; }
+:where(html:not(.classic)) .app.app .sheet .sec button:not(.away-map *) { border-radius: 0; }
 
 /* the walkthrough, in the same black desk look */
 .app.app .walk { background: #090a0c; } .walk header { padding-bottom: 12px; border-bottom: 3px solid var(--gold); } .app.app .walk h2 { font: 400 30px/1.15 var(--tall); letter-spacing: .01em; } .app.app .walk header button { border-radius: 0; background: #1d1f24; }
@@ -91,8 +91,14 @@
 .walk-steps { margin: 0 auto 14px; padding: 0; list-style: none; counter-reset: s; display: grid; gap: 7px; } .walk-steps li { counter-increment: s; display: flex; gap: 12px; align-items: flex-start; padding: 11px 12px; background: #15171b; font-size: 17px; line-height: 1.35; } .walk-steps li::before { content: counter(s); flex: none; width: 30px; height: 30px; background: var(--gold); color: #090a0c; font: 400 20px/30px var(--tall); text-align: center; } .walk-steps b { display: block; font-size: 18px; }
 .walk-in .walk-big { font-size: 20px; line-height: 1.3; font-weight: 700; } .app.app .walk-in .tempo > b { display: none; } .walk-in .tempo { margin-top: 0; margin-bottom: 12px; }
 .walk-why { margin-top: 14px; background: #15171b; } .walk-why summary { min-height: 50px; padding: 13px 14px; font-weight: 700; color: var(--gold); cursor: pointer; } .walk-why p { padding: 0 14px; } .walk-why p:last-child { padding-bottom: 14px; margin-bottom: 0; }
-.app.app .walk-in .swing-pick .on, .app.app .setup .swing-pick .on { background: #2b2412; border-color: var(--gold); }
-.app.app .walk-in .swing-pick .on, .app.app .setup .swing-pick .on { background: #2b2412; border-color: var(--gold); }
+.app.app .walk-in .swing-pick .on, :where(html:not(.classic)) .app.app .setup .swing-pick .on { background: #2b2412; border-color: var(--gold); }
+.app.app .walk-in .swing-pick .on, :where(html:not(.classic)) .app.app .setup .swing-pick .on { background: #2b2412; border-color: var(--gold); }
 /* what rides on the end of the swing circle */
 .ends { margin: 14px 0; } .ends > b { display: block; margin-bottom: 7px; font-size: 16px; } .ends-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; } .app.app .ends-grid button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 84px; padding: 6px 4px; border: 2px solid transparent; border-radius: 0; background: #1d1f24; color: #fff; } .app.app .ends-grid .on { border-color: var(--gold); background: #2b2412; } .ends-grid svg { width: 48px; height: 48px; } .ends-grid small { font-size: 14px; font-weight: 600; color: #fff; }
 .app.app .sheet .ends-grid .on, .app.app .sheet .ends-grid .on small { background: #2b2412 !important; color: #fff !important; } .app.app .sheet .ends-grid .on small { background: none !important; }
+
+/* Classic look: the green rounded screen from before the TV graphics. Everything marked :where(html:not(.classic)) above stays off, and these match the newer pieces to it. */
+.classic .shot-btn .shot-tab { left: 4px; right: 4px; top: -18px; height: 18px; border-radius: 8px 8px 0 0; background: var(--accent, #ffd873); font: 800 12px/18px Inter, system-ui, sans-serif; }
+.classic .shot-pick { right: 8px; border: 1px solid var(--line); border-radius: 18px; background: #10291b; } .classic .shot-pick p:not(.shot-say) { font: 700 17px/1.2 Inter, system-ui, sans-serif; } .classic .shot-pick .shapes button { border-radius: 12px; background: #1c3a28; } .classic .shot-pick .shapes button.on { background: #ffd873; }
+.app.app .dock-side.shot-btn b { font-size: 14px; }
+@media (max-width: 345px) and (orientation: portrait) { .app.app .dock-side.shot-btn b { font-size: 13px; } .classic .app.app .dock-side.shot-btn b { font-size: 11.5px; letter-spacing: -.02em; } }

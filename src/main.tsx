@@ -3,6 +3,7 @@ import { initEngine, CourseRaw } from "./engine/engine";
 import App from "./App";
 import { awayCourse, loadAway } from "./away";
 import { Catch } from "./ReportPage";
+import { classicLook } from "./knows";
 import { RESUME_KEY } from "./resume";
 import "./styles.css";
 import "./desk.css";
@@ -19,6 +20,9 @@ function measureCut() {
   document.documentElement.style.setProperty("--cut", short + "px"); document.documentElement.style.setProperty("--stretch", stretch + "px");
 }
 measureCut();
+// iOS 26 blurs the top of a Home Screen app, about 40 points past the clock, over whatever is there. The page can't turn it off, so everything up top starts below it.
+if ((navigator as unknown as { standalone?: boolean }).standalone === true && CSS.supports("animation-timeline: scroll()")) document.documentElement.classList.add("ios-blur");
+if (classicLook()) document.documentElement.classList.add("classic");
 for (const e of ["resize", "orientationchange", "pageshow"]) window.addEventListener(e, () => { measureCut(); setTimeout(measureCut, 300); });
 
 const root = createRoot(document.getElementById("root") as HTMLElement);
