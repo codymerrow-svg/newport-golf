@@ -15,6 +15,7 @@ export const tracerEdge = (hex: string): string => hex === "#14181d" ? "rgba(255
 const Shot = ({ n, tall }: { n: number; tall?: boolean }) => { const c = tracerHex(n) || "#fff", d = tall ? "M22 104C70 6 190 -8 262 60" : "M5 38C16 8 34 4 49 26"; return <svg viewBox={tall ? "0 0 300 124" : "0 0 54 46"} className={tall ? "tr-show" : "tr-dot"} preserveAspectRatio="xMidYMid slice" aria-hidden="true">
   <rect width="300" height="124" fill="#2f5a37" />{tall && <><path d="M0 124C60 74 150 92 300 34V124Z" fill="#4c8a46" /><ellipse cx="258" cy="66" rx="38" ry="15" fill="#7dbb63" /><path d="M266 64V30l15 6-15 6" fill="#ff5a4e" stroke="#fff" strokeWidth="2" /></>}
   <path d={d} fill="none" stroke={tracerEdge(c)} strokeWidth={tall ? 6.4 : 5.4} strokeLinecap="round" /><path d={d} fill="none" stroke={c} strokeWidth={tall ? 3.2 : 2.8} strokeLinecap="round" />{tall && <circle cx="262" cy="60" r="5" fill="#fff" stroke="#0008" />}</svg>; };
+export const TracerDot = ({ n }: { n: number }) => <Shot n={n} />;
 export function TracerSheet() {
   const [n, setN] = useState(pickedTracer() ?? 0);
   return <div className="coin-page"><Shot n={n} tall /><p>The line behind your ball in the air. Friends in a match see your color when you hit.</p>
