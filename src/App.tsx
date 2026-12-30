@@ -45,7 +45,7 @@ import { HeadsRow, HeadsSheet } from "./heads";
 import { SurveyPage } from "./SurveyPage";
 import { AFTER, markSurvey, surveyDone } from "./survey";
 import { previewsLeft, spendPreview } from "./previews";
-import { facePref, habitTip, knowsMeter, lesson, meterHole, missMix, noteTap, roundsDone, setFacePref, setTvPref, tvPref, useMeterLook, wantsCoach } from "./knows";
+import { facePref, habitTip, knowsMeter, lesson, meterHole, missMix, noteTap, roundsDone, setFacePref, setTvPref, tvPref, meterLook, useMeterLook, wantsCoach } from "./knows";
 import MapCanvas, { Flight, PuttReadMode } from "./MapCanvas";
 import SwingMeter, { MeterResult, type Read } from "./SwingMeter";
 import { MAX_POWER, meterOutcome, METER_TOL, LIE_LABEL, styledAim, teeReason, type AimStyle } from "./engine/engine";
@@ -79,6 +79,7 @@ import { cupRow, isCup, loadCup, MAX_CUP, myCups, over, openCup, patchCup, postC
 import { HZ30 } from "./CoursePick";
 import { Welcome } from "./Welcome";
 import { CupNudge } from "./CupCards";
+import { ReportPage } from "./ReportPage";
 import { SuggestPage } from "./SuggestPage";
 import { MatchCenter } from "./MatchCenter";
 import { TracerRow, TracerSheet, pickedTracer, tracerHex } from "./tracer";
@@ -101,7 +102,9 @@ const brief = (t: string): string => (t.match(/[^.!?]+[.!?]+/g) ?? [t]).map((x) 
 /** The swatch for a ball in the picker. */
 const ballLook = (color: string): CSSProperties => { const [a, p, b] = color.split("/"); return { background: p === "split" ? `linear-gradient(${a} 50%, ${b} 50%)` : p === "stripe" ? `linear-gradient(${a} 36%, ${b} 36% 64%, ${a} 64%)` : p === "dots" ? `radial-gradient(circle at 50% 50%, ${b} 14%, transparent 15%), radial-gradient(circle at 18% 24%, ${b} 13%, transparent 14%), radial-gradient(circle at 82% 24%, ${b} 13%, transparent 14%), radial-gradient(circle at 18% 78%, ${b} 13%, transparent 14%), radial-gradient(circle at 82% 78%, ${b} 13%, transparent 14%), ${a}` : p === "ring" ? `radial-gradient(circle, ${a} 30%, ${b} 31% 52%, ${a} 53%)` : a }; };
 const CREDITS = "Map data © OpenStreetMap contributors (ODbL) · Elevation: USGS 3DEP lidar · Weather: National Weather Service";
-type Sheet = null | "heads" | "survey" | "club" | "shot" | "menu" | "caddie" | "bag" | "career" | "scorecard" | "info" | "install" | "boards" | "invite" | "leaders" | "awards" | "ranks" | "away" | "map" | "major" | "friends" | "pass" | "h2h" | "duel" | "join" | "talk" | "band" | "week" | "coin" | "tracer" | "cup" | "cupnew" | "suggest";
+/** The update number, for reports and the survey. */
+const UP = 94;
+type Sheet = null | "report" | "heads" | "survey" | "club" | "shot" | "menu" | "caddie" | "bag" | "career" | "scorecard" | "info" | "install" | "boards" | "invite" | "leaders" | "awards" | "ranks" | "away" | "map" | "major" | "friends" | "pass" | "h2h" | "duel" | "join" | "talk" | "band" | "week" | "coin" | "tracer" | "cup" | "cupnew" | "suggest";
 const Info = lazy(() => import("./Info"));
 const FriendsPage = lazy(() => import("./FriendsPage"));
 const RoadPage = lazy(() => import("./road/Career"));
@@ -446,6 +449,8 @@ export default function App() {
   const shotInput = (setup: Setup, bag = clubs) => ({ h, ball, clubs: bag, s: setup, shape, boost: false, wind, diff, gimme, golfer, awardHoleXp: !daily && !away && !duel, puttSkill: roadMe?.putt });
   const flightOf = (r: ReturnType<typeof takeShot>["r"]) => { const d1 = r.putt ? 0 : 0.9 + r.carry / 170; const rollYd = r.roll ? r.roll.reduce((a, q, i, arr) => a + (i ? dist(arr[i - 1], q) : 0), 0) : dist(r.land, r.end); return { r, t0: performance.now(), d1, d2: r.putt ? rollTime(rollLine(r.path ?? [], r.holed)) : 0.65 + rollYd / 35 }; };
   useEffect(() => { countOld(completedRounds(save.rounds).map((c) => ({ holes: c.r.holes, pars: c.model.holes.map((x) => x.par), nos: c.model.holes.map((x) => x.n) }))); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- once, for rounds from before call signs
+  /** What was on screen, for a bug report. */
+  const reportWhere = () => ({ up: UP, home: home ? homeMenu : "", round: roundId.current, seed: String(seed), hole: h.g.hole.n, at: holeIdx, tee: teeIdx, diff, swing: swingMode, meter: meterLook(), strokes: ball.strokes, lie: ball.lie, pos: ball.pos.map((x) => Math.round(x * 10) / 10), aim: s.aim.map((x) => Math.round(x * 10) / 10), club: club.id, power: s.power, feet: Math.round(s.puttFt), wind: Math.round(wind.mph), card: holes.slice(0, 18).map((x) => x.score) });
   const [, setSigns] = useState(0), pureHit = useRef<boolean | null>(null); // the last swing on a meter: caught pure or not
   const launch = (out: ReturnType<typeof takeShot>, mate: { r: typeof out.r; s: Setup } | null, good: boolean) => {
     firing.current = true;
@@ -1063,7 +1068,7 @@ export default function App() {
   const endWalk = () => { walkSeen(); setWalk(""); };
   // After 5 rounds, back on the main menu: one short survey, asked once.
   useEffect(() => { if (home && !sheet && !setupOpen && homeMenu === "main" && !walk && !surveyDone() && roundsDone(save.rounds) >= AFTER && (!navigator.webdriver || localStorage.getItem("newport-walk-test") === "1")) { const t = setTimeout(() => setSheet((c) => c ?? "survey"), 900); return () => clearTimeout(t); } }, [home, sheet, setupOpen, homeMenu, walk]); // eslint-disable-line react-hooks/exhaustive-deps
-  const surveyGame = () => { const [e, l, n] = missMix(); return { up: 93, r: roundsDone(save.rounds), m: swingMode, d: DIFFS.indexOf(diff), w: innerWidth, h: innerHeight, e, l, n, in: login ? 1 as const : 0 as const }; };
+  const surveyGame = () => { const [e, l, n] = missMix(); return { up: UP, r: roundsDone(save.rounds), m: swingMode, d: DIFFS.indexOf(diff), w: innerWidth, h: innerHeight, e, l, n, in: login ? 1 as const : 0 as const }; };
   // What the invite is for, so the first page can say it, and nobody sets up a golfer for a tournament that's gone or full.
   const [peek, setPeek] = useState("");
   const [cupPeek, setCupPeek] = useState<{ code: string; b: CupBoard | null } | null>(null);
@@ -1429,6 +1434,7 @@ export default function App() {
               return <button key={i} className={k === holeIdx && !home ? "on" : ""} disabled={!!duel && !!away && !home || (night || !!away) && !home && !finishedScore && i !== holeIdx && (holeLive || holes[i].score !== null)} onClick={() => (night || away) && !home ? setHoleIdx(i) : openInfo("holes", g.hole.n)}>{g.hole.n}<small>{k >= 0 && !home ? holes[k]?.score ?? "" : ""}</small></button>; })}</div>
             {(home || !away) && <label className="toggle"><input type="checkbox" checked={autoIntro} onChange={e=>{setAutoIntro(e.target.checked);try{localStorage.setItem('newport-heritage-auto',e.target.checked?'on':'off')}catch{}}}/> Play each hole's flyover automatically</label>}
           </Sec>
+          <button type="button" className="report-btn" onClick={() => setSheet("report")}><b>Something's wrong</b><small>Send a quick report</small></button>
           <Sec title="How to play" color="#ffe63c" note="Swings, aiming, wind, putting and zooming, with the switches for each."><button type="button" className="walk-btn" onClick={() => { setSheet(null); setWalk("again"); }}>Play the walkthrough</button><button type="button" className="walk-btn lite" onClick={() => setSheet("survey")}>Tell us what to fix</button></Sec>
           <Sec title="Info" color="#ff9d2e"><div className="tiles info-tiles">{([["modes", "What each mode is", "compete", "#a3391f"], ["holes", "Tee maps", "pinhunt", "#1c7fb8"], ["greens", "3D greens", "river", "#26884d"], ["2028", "Horizon 2028 changes", "horizon", "#7a4bb0"], ["2030", "Horizon 2030 changes", "maple", "#a3521a"]] as const).map(([k, l, m, c]) => <button key={k} type="button" className="info-btn" style={{ "--tile": c } as CSSProperties} onClick={() => openInfo(k)}><ModeMark id={m} size={26} /><span>{l}</span></button>)}</div></Sec>
           <Sec title="Share" color="#ffd372" note="Sends a link to the game by text, email or any app on your phone."><ShareButton /></Sec>
@@ -1458,6 +1464,7 @@ export default function App() {
       {sheet === "h2h" && !needGolfer && <div className="sheet tall"><SheetHeader title="Head to head" onClose={() => { setSheet(null); setPlayCode(""); setFoe(null); }} /><H2HSetup cup={(c) => { setPlayCode(""); setCupCode(c); setSheet("cup"); }} account={login?.name} key={playCode + joinTab + (foe?.key ?? "")} foe={foe?.name} code={playCode} join={joinTab} guest={!login && !myName} me={login?.name || myName || guestName()} tee={teePref} diff={DIFFS.indexOf(diffPref)} msg={duelMsg} open={(x, fresh) => { const to = foe; findable(); setFoe(null); void openDuel(x.d, x.ver, fresh).then(() => { if (!to || !fresh || !login) return; void import("./friends").then(({ Friends }) => Friends.start(login, myCard())).then((f) => f.challenge(to.key, x.d.code!)).then(() => setChip({ text: `${to.name} has your invite.`, key: Date.now() })).catch(() => setChip({ text: `The invite to ${to.name} didn't go through. Send them the link instead.`, key: Date.now() })); }); }} /></div>}
       {sheet === "survey" && <div className="sheet tall"><SheetHeader title="How is it going?" onClose={() => { if (!surveyDone()) markSurvey("later"); setSheet(null); }} /><SurveyPage game={surveyGame} close={() => setSheet(null)} /></div>}
       {sheet === "heads" && <div className="sheet tall"><SheetHeader title="Driver and putter looks" onClose={() => setSheet(null)} /><HeadsSheet face={!!face} show={() => pickFace(true)} /></div>}
+      {sheet === "report" && <div className="sheet"><SheetHeader title="Something's wrong" onClose={() => setSheet(null)} /><ReportPage done={() => setSheet(null)} where={reportWhere} /></div>}
       {sheet === "suggest" && <div className="sheet tall"><SheetHeader title="Suggest a course" onClose={() => setSheet(null)} /><SuggestPage name={login?.name || myName} /></div>}
       {sheet === "tracer" && <div className="sheet tall"><SheetHeader title="Shot tracer" onClose={() => setSheet(null)} /><TracerSheet /></div>}
       {sheet === "coin" && <div className="sheet tall"><SheetHeader title="Your ball marker" onClose={() => setSheet(null)} /><CoinSheet /></div>}

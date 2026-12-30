@@ -2,6 +2,7 @@ import { createRoot } from "react-dom/client";
 import { initEngine, CourseRaw } from "./engine/engine";
 import App from "./App";
 import { awayCourse, loadAway } from "./away";
+import { Catch } from "./ReportPage";
 import { RESUME_KEY } from "./resume";
 import "./styles.css";
 import "./desk.css";
@@ -28,7 +29,7 @@ fetch("./course.json", { cache: "no-cache" })
     initEngine(c);
     // A round saved on another course needs that course before the first screen. Offline, the round just isn't offered.
     try { const id = /^away-([a-z0-9]+)-/.exec(JSON.parse(localStorage.getItem(RESUME_KEY) || "null")?.id ?? "")?.[1]; if (id && awayCourse(id)) await loadAway(id); } catch { /* start without it */ }
-    root.render(<App />);
+    root.render(<Catch><App /></Catch>);
   })
   .catch((e) => root.render(<div className="boot">Couldn't load the course ({String(e.message || e)}). Try reloading.</div>));
 

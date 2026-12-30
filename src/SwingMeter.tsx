@@ -123,5 +123,5 @@ export function MeterResult({ r, face }: { r: Read; /** Show the clubface from a
       <small>{good ? "Face square" : r.off > 0 ? "Late release, open" : "Hands flipped, closed"}</small></div></div>;
   return <div className={"meter meter-result" + (good ? " good" : "")} role="status"><b>{verdict(r.off)}</b>
     <div className="mr-track" aria-hidden="true"><span>Left</span><span>Right</span><div className="mr-zone" /><div className="mr-line" /><div className="mr-hit" style={{ left: x + "%" }} /></div>
-    <small>{r.putt ? "Pace" : "Power"} {Math.abs(p) <= 2 ? "right on" : p < 0 ? `${-p}% short` : `${p}% too much`}{Math.abs(p) <= 2 && word && word !== "on tempo" && <span className="mr-tempo">, {word}</span>}</small></div>;
+    <small>{r.putt ? "Pace" : "Power"} {Math.abs(p) <= 2 ? "right on" : p < 0 ? `${-p}% short` : `${p}% too much`}{word && word !== "on tempo" && (Math.abs(p) <= 2 || p < 0 && word === "quick going back" || p > 0 && word === "slow going back") /* the reason it was short or long */ && <span className="mr-tempo">, {word}</span>}</small></div>;
 }
