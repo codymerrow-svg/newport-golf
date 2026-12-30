@@ -24,6 +24,11 @@ const FACE = "newport-clubface";
 export const facePref = (): boolean | null => { try { const v = localStorage.getItem(FACE); return v === "on" ? true : v === "off" ? false : null; } catch { return false; } };
 export function setFacePref(on: boolean): void { try { localStorage.setItem(FACE, on ? "on" : "off"); } catch { /* this visit only */ } }
 
+// The camera that moves in on longer shots. On unless they switch it off.
+const TV = "newport-tv-camera";
+export const tvPref = (): boolean => { try { return localStorage.getItem(TV) !== "off"; } catch { return true; } };
+export function setTvPref(on: boolean): void { try { localStorage.setItem(TV, on ? "on" : "off"); } catch { /* this visit only */ } }
+
 // Where the last tap landed on every meter swing of a round, for one tip after each nine. 1 is the edge of the yellow, early is plus.
 const HABIT = "newport-habit";
 type Book = [id: string, taps: [nine: number, off: number][]];

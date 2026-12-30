@@ -14,7 +14,7 @@ for(const [w,hh,safe] of [[320,568,0],[375,667,0],[393,852,59],[430,932,59]]){
  await look('first tee')
  for(let k=0;k<4;k++){await p.waitForFunction(()=>{const h=document.querySelector('.hit');return h&&!h.disabled&&/HIT/.test(h.innerText)},null,{timeout:20000}).catch(()=>{});if(!await p.locator('.hit').count())break
   await p.evaluate(async()=>{const h=document.querySelector('.hit'),go=()=>{h.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));h.click()},w=m=>new Promise(r=>setTimeout(r,m));go();await w(900);go();await w(300);go()})
-  await p.locator('.chip em, .chip q').first().waitFor({timeout:15000}).catch(()=>{});await p.waitForTimeout(450);await look('shot '+(k+1));if(SHOTS)await p.screenshot({path:`${SHOTS}/chip-${w}-${k}.png`})
+  await p.locator('.chip em, .chip q').first().waitFor({timeout:15000}).catch(()=>{});await p.waitForFunction(()=>{const h=document.querySelector('.hit');return !h||!h.disabled||document.querySelector('.sheet-close, .over, .next-btn')},null,{timeout:15000}).catch(()=>{});await p.waitForTimeout(900);await look('shot '+(k+1));if(SHOTS)await p.screenshot({path:`${SHOTS}/chip-${w}-${k}.png`})
   if(await p.locator('.sheet-close, .over').count())break}
  assert(seen>=2,`${w}: saw ${seen} messages`);assert.deepEqual(errs,[]);console.log('ok',w,seen);await c.close()}
 await b.close();await s.close();console.log('chip-ui ok');process.exit(0)

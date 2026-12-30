@@ -1,4 +1,4 @@
-import { facePref } from "./knows";
+import { facePref, tvPref } from "./knows";
 import { WindDial } from "./WindDial";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { awayGeos, DEFAULT_CLUBS, dist, norm, MAX_POWER, METER_TOL, meterOutcome, playsLikeInfo, teeSpot, type Club, type Golfer, type Pt } from "./engine/engine";
@@ -51,7 +51,7 @@ function Game({ clubs: own, tee, diff, swingMode, sfx, haptics, golfer, name, ba
   const last = shots[shots.length - 1], toPin = dist(ball.pos, h.cup), pl = playsLikeInfo(g, ball.pos, s.aim, wind).pl, club = clubs[s.clubIdx];
   const pick = (i: number | null) => { setS((c) => i === null ? autoSetup(h, ball, clubs, wind, diff) : { ...c, clubIdx: i, power: 100, manualClub: true }); setPicking(false); };
   return <div className={"app island" + (swinging ? " map-lock" : "") + (done ? " is-done" : "")}>
-    <MapCanvas h={h} ball={ball} clubs={clubs} s={s} wind={wind} diff={diff} shape="Straight" boost={false} flight={flight} onFlightDone={landed} onAim={(p: Pt) => ready && !flight && setS((c) => { const u = norm(ball.pos, h.cup), v = norm(ball.pos, p); return u[0] * v[0] + u[1] * v[1] < -.2 ? c : reAim(h, ball, clubs, wind, c, p); })}
+    <MapCanvas tv={tvPref()} h={h} ball={ball} clubs={clubs} s={s} wind={wind} diff={diff} shape="Straight" boost={false} flight={flight} onFlightDone={landed} onAim={(p: Pt) => ready && !flight && setS((c) => { const u = norm(ball.pos, h.cup), v = norm(ball.pos, p); return u[0] * v[0] + u[1] * v[1] < -.2 ? c : reAim(h, ball, clubs, wind, c, p); })}
       onImpact={(stage, lie) => { if (sfx) stage === "cup" ? playCup(-2) : playLand(lie); if (haptics) vibrate(stage === "cup" ? [10, 30, 18] : 25); }} showRead={false} puttReadMode="off" ballColor={ballColor} meter={swingMode === "Meter"} still={!ready || done} />
     <div className="top-stack"><div className="hud">
       <div className="hud-row"><span className="hud-hole"><b><i>Ball </i>{k + 1}</b><small>of {BALLS}</small></span>

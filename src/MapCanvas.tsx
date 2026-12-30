@@ -39,6 +39,7 @@ interface Props {
   /** True when the small leaderboard should sit on the left, because the pin, ball or aim is up in the right corner. */ onSide?: (left: boolean) => void;
   /** Moving scenery: flag, clouds, water. */ scenery?: boolean; rain?: boolean; gust?: number;
   onImpact?: (stage: "land" | "cup", lie: Lie) => void;
+  /** TV camera on longer shots. Off keeps the whole hole in view. */ tv?: boolean;
   flight: Flight | null; onFlightDone: () => void; onAim: (p: Pt, ft?: number) => void; onPuttPreview?: (ft: number | null) => void; /** The line being dragged just found the hole. */ onLine?: () => void; showRead: boolean; /** A putt preview is on: show the line for this aim, once. */ peek?: boolean; puttReadMode: PuttReadMode; ballColor?: string; /** Shot tracer color, or "" for the classic line. */ tracer?: string; night?: boolean; frozen?: boolean; zoom?: number; meter?: boolean; /** Nothing to aim: hides the aim and ignores touches. */ still?: boolean; /** Friends' balls lying on this hole. */ others?: { pos: Pt; color: string; name: string }[];
 }
 type Impact = { stage: "land" | "cup"; lie: Lie; pos: Pt; at: number };
@@ -191,6 +192,21 @@ function drawCourse(ctx: CanvasRenderingContext2D, g: Geo, holeIdx: number, X: (
   fill("w", "#3f86c9", "rgba(255,255,255,0.3)"); fill("g", "#9bd874", "rgba(255,255,255,0.35)"); fill("b", "#eadfb4", "rgba(120,100,60,0.35)");
 }
 
+type Pose = { v: View; a: number };
+type Layer = Pose & { cv: HTMLCanvasElement };
+interface Cam { r: ShotResult; h: HoleCtx; from: Pose; close: Layer; end: Layer; last: Pose; wide: HTMLCanvasElement; settle: number }
+const TV_MIN = 40; // yards of carry before the camera moves: a chip is already on screen
+const smooth = (x: number): number => { const q = Math.max(0, Math.min(1, x)); return q * q * (3 - 2 * q); };
+/** Partway from one camera to another. Zoom runs evenly to the eye, and the slide keeps pace with it. */
+function between(a: Pose, b: Pose, m: number): Pose {
+  if (m <= 0) return a; if (m >= 1) return b;
+  const s = Math.exp(Math.log(a.v.s) + (Math.log(b.v.s) - Math.log(a.v.s)) * m), f = Math.abs(b.v.s / a.v.s - 1) < .01 ? m : (1 / a.v.s - 1 / s) / (1 / a.v.s - 1 / b.v.s), d = Math.atan2(Math.sin(b.a - a.a), Math.cos(b.a - a.a));
+  return { v: { ...a.v, s, cx: a.v.cx + (b.v.cx - a.v.cx) * f, cy: a.v.cy + (b.v.cy - a.v.cy) * f }, a: a.a + d * m };
+}
+
+/** Does this picture fill the screen from here? Then nothing under it needs drawing. */
+const covers = (l: Layer, v: View, a: number, W: number, H: number): boolean => Math.abs(l.a - a) < 1e-4 && Math.abs(l.v.cx - v.cx) * 2 * v.s <= W * (v.s / l.v.s - 1) + 1 && Math.abs(l.v.cy - v.cy) * 2 * v.s <= H * (v.s / l.v.s - 1) + 1;
+
 export default function MapCanvas(p: Props) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const cvRef = useRef<HTMLCanvasElement | null>(null), sideRef = useRef<boolean | null>(null);
@@ -207,6 +223,7 @@ export default function MapCanvas(p: Props) {
   const doneRef = useRef<ShotResult | null>(null);
   const impacts = useRef<{ result: ShotResult | null; seen: Set<string>; rings: Impact[] }>({ result: null, seen: new Set(), rings: [] });
   const burstPool = useRef<BurstParticle[]>(createBurstPool());
+  const burstAt = useRef<{ pos: Pt; x: number; y: number } | null>(null);
   const inRef = useRef(false), tickRef = useRef(0); // is the aim line in the hole, and when it last said so
   const puttSmoothRef = useRef<{ sx: number; sy: number; tx: number; ty: number; t: number } | null>(null);
   const propsRef = useRef(p); propsRef.current = p;
@@ -234,6 +251,7 @@ export default function MapCanvas(p: Props) {
   const mid = (): [number, number] => { let x = 0, y = 0; for (const p of ptrs.current.values()) { x += p[0]; y += p[1]; } const n = ptrs.current.size || 1; return [x / n, y / n]; };
   const spread = (): number => { const p = [...ptrs.current.values()]; return p.length >= 2 ? Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]) : 0; };
   const pDown = (e: React.PointerEvent) => {
+    if (cam.current?.settle) { cam.current = null; request(); } // a touch ends the camera move, so aiming is exact
     ptrs.current.set(e.pointerId, [e.clientX, e.clientY]);
     if (ptrs.current.size >= 2) { if (dragRef.current) clearDrag(); const [mx, my] = mid(); panning.current = { mx, my, d: spread() }; try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* ignore */ } return; }
     if (!panning.current) { const top = Math.min(...[".dock", ".meter"].map((q) => document.querySelector(q)?.getBoundingClientRect().top ?? 1e9)); if (e.clientY >= top - 10) { ptrs.current.delete(e.pointerId); return; } onDown(e); } // never aim from the hit bar or below
@@ -279,23 +297,11 @@ export default function MapCanvas(p: Props) {
     return { cx: m[0] + (c[0] - m[0]) * ff, cy: m[1] + (c[1] - m[1]) * ff + 36 / sz, s: sz };
   };
 
-  const draw = () => {
-    rafRef.current = 0;
-    const cv = cvRef.current; if (!cv) return; const ctx = cv.getContext("2d"); if (!ctx) return;
-    const P = propsRef.current; const { w: W, h: H, dpr } = sizeRef.current; const v = viewOf();
-    const ta = turnOf(), TC = Math.cos(ta), TS = Math.sin(ta), [ox, oy] = P.h.cup;
-    const X = (q: Pt) => W / 2 + (ox + (q[0] - ox) * TC - (q[1] - oy) * TS - v.cx) * v.s; const Y = (q: Pt) => H / 2 - (oy + (q[0] - ox) * TS + (q[1] - oy) * TC - v.cy) * v.s;
-    cv.dataset.flagY = Y(P.h.cup).toFixed(0); cv.dataset.ballY = Y(P.ball.pos).toFixed(0); cv.dataset.aimY = Y(P.s.aim).toFixed(0); cv.dataset.flagX = X(P.h.cup).toFixed(0); cv.dataset.ballX = X(P.ball.pos).toFixed(0); cv.dataset.aimX = X(P.s.aim).toFixed(0); cv.dataset.mode = dist(P.ball.pos, P.h.cup) < 32 ? "green" : "hole"; // read by test/chip-ui.mjs and test/putt-ui.mjs
-    const dial = document.querySelector<HTMLElement>(".wind-dial"); // let the ball, target and flag show through the wind dial
-    if (dial) { const R = dial.offsetWidth / 2 + 8, x0 = dial.offsetLeft + R - 8, y0 = dial.offsetTop + R - 8; dial.toggleAttribute("data-under", !P.ball.holed && [P.ball.pos, P.s.aim, P.h.cup].some((q) => Math.hypot(X(q) - x0, Y(q) - y0) < R)); }
-    // green read: putting, not on Tour, within 45 yds, ball at rest
-    const readOn = P.diff !== "Tour" && P.clubs[P.s.clubIdx].id === "P" && !P.flight && !P.ball.holed && dist(P.ball.pos, P.h.cup) < 45;
-    const readMode = readOn ? P.puttReadMode : "off";
-    // static course layer, cached per hole + view
-    const key = `${P.frozen ? "f" : P.night ? "n" : P.h.g.hole.tour28 ? "28" : "d"}${P.h.g.w.id}|${readMode}|${dpr}|${P.h.holeIdx}|${W}x${H}|${v.cx.toFixed(1)},${v.cy.toFixed(1)},${v.s.toFixed(3)},${ta.toFixed(3)}`;
-    if (baseRef.current.key !== key) {
-      const b = baseRef.current.cv || document.createElement("canvas"); b.width = W * dpr; b.height = H * dpr;
-      const bx = b.getContext("2d"); if (bx) { bx.setTransform(dpr, 0, 0, dpr, 0, 0); if (P.frozen) drawFrozen(bx, P.h.g, X, Y, v.s, W, H); else drawCourse(bx, P.h.g, P.h.holeIdx, X, Y, v.s, W, H, () => { baseRef.current.key = ""; request(); });
+  /** The course itself, painted once for a view. */
+  const paint = (b: HTMLCanvasElement, v: View, ta: number, readMode: string, ready: () => void) => {
+    const P = propsRef.current, { w: W, h: H, dpr } = sizeRef.current, TC = Math.cos(ta), TS = Math.sin(ta), [ox, oy] = P.h.cup; b.width = W * dpr; b.height = H * dpr;
+    const X = (q: Pt) => W / 2 + (ox + (q[0] - ox) * TC - (q[1] - oy) * TS - v.cx) * v.s, Y = (q: Pt) => H / 2 - (oy + (q[0] - ox) * TS + (q[1] - oy) * TC - v.cy) * v.s;
+      const bx = b.getContext("2d"); if (bx) { bx.setTransform(dpr, 0, 0, dpr, 0, 0); if (P.frozen) drawFrozen(bx, P.h.g, X, Y, v.s, W, H); else drawCourse(bx, P.h.g, P.h.holeIdx, X, Y, v.s, W, H, ready);
         if (P.h.g.hole.tour28) { // Horizon Golf 2028: clean early-morning light, a warm horizon glow up top
           const sky = bx.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, "rgba(255,190,120,0.22)"); sky.addColorStop(0.35, "rgba(255,220,170,0.06)"); sky.addColorStop(1, "rgba(40,90,140,0.10)");
           bx.fillStyle = sky; bx.fillRect(0, 0, W, H);
@@ -310,9 +316,60 @@ export default function MapCanvas(p: Props) {
           bx.globalCompositeOperation = "lighter"; bx.fillStyle = lg; bx.fillRect(gx - rr, gy - rr, rr * 2, rr * 2); bx.globalCompositeOperation = "source-over";
         }
         if (readMode === "contours") drawRead(bx, P.h.g, X, Y); }
-      baseRef.current = { key, cv: b };
+  };
+
+  // green read: putting, not on Tour, within 45 yds, ball at rest
+  const readNow = () => { const P = propsRef.current; return P.diff !== "Tour" && P.clubs[P.s.clubIdx].id === "P" && !P.flight && !P.ball.holed && dist(P.ball.pos, P.h.cup) < 45 ? P.puttReadMode : "off"; };
+  /** The painted course for where things stand now, made once and kept until the view changes. */
+  const base = (): string => {
+    const P = propsRef.current, { w: W, h: H, dpr } = sizeRef.current, v = viewOf(), a = turnOf(), read = readNow() ?? "off", key = `${P.frozen ? "f" : P.night ? "n" : P.h.g.hole.tour28 ? "28" : "d"}${P.h.g.w.id}|${read}|${dpr}|${P.h.holeIdx}|${W}x${H}|${v.cx.toFixed(1)},${v.cy.toFixed(1)},${v.s.toFixed(3)},${a.toFixed(3)}`;
+    if (baseRef.current.key !== key) { const cv = baseRef.current.cv ?? document.createElement("canvas"); paint(cv, v, a, read, () => { baseRef.current.key = ""; request(); }); baseRef.current = { key, cv }; }
+    return key;
+  };
+
+  // ---------- TV camera: the whole hole while the ball climbs, a push in to where it comes down, then the ball and the flag ----------
+  // The course is painted once for each stop, and the camera slides over those pictures, so a slow phone never repaints it mid-flight.
+  const cam = useRef<Cam | null>(null);
+  const planShot = (F: Flight): Cam | null => {
+    const P = propsRef.current, r = F.r; if (r.putt || r.carry < TV_MIN || P.tv === false || reduceMotion()) return null;
+    base(); const began = performance.now(), from: Pose = { v: viewOf(), a: turnOf() }, pan = panRef.current, old = turnRef.current;
+    propsRef.current = { ...P, flight: null, ball: { ...P.ball, pos: r.end } }; turnRef.current = { hole: P.h, a: 0 }; const end: Pose = { v: viewBase(), a: 0 }; propsRef.current = P; panRef.current = pan; turnRef.current = old;
+    const s = Math.max(from.v.s * 2.1, Math.min(end.v.s, 7)), close: Pose = { v: { ...from.v, s, cx: r.land[0], cy: r.land[1] }, a: 0 }, layer = (p: Pose): Layer => { const cv = document.createElement("canvas"); paint(cv, p.v, p.a, "off", () => { /* a late picture is there by the next view */ }); return { ...p, cv }; };
+    const c: Cam = { r, h: P.h, from, close: layer(close), end: layer(end), last: from, wide: baseRef.current.cv!, settle: 0 }; F.t0 += performance.now() - began; return c; // the ball waits for the pictures instead of skipping ahead
+  };
+  /** Where the camera is now, and how much each picture shows. */
+  const shoot = (now: number): (Pose & { layers: [Layer, number][] }) | null => {
+    const P = propsRef.current, F = P.flight; let c = cam.current;
+    if (F && c?.r !== F.r) { c = cam.current = null; if (doneRef.current !== F.r && baseRef.current.cv) c = cam.current = planShot(F); now = performance.now(); }
+    if (!c) return null; const wide: Layer = { ...c.from, cv: c.wide };
+    if (F) {
+      const t = (now - F.t0) / 1000, u = Math.max(0, t / F.d1), k = smooth((t - F.d1) / (F.d2 + .1) * 1.05), push = smooth((u - .5) / .2), pose = between(between(c.from, c.close, push), c.end, k); c.last = pose;
+      return { ...pose, layers: [[wide, 1], [c.close, smooth((push - .55) / .4)], [c.end, smooth(k * 1.6)]] };
     }
-    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(baseRef.current.cv as HTMLCanvasElement, 0, 0);
+    if (c.h !== P.h || P.ball.holed) { cam.current = null; return null; } // straight to the next hole
+    if (!c.settle) { baseRef.current = { key: "", cv: null }; base(); c.settle = now = performance.now(); } // the wide picture stays with the camera
+    const k = smooth((now - c.settle) / 480), pose = between(c.last, { v: viewOf(), a: turnOf() }, k); if (k >= 1) { cam.current = null; return null; }
+    return { ...pose, layers: [[wide, 1], [c.end, 1], [{ v: viewOf(), a: turnOf(), cv: baseRef.current.cv! }, smooth(k * 1.4)]] };
+  };
+
+  const draw = () => {
+    rafRef.current = 0;
+    const cv = cvRef.current; if (!cv) return; const ctx = cv.getContext("2d"); if (!ctx) return;
+    const P = propsRef.current; const { w: W, h: H, dpr } = sizeRef.current; const shot = shoot(performance.now()), v = shot?.v ?? viewOf();
+    const ta = shot?.a ?? turnOf(), TC = Math.cos(ta), TS = Math.sin(ta), [ox, oy] = P.h.cup;
+    const X = (q: Pt) => W / 2 + (ox + (q[0] - ox) * TC - (q[1] - oy) * TS - v.cx) * v.s; const Y = (q: Pt) => H / 2 - (oy + (q[0] - ox) * TS + (q[1] - oy) * TC - v.cy) * v.s;
+    cv.dataset.flagY = Y(P.h.cup).toFixed(0); cv.dataset.ballY = Y(P.ball.pos).toFixed(0); cv.dataset.aimY = Y(P.s.aim).toFixed(0); cv.dataset.flagX = X(P.h.cup).toFixed(0); cv.dataset.ballX = X(P.ball.pos).toFixed(0); cv.dataset.aimX = X(P.s.aim).toFixed(0); cv.dataset.mode = dist(P.ball.pos, P.h.cup) < 32 ? "green" : "hole"; // read by test/chip-ui.mjs and test/putt-ui.mjs
+    const dial = document.querySelector<HTMLElement>(".wind-dial"); // let the ball, target and flag show through the wind dial
+    if (dial) { const R = dial.offsetWidth / 2 + 8, x0 = dial.offsetLeft + R - 8, y0 = dial.offsetTop + R - 8; dial.toggleAttribute("data-under", !P.ball.holed && [P.ball.pos, P.s.aim, P.h.cup].some((q) => Math.hypot(X(q) - x0, Y(q) - y0) < R)); }
+    const readMode = shot ? "off" : readNow();
+    // static course layer, cached per hole + view
+    const key = shot ? `tv${performance.now()}` : base(); // no water sparkle while the camera moves
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    if (!shot) ctx.drawImage(baseRef.current.cv as HTMLCanvasElement, 0, 0);
+    else for (const [l, show] of shot.layers.slice(Math.max(0, shot.layers.map(([l, on]) => on >= 1 && covers(l, v, ta, W, H)).lastIndexOf(true)))) if (show > 0) { // the painted pictures, moved to where the camera is
+      const k = v.s / l.v.s; ctx.save(); ctx.globalAlpha = show; ctx.scale(dpr, dpr); ctx.translate(W / 2 + v.s * (ox - v.cx), H / 2 - v.s * (oy - v.cy)); ctx.rotate(l.a - ta); ctx.scale(k, k);
+      ctx.translate(l.v.s * (l.v.cx - ox) - W / 2, -l.v.s * (l.v.cy - oy) - H / 2); ctx.drawImage(l.cv, 0, 0, W, H); ctx.restore();
+    }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     let flowLive = false;
     if (readMode === "flow") { const still = reduceMotion(); drawFlow(ctx, P.h.g, X, Y, v.s, W, H, still ? null : performance.now(), [P.ball.pos, P.h.cup], !!P.frozen); flowLive = !still && !document.hidden; }
@@ -350,7 +407,7 @@ export default function MapCanvas(p: Props) {
       ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx, cy - 26 - CUP); ctx.stroke();
       if (!cloth.current) drawFlag(ctx, [cx, cy - 26 - CUP], flagColor, air, 12, 0); // the moving one is drawn by Ambient
     }
-    stageRef.current = { W, H, dpr, s: v.s, key, g: P.h.g, green, night: !!P.night, frozen: !!P.frozen, toWorld, flag: rolled && dist(rolled, P.h.cup) < 2.5 ? null : [cx, cy - 26 - CUP], color: flagColor, air, mph: P.wind.mph, gust: Math.max(P.wind.mph, P.gust ?? 0) };
+    stageRef.current = { W, H, dpr, s: v.s, key, g: P.h.g, green, night: !!P.night, frozen: !!P.frozen, toWorld: shot ? (x, y) => turn([v.cx + (x - W / 2) / v.s, v.cy - (y - H / 2) / v.s], ta, -1) : toWorld, flag: rolled && dist(rolled, P.h.cup) < 2.5 ? null : [cx, cy - 26 - CUP], color: flagColor, air, mph: P.wind.mph, gust: Math.max(P.wind.mph, P.gust ?? 0) };
 
     let puttSmoothing = false;
     if (!F && !ball.holed && !P.still) {
@@ -434,7 +491,7 @@ speedLine(ctx, aimLine(pr.path, pr.holed).map((q) => [X(q), Y(q)]), pr.holed);
     const impact = (stage: Impact["stage"], lie: Lie, pos: Pt) => {
       if (fx.seen.has(stage)) return;
       fx.seen.add(stage); fx.rings.push({ stage, lie, pos, at: now });
-      if (!reduceImpact) spawnBurst(burstPool.current, stage, lie, X(pos), Y(pos), now, !!P.frozen);
+      if (!reduceImpact) { spawnBurst(burstPool.current, stage, lie, X(pos), Y(pos), now, !!P.frozen); burstAt.current = { pos, x: X(pos), y: Y(pos) }; }
       P.onImpact?.(stage, lie);
     };
     for (const o of P.others ?? []) { // a friend's ball, with their name
@@ -493,7 +550,7 @@ speedLine(ctx, aimLine(pr.path, pr.holed).map((q) => [X(q), Y(q)]), pr.holed);
     }
     fx.rings = fx.rings.filter(f => now - f.at < IMPACT_MS);
     for (const f of fx.rings) drawImpact(ctx, f, X(f.pos), Y(f.pos), now - f.at, reduceImpact);
-    const burstLive = !reduceImpact && drawBursts(ctx, burstPool.current, now);
+    const ba = burstAt.current; ctx.save(); if (ba && shot) ctx.translate(X(ba.pos) - ba.x, Y(ba.pos) - ba.y); const burstLive = !reduceImpact && drawBursts(ctx, burstPool.current, now); ctx.restore(); // dirt stays where it was kicked up
     if ((!ball.holed || F) && drop < 1) {
       const fall = drop > 0; ctx.save(); if (fall) { ctx.beginPath(); ctx.arc(cx, cy, CUP, 0, Math.PI * 2); ctx.clip(); }
       if (green && !fall) { ctx.fillStyle = "rgba(8,34,12,.42)"; ctx.beginPath(); ctx.ellipse(X(bp) + 2.6, Y(bp) + 3, 4.8, 3.9, 0.6, 0, Math.PI * 2); ctx.fill(); }
@@ -513,7 +570,7 @@ speedLine(ctx, aimLine(pr.path, pr.holed).map((q) => [X(q), Y(q)]), pr.holed);
       if (fall) { ctx.fillStyle = `rgba(0,0,0,${0.75 * drop})`; ctx.beginPath(); ctx.arc(bx, by, R + 1, 0, Math.PI * 2); ctx.fill(); }
       ctx.strokeStyle = "rgba(0,0,0,0.6)"; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(bx, by, R, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
     }
-    if (animating || fx.rings.length || burstLive || puttSmoothing) request();
+    if (animating || fx.rings.length || burstLive || puttSmoothing || cam.current) request();
     else if (flowLive) { if (!flowTimer.current) flowTimer.current = window.setTimeout(() => { flowTimer.current = 0; request(); }, 33); } // ~30 fps, only while putting
   };
   const request = () => { if (!rafRef.current) rafRef.current = requestAnimationFrame(draw); };
@@ -525,7 +582,7 @@ speedLine(ctx, aimLine(pr.path, pr.holed).map((q) => [X(q), Y(q)]), pr.holed);
       const r = el.getBoundingClientRect(); const dpr = Math.min(2, window.devicePixelRatio || 1);
       sizeRef.current = { w: Math.max(200, Math.round(r.width)), h: Math.max(300, Math.round(r.height)), dpr, safeB: parseFloat(getComputedStyle(el).scrollPaddingBottom) || 0, safeT: parseFloat(getComputedStyle(el).scrollPaddingTop) || 0 };
       cv.width = sizeRef.current.w * dpr; cv.height = sizeRef.current.h * dpr; cv.style.width = sizeRef.current.w + "px"; cv.style.height = sizeRef.current.h + "px";
-      baseRef.current.key = ""; request();
+      baseRef.current.key = ""; cam.current = null; request();
     };
     upd(); const ro = new ResizeObserver(upd); ro.observe(el); window.addEventListener("resize", upd); return () => { ro.disconnect(); window.removeEventListener("resize", upd); };
   }, []);
