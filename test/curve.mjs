@@ -20,8 +20,8 @@ try{
  
  const shape=width===430?'Draw':'Fade'
  await page.locator('.dock-side').last().tap()
- await page.getByRole('button',{name:shape,exact:true}).tap()
- await page.locator('.scrim').tap({position:{x:28,y:120}})
+ await page.locator('.shapes button',{hasText:shape}).tap()
+ await page.locator('.shot-pick').waitFor({state:'detached'})
  await shot.tap()
  await page.waitForTimeout(1480)
  await page.screenshot({path:shape+width+'.png'})

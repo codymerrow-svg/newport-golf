@@ -8,6 +8,7 @@ import { tourBoard, tourEvent, tourLine, type TourBoard } from "./tourfield";
 import { TourStrip, TourTable } from "./TourBoard";
 import { backLine, HoleBoard, Tower, wordFor, type Between } from "./road/Boards";
 import { worldName } from "./patch-draw";
+import { ShotFace, ShotPick } from "./ShotPick";
 import { Gear, Award, Crest, EV_ART, ModeMark } from "./Emblems";
 import { MODES, modeById } from "./modes";
 import { PlayerLookup, Ramp, Sec, SwingPick, TeePick, TempoPick } from "./Pickers";
@@ -1052,7 +1053,7 @@ export default function App() {
   const endWalk = () => { walkSeen(); setWalk(""); };
   // After 5 rounds, back on the main menu: one short survey, asked once.
   useEffect(() => { if (home && !sheet && !setupOpen && homeMenu === "main" && !walk && !surveyDone() && roundsDone(save.rounds) >= AFTER && (!navigator.webdriver || localStorage.getItem("newport-walk-test") === "1")) { const t = setTimeout(() => setSheet((c) => c ?? "survey"), 900); return () => clearTimeout(t); } }, [home, sheet, setupOpen, homeMenu, walk]); // eslint-disable-line react-hooks/exhaustive-deps
-  const surveyGame = () => { const [e, l, n] = missMix(); return { up: 87, r: roundsDone(save.rounds), m: swingMode, d: DIFFS.indexOf(diff), w: innerWidth, h: innerHeight, e, l, n, in: login ? 1 as const : 0 as const }; };
+  const surveyGame = () => { const [e, l, n] = missMix(); return { up: 88, r: roundsDone(save.rounds), m: swingMode, d: DIFFS.indexOf(diff), w: innerWidth, h: innerHeight, e, l, n, in: login ? 1 as const : 0 as const }; };
   // What the invite is for, so the first page can say it, and nobody sets up a golfer for a tournament that's gone or full.
   const [peek, setPeek] = useState("");
   const [cupPeek, setCupPeek] = useState<{ code: string; b: CupBoard | null } | null>(null);
@@ -1223,11 +1224,11 @@ export default function App() {
           </button>
           <button className="nudge" onClick={() => nudge(1)} aria-label={putt ? "Longer putt" : "More power"}>+</button>
         </div>
-        <button className="dock-side" onClick={() => putt
+        <button className={putt ? "dock-side" : "dock-side shot-btn"} onClick={() => putt
           ? setPuttReadMode((mode) => mode === "flow" ? "contours" : mode === "contours" ? "off" : "flow")
-          : setSheet(sheet === "shot" ? null : "shot")} disabled={putt && diff === "Tour"}
-          aria-label={putt ? `Green read: ${diff === "Tour" ? "unavailable on Tour" : puttReadMode}` : undefined}>
-          <b>{putt ? "Read" : shape}</b><small>{putt ? (diff === "Tour" ? "Tour off" : puttReadMode) : boost ? "boost on" : "shot"}</small>
+          : setSheet(sheet === "shot" ? null : "shot")} disabled={putt && diff === "Tour"} aria-expanded={putt ? undefined : sheet === "shot"}
+          aria-label={putt ? `Green read: ${diff === "Tour" ? "unavailable on Tour" : puttReadMode}` : `Shot type: ${shape}${boost ? " with power" : ""}. Change it`}>
+          {putt ? <><b>Read</b><small>{diff === "Tour" ? "Tour off" : puttReadMode}</small></> : <ShotFace shape={shape} boost={boost} />}
         </button>
       </div>}
 
@@ -1320,13 +1321,7 @@ export default function App() {
           </div>
         </div>
       )}
-      {sheet === "shot" && (
-        <div className="sheet">
-          <SheetHeader title="Shot" onClose={() => setSheet(null)} />
-          <div className="seg shapes">{SHAPES.map((x) => { const need = roadEv ? shotNeed(road, x) : 0; return <button key={x} className={x === shape ? "on" : ""} disabled={!!need} onClick={() => setShape(x)}>{x}{need > 0 && <small>At {need}</small>}</button>; })}</div>{roadEv && road && shotNeed(road, "Power") > 0 && <p className="small">You're {overall(road)} overall. New shots open as your golfer gets better, and the power shot comes last.</p>}
-          <label className="toggle"><input type="checkbox" checked={boost} disabled={!!roadEv && shotNeed(road, "Power") > 0} onChange={(e) => setBoost(e.target.checked)} /> Power shot (+10% distance, wider spread){roadEv && shotNeed(road, "Power") > 0 ? `, opens at ${shotNeed(road, "Power")}` : ""}</label>
-        </div>
-      )}
+      {sheet === "shot" && <ShotPick shapes={SHAPES} shape={shape} boost={boost} need={(k) => roadEv ? shotNeed(road, k as Parameters<typeof shotNeed>[1]) : 0} overall={roadEv && road ? overall(road) : undefined} pick={(k) => { setShape(k as typeof shape); setSheet(null); }} power={setBoost} />}
       {sheet === "caddie" && (
         <div className="sheet">
           <SheetHeader title="Caddie" onClose={() => setSheet(null)} />
@@ -1739,6 +1734,7 @@ export default function App() {
           <input id="setup-name" className="setup-name" value={myName} maxLength={20} onChange={(e) => setMyName(e.target.value)} placeholder="Name for the leaderboard" autoComplete="nickname" />
           <h3 className="setup-label">Controls</h3>
           <SwingPick value={swingMode} set={setSwingMode} />
+          {swingMode === "Meter" && <TempoPick />}
           <p className="setup-help">{swingMode === "Tap" ? "Tap HIT and the shot goes at the power shown." : "3 taps: start the swing, stop at the white line for power, then hit the yellow strip for a straight shot. Early pushes right, late pulls left."}</p>
           <button className="setup-cta primary" onClick={() => saveBag(draft)}><span>Let's play</span></button>
           <p className="setup-foot">You can change these any time: Menu → My Bag.</p>

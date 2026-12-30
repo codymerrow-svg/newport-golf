@@ -4,6 +4,7 @@ import App from "./App";
 import { awayCourse, loadAway } from "./away";
 import { RESUME_KEY } from "./resume";
 import "./styles.css";
+import "./desk.css";
 
 // Installed on an iPhone Home Screen, iOS can report the page about one status bar shorter than the screen and cut
 // everything below that line. --cut is how much is missing: backgrounds stretch past it, controls stay above it.

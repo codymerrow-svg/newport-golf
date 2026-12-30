@@ -75,7 +75,7 @@ for(const g of mine){
    try{
     if(r<.05){await x('.side [aria-label=Caddie]');await wait(120);await looks('caddie');await x('.sheet button.primary, .sheet .row button')||await x('.sheet-close')}
     else if(r<.09){await x('.dock .dock-side');if(!await p.locator('.sheet').count())0;else{const b=p.locator('.sheet .grid button');await b.nth(Math.floor(R()*await b.count())).tap();await wait(50)}}
-    else if(r<.13&&!/PUTT/.test(s.label)){await p.locator('.dock .dock-side').nth(1).tap();await wait(50);await looks('shot sheet');const b=p.locator('.sheet .shapes button');await b.nth(Math.floor(R()*await b.count())).tap();if(R()<.3)await p.locator('.sheet input[type=checkbox]').first().tap();await p.locator('.sheet-close').tap()}
+    else if(r<.13&&!/PUTT/.test(s.label)){await p.locator('.dock .dock-side').nth(1).tap();await wait(50);await looks('shot sheet');const b=p.locator('.shot-pick .shapes button');await b.nth(Math.floor(R()*await b.count())).tap();if(await p.locator('.shot-pick').count())await p.locator('.scrim').tap({position:{x:20,y:300}})}
     else if(r<.18){await p.touchscreen.tap(w*(.25+R()*.45),h*(.3+R()*.3));await wait(50)}
     else if(r<.22)await x('.nudge')
     else if(r<.26)await x('.aim-btn')
