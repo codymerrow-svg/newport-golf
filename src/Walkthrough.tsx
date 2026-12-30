@@ -29,7 +29,7 @@ export function Walkthrough({ s, guest, account, done, replay }: { s: WalkSet; g
       <p>Drag your ball marker to choose the line. Slide the bar to choose how hard. The moving marks run downhill, and orange is steeper than yellow.</p><p>The line turns green when that putt drops. Pro and Tour hide the line and give you 3 putt previews a round instead.</p>
       <h4>Slope marks</h4><Seg label="Slope marks" v={s.read} set={s.setRead} of={[["flow", "Moving"], ["contours", "Lines"], ["off", "Off"]]} /><Sw f={s.gimme}>Gimmes inside 3 feet</Sw></>],
     ["Look around", <>{pic("look", "The hole from above")}
-      <p>Pinch with two fingers to zoom in or out. Drag with two fingers to move the map. On a green, the <b>2.5×</b> button gets you closer.</p><p>Tap <b>☰</b> for your scorecard, hole maps and settings.</p>
+      <p>Pinch with two fingers to zoom in or out. Drag with two fingers to move the map. On a green, the <b>2.5×</b> button gets you closer.</p><p>Tap the gear for your scorecard, hole maps and settings.</p>
       <Sw f={s.fly}>Play each hole's flyover</Sw><Sw f={s.calls}>Commentary</Sw><Sw f={s.sound}>Sound</Sw><Sw f={s.crowd}>Crowd on big shots</Sw><Sw f={s.buzz}>Vibration{s.buzz.off ? " (not on this phone)" : ""}</Sw></>],
     [guest ? "Save your golfer" : "Make it yours", <>
       <p>Everything here is in <b>Options</b>, along with your tees, level, ball marker, shot tracer and colors. You can play this walkthrough again from there too.</p>

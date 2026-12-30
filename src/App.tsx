@@ -7,9 +7,9 @@ import {PROS, proBag, tourPro} from "./tour";
 import { tourBoard, tourEvent, tourLine, type TourBoard } from "./tourfield";
 import { TourStrip, TourTable } from "./TourBoard";
 import { backLine, HoleBoard, Tower, wordFor, type Between } from "./road/Boards";
-import { Award, Crest, EV_ART, ModeMark } from "./Emblems";
+import { Gear, Award, Crest, EV_ART, ModeMark } from "./Emblems";
 import { MODES, modeById } from "./modes";
-import { PlayerLookup, Ramp, Sec, SwingPick, TeePick } from "./Pickers";
+import { PlayerLookup, Ramp, Sec, SwingPick, TeePick, TempoPick } from "./Pickers";
 import { FIELD_SIZE, medalFor, doneWithMedals, medalKey, medalScores, METALS, nth, placeOf, standing, type Place, type Standing } from "./field";
 import {SchoolMark} from "./SchoolMark";
 import { Boards, MainBoard, VersusCard, WaitingNote } from "./Compete";
@@ -1051,7 +1051,7 @@ export default function App() {
   const endWalk = () => { walkSeen(); setWalk(""); };
   // After 5 rounds, back on the main menu: one short survey, asked once.
   useEffect(() => { if (home && !sheet && !setupOpen && homeMenu === "main" && !walk && !surveyDone() && roundsDone(save.rounds) >= AFTER && (!navigator.webdriver || localStorage.getItem("newport-walk-test") === "1")) { const t = setTimeout(() => setSheet((c) => c ?? "survey"), 900); return () => clearTimeout(t); } }, [home, sheet, setupOpen, homeMenu, walk]); // eslint-disable-line react-hooks/exhaustive-deps
-  const surveyGame = () => { const [e, l, n] = missMix(); return { up: 83, r: roundsDone(save.rounds), m: swingMode, d: DIFFS.indexOf(diff), w: innerWidth, h: innerHeight, e, l, n, in: login ? 1 as const : 0 as const }; };
+  const surveyGame = () => { const [e, l, n] = missMix(); return { up: 85, r: roundsDone(save.rounds), m: swingMode, d: DIFFS.indexOf(diff), w: innerWidth, h: innerHeight, e, l, n, in: login ? 1 as const : 0 as const }; };
   // What the invite is for, so the first page can say it, and nobody sets up a golfer for a tournament that's gone or full.
   const [peek, setPeek] = useState("");
   const [cupPeek, setCupPeek] = useState<{ code: string; b: CupBoard | null } | null>(null);
@@ -1168,7 +1168,7 @@ export default function App() {
 
       {/* side buttons */}
       {!setupOpen && <div className={"side" + (meterActive ? " side-locked" : "") + (theirs && !dp?.name ? " side-up" : "")} aria-hidden={meterActive || undefined}>
-        <button className="round" onClick={() => { setSheet(sheet === "menu" ? null : "menu"); }} aria-label="Menu">☰</button>
+        <button className="round" onClick={() => { setSheet(sheet === "menu" ? null : "menu"); }} aria-label="Menu"><Gear /></button>
         <button className="round" onClick={openCaddie} aria-label="Caddie" disabled={!!flight || ball.holed || theirs}>🧢</button>
         {ball.strokes === 0 && h.par >= 4 && !flight && !frozen && !locked && <button className={"round aim-btn " + aimStyle} onClick={cycleAim} aria-label={`Tee line: ${aimStyle}. Tap to change`}><small>AIM</small>{aimStyle === "normal" ? "Norm" : aimStyle === "safe" ? "Safe" : "Bold"}</button>}
         {punch && ball.strokes > 0 && <button className="round punch-btn" onClick={autoPunch} aria-label="Auto punch out: hits the safest gap back into play, no meter">PUNCH</button>}
@@ -1190,7 +1190,7 @@ export default function App() {
 
       {flight && swingMode === "Meter" && meterMiss !== null && meterRead && !home && <MeterResult r={meterRead} face={!!face} />}
       {!setupOpen && !locked && swingMode === "Meter" && !flight && !ball.holed && (
-        <SwingMeter key={holeIdx + "-" + ball.strokes} taps={taps} tapAt={tapAt} diff={diff} target={s.power / 100} shot={putt ? "putt" : toPin < 40 ? "short" : "full"} sound={sfx} steps={!knows} coach={coach} onSkip={() => { lesson(true); setCoachOff(true); }} onDone={onMeter} />
+        <SwingMeter key={holeIdx + "-" + ball.strokes} taps={taps} tapAt={tapAt} diff={diff} target={s.power / 100} shot={putt ? "putt" : toPin < 40 ? "short" : "full"} feet={s.puttFt} sound={sfx} steps={!knows} coach={coach} onSkip={() => { lesson(true); setCoachOff(true); }} onDone={onMeter} />
       )}
 
       {!setupOpen && !theirs && putt && !flight && !ball.holed && (
@@ -1426,7 +1426,7 @@ export default function App() {
           <Sec title="Difficulty" color="#ff9d2e"><Ramp value={DIFFS.indexOf(diff)} disabled={!!event || !!maj || !!roadEv || !!duel} set={(i) => setDiff(DIFFS[i])} />
             <label className="toggle"><input type="checkbox" checked={gimme} disabled={!!event || !!roadEv || !!duel || diff === "Tour"} onChange={(e) => setGimme(e.target.checked)} /> Gimmes inside 3 ft{diff === "Tour" ? " (not on Tour)" : ""}</label></Sec>
           <Sec title="Ball marker and tracer" color="#ffc531"><CoinRow open={() => setSheet("coin")} /><TracerRow open={() => setSheet("tracer")} /><HeadsRow open={() => setSheet("heads")} /></Sec>
-          <Sec title="Swing" color="#b98bff">{roadEv && <p className="small">Road to the Tour always uses the swing meter.</p>}<SwingPick value={swingMode} set={setSwingMode} only={!!roadEv} /><label className="toggle"><input type="checkbox" checked={!!face} disabled={!roadEv && swingMode !== "Meter"} onChange={(e) => pickFace(e.target.checked)} /> Show the clubface after each swing</label></Sec>
+          <Sec title="Swing" color="#b98bff">{roadEv && <p className="small">Road to the Tour always uses the swing meter.</p>}<SwingPick value={swingMode} set={setSwingMode} only={!!roadEv} /><label className="toggle"><input type="checkbox" checked={!!face} disabled={!roadEv && swingMode !== "Meter"} onChange={(e) => pickFace(e.target.checked)} /> Show the clubface after each swing</label>{(roadEv || swingMode === "Meter") && <TempoPick />}</Sec>
           <Sec title="Camera" color="#5ad1c0" note="On longer shots the picture moves in where the ball comes down."><label className="toggle"><input type="checkbox" checked={tv} onChange={(e) => pickTv(e.target.checked)} /> TV camera</label></Sec>
           <Sec title="Weather" color="#6fd3ff" note="Simulated picks a Newport wind and turf each round. Live uses the real forecast."><div className="seg" role="group" aria-label="Weather mode">{([["simulated", "Simulated"], ["live", "Live"], ["calm", "Calm"]] as const).map(([m, lbl]) => <button key={m} className={m === weatherMode ? "on" : ""} disabled={!!event || !!duel} onClick={() => setWeatherMode(m)}>{lbl}</button>)}</div></Sec>
           <Sec title="Commentary" color="#ff7a5c" note="A line of commentary after each shot. With it off, you still see where the ball went and why."><label className="toggle"><input type="checkbox" checked={calls} onChange={(e) => pickCalls(e.target.checked)} /> Commentary</label>{!calls && <label className="toggle"><input type="checkbox" checked={quip} onChange={(e) => pickQuip(e.target.checked)} /> Let my caddie comment instead</label>}</Sec>

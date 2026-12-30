@@ -3,8 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { METER_TOL, MISS_START, headOf, PUTT_SCALE, strain, type HeadKind } from "./engine/engine";
 import { backPos, downPos, HI, LO, tempo, tempoText, WINDOW, type Shot } from "./tempo";
 import { playBeat } from "./audio";
-import { meterLook, useMeterLook } from "./knows";
-import MeterCircle, { type Dial } from "./MeterCircle";
+import { meterLook, tempoPref, useMeterLook } from "./knows";
+import MeterCircle, { armAt, clockOf, puttArc, type Dial } from "./MeterCircle";
 import { myDriver, myPutter } from "./heads";
 import { HEADS, socket, WoodHead } from "./woods";
 
@@ -12,18 +12,18 @@ const pct = (p: number) => ((p - LO) / (HI - LO)) * 100;
 const REST = 0.9; // pause between practice swings, seconds
 const calm = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export default function SwingMeter({ taps, tapAt, diff, target, shot, sound, steps, coach, onSkip, onDone }: {
-  taps: number; tapAt: { current: number }; diff: string; target: number; shot: Shot; sound: boolean; /** Say what each tap does: only until the player knows it. */ steps: boolean; /** A first swing: slow, with a pointer at the spot to tap. */ coach?: boolean; onSkip?: () => void; onDone: (pPos: number, acc: number, tempo: string, aimed: number, dial: Dial) => void;
+export default function SwingMeter({ taps, tapAt, diff, target, shot, feet, sound, steps, coach, onSkip, onDone }: {
+  taps: number; tapAt: { current: number }; diff: string; target: number; shot: Shot; /** How long the putt is. */ feet?: number; sound: boolean; /** Say what each tap does: only until the player knows it. */ steps: boolean; /** A first swing: slow, with a pointer at the spot to tap. */ coach?: boolean; onSkip?: () => void; onDone: (pPos: number, acc: number, tempo: string, aimed: number, dial: Dial) => void;
 }) {
   const m = useRef({ phase: 0, t0: 0, t1: 0, pPos: 0, beat: 0 });
   const [, force] = useState(0);
   const look = useMeterLook();
-  const slow = coach ? 2 : 1, beatOf = tempo(diff, shot), back = beatOf.back * slow, down = beatOf.down * slow, win = slow * (WINDOW[diff] ?? 0.042) / (shot === "putt" ? 1 : strain(Math.round(Math.max(target, m.current.pPos) * 100))), tol = METER_TOL[diff] ?? 0.03;
+  const slow = coach ? 2 : 1, beatOf = tempo(diff, shot, tempoPref()), back = beatOf.back * slow, down = beatOf.down * slow, win = slow * (WINDOW[diff] ?? 0.042) / (shot === "putt" ? 1 : strain(Math.round(Math.max(target, m.current.pPos) * 100))), tol = METER_TOL[diff] ?? 0.03;
   const tgt = shot === "putt" ? PUTT_SCALE : target;
   const live = useRef({ onDone, back, down, tgt, win, tol, sound }); live.current = { onDone, back, down, tgt, win, tol, sound };
   const born = useRef(performance.now());
   const beat = (n: number) => { if (live.current.sound) playBeat(n); };
-  const finish = (acc: number, at: number) => { const m1 = Math.max(0, at - m.current.t1), p = m.current.pPos, read = tempoText((m.current.t1 - m.current.t0) / 1000, Math.max(0, (at - m.current.t1) / 1000), { back: live.current.back, down: live.current.down, ratio: 0 }); m.current = { phase: 0, t0: 0, t1: 0, pPos: 0, beat: 0 }; born.current = performance.now(); const L = live.current, t = m1 / 1000; live.current.onDone(p, acc, read, L.tgt, { a: downPos(L.down + L.win, L.down, p), b: downPos(Math.max(0, L.down - L.win), L.down, p), target: L.tgt, top: p, pos: downPos(t, L.down, p) }); };
+  const finish = (acc: number, at: number) => { const m1 = Math.max(0, at - m.current.t1), p = m.current.pPos, read = tempoText((m.current.t1 - m.current.t0) / 1000, Math.max(0, (at - m.current.t1) / 1000), { back: live.current.back, down: live.current.down, ratio: 0 }); m.current = { phase: 0, t0: 0, t1: 0, pPos: 0, beat: 0 }; born.current = performance.now(); const L = live.current, t = m1 / 1000; live.current.onDone(p, acc, read, L.tgt, { a: downPos(L.down + L.win, L.down, p), b: downPos(Math.max(0, L.down - L.win), L.down, p), target: L.tgt, top: p, pos: downPos(t, L.down, p), ...(shot === "putt" ? { putt: feet ?? 20, scale: PUTT_SCALE } : {}) }); };
 
   const last = useRef(taps);
   useEffect(() => {
@@ -66,8 +66,8 @@ export default function SwingMeter({ taps, tapAt, diff, target, shot, sound, ste
   const at = s.phase === 2 ? 0 : tgt, near = s.phase === 1 ? pos >= tgt - .07 : s.phase === 2 && pos <= b, spot = pct(at);
   if (look === "circle") return <div className={"meter meter-circle" + (coach ? " coached" : "") + (coach && near ? " tap-now" : "") + (s.phase ? " swinging-now" : " resting") + (steps ? " taught" : "")} aria-live="polite">
     {coach && <div className="coach">{s.phase === 0 ? <p>First swing? Tap HIT<button type="button" onClick={onSkip}>Skip</button></p> : <p>{near ? "Tap now!" : s.phase === 1 ? "Wait for the white line…" : "Wait for the yellow…"}</p>}</div>}
-    <MeterCircle a={a} b={b} target={tgt} top={s.phase === 2 ? s.pPos : undefined} pos={s.phase ? pos : undefined} ghost={ghost} />
-    {steps && !coach && s.phase > 0 && <p className="meter-say"><b>{s.phase + 1}</b>{hint}</p>}
+    <MeterCircle {...(shot === "putt" ? { putt: feet ?? 20, scale: PUTT_SCALE } : {})} a={a} b={b} target={tgt} top={s.phase === 2 ? s.pPos : undefined} pos={s.phase ? pos : undefined} ghost={ghost} />
+    {steps && !coach && s.phase > 0 && <p className="meter-say"><b>{s.phase + 1}</b>{s.phase === 1 ? `Stop at ${clockOf(shot === "putt" ? puttArc(feet ?? 20) : armAt(tgt))}, the white line` : hint}</p>}
   </div>;
   return (
     <div className={"meter" + (coach ? " coached" : "") + (coach && near ? " tap-now" : "") + (s.phase ? "" : " resting")} aria-live="polite">

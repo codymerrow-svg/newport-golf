@@ -1,5 +1,6 @@
 import MeterCircle from "./MeterCircle";
-import { setMeterLook, useMeterLook } from "./knows";
+import { setMeterLook, setTempoPref, tempoPref, useMeterLook } from "./knows";
+import { PACES, type Pace } from "./tempo";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { DIFFS, fmtToPar } from "./game";
 import { TEES } from "./engine/engine";
@@ -48,8 +49,16 @@ export function SwingPick({ value, set, only }: { value: "Tap" | "Meter"; set: (
         {[[14, "1"], [120, "2"], [37, "3"]].map(([x, n]) => <g key={n}><circle cx={x} cy="15" r="10" fill="#fff" /><text x={x} y="20" textAnchor="middle" fontSize="13" fontWeight="800" fill="#14201a">{n}</text></g>)}<path d="M26 74h84m0 0l-7-5m7 5l-7 5" stroke="#cfe9d4" strokeWidth="2.500" fill="none" strokeLinecap="round" /></svg>
       <b>Swing meter</b><small>Start, power, strike</small></button>
     <button type="button" className={meter && look === "circle" ? "on" : ""} aria-pressed={meter && look === "circle"} onClick={() => pick("circle")}>
-      <span className="mc-pic"><MeterCircle a={-.13} b={.13} target={1} pos={.62} /></span><b>Swing circle</b><small>The same three taps</small></button>
+      <span className="mc-pic"><MeterCircle bare a={-.25} b={.25} target={1} pos={.7} /></span><b>Swing circle</b><small>The same three taps</small></button>
   </div>;
+}
+
+/** How fast the meter swings. */
+export function TempoPick() {
+  const [at, set] = useState<Pace>(tempoPref), pick = (x: Pace) => { set(x); setTempoPref(x); }, name = { quick: "Quick", medium: "Medium", smooth: "Smooth" };
+  return <div className="tempo"><b>Swing tempo</b><small>Tour pros swing back three times longer than they swing down. These are their three most common speeds, in frames of video. How much room you get on the last tap still depends on your level.</small>
+    <div className="tempo-grid" role="group" aria-label="Swing tempo"><button type="button" className={at === "level" ? "on" : ""} aria-pressed={at === "level"} onClick={() => pick("level")}><b>My level</b><small>Set by difficulty</small></button>
+      {(Object.keys(PACES) as (keyof typeof PACES)[]).map((k) => <button key={k} type="button" className={at === k ? "on" : ""} aria-pressed={at === k} onClick={() => pick(k)}><b>{name[k]}</b><small>{PACES[k].join(" and ")}, {((PACES[k][0] + PACES[k][1]) / 30).toFixed(2)} sec</small></button>)}</div></div>;
 }
 
 interface Card { name: string; toPar: number; total: number; tee: number; diff: number; date: string; }

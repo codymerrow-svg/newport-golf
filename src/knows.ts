@@ -1,6 +1,7 @@
 // Does this player know the swing meter yet? The step text goes away after 3 rounds.
 import { useSyncExternalStore } from "react";
 import type { RoundRec } from "./engine/engine";
+import type { Pace } from "./tempo";
 import { awayDone } from "./away";
 import { celebRounds } from "./invitational";
 
@@ -30,6 +31,11 @@ const LOOK = "newport-meter-look", looks = new Set<() => void>(); let lookNow: "
 export const meterLook = (): "bar" | "circle" => { if (lookNow === null) { try { lookNow = localStorage.getItem(LOOK) === "circle" ? "circle" : "bar"; } catch { lookNow = "bar"; } } return lookNow; };
 export function setMeterLook(x: "bar" | "circle"): void { lookNow = x; try { localStorage.setItem(LOOK, x); } catch { /* this visit only */ } looks.forEach((f) => f()); }
 export const useMeterLook = (): "bar" | "circle" => useSyncExternalStore((f) => { looks.add(f); return () => { looks.delete(f); }; }, meterLook);
+
+// How fast the meter swings: matched to the level, or one of three tour tempos.
+const PACE = "newport-tempo", paces = ["level", "quick", "medium", "smooth"] as const;
+export const tempoPref = (): Pace => { try { const v = localStorage.getItem(PACE) as Pace; return paces.includes(v) ? v : "level"; } catch { return "level"; } };
+export function setTempoPref(x: Pace): void { try { localStorage.setItem(PACE, x); } catch { /* this visit only */ } }
 
 // The camera that moves in on longer shots. On unless they switch it off.
 const TV = "newport-tv-camera";

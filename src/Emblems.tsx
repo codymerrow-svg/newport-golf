@@ -198,3 +198,6 @@ export function ModeMark({ id, size = 40 }: { id: string; size?: number }) {
   if (id === "frozen") return <img className="mode-img" src="frozen-badge.webp" alt="" width={size} height={size} loading="lazy" />;
   return MARK[id] ? <svg className="mode-mark" width={size} height={size} viewBox="0 0 48 48" aria-hidden="true">{MARK[id]}</svg> : null;
 }
+
+/** The settings gear. */
+export const Gear = ({ size = 25 }: { size?: number }) => <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true"><path fillRule="evenodd" fill="currentColor" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" d="M10.34 5.10L10.44 2.12L13.56 2.12L13.66 5.10L15.71 5.95L17.88 3.91L20.09 6.12L18.05 8.29L18.90 10.34L21.88 10.44L21.88 13.56L18.90 13.66L18.05 15.71L20.09 17.88L17.88 20.09L15.71 18.05L13.66 18.90L13.56 21.88L10.44 21.88L10.34 18.90L8.29 18.05L6.12 20.09L3.91 17.88L5.95 15.71L5.10 13.66L2.12 13.56L2.12 10.44L5.10 10.34L5.95 8.29L3.91 6.12L6.12 3.91L8.29 5.95ZM12 8.700a3.300 3.300 0 1 0 0 6.600a3.300 3.300 0 1 0 0-6.600Z" /></svg>;

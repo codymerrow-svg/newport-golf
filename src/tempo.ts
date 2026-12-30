@@ -6,8 +6,10 @@ const FULL: Record<string, number> = { Beginner: 0.4, Amateur: 0.333, Pro: 0.267
 const PUTT: Record<string, number> = { Beginner: 0.45, Amateur: 0.4, Pro: 0.35, Tour: 0.3 };
 /** Seconds either side of impact that still count as a pure strike. */
 export const WINDOW: Record<string, number> = { Beginner: 0.112, Amateur: 0.07, Pro: 0.042, Tour: 0.025 };
+/** The three tempos measured most on tour, by frames of 30-a-second film from the first move to the top and from the top to the ball. Always 3 to 1, and 2 to 1 around the green. */
+export const PACES = { quick: [21, 7], medium: [24, 8], smooth: [27, 9] } as const; export type Pace = keyof typeof PACES | "level";
 export interface Tempo { back: number; down: number; ratio: number; }
-export function tempo(diff: string, shot: Shot): Tempo { const down = (shot === "putt" ? PUTT : FULL)[diff] ?? 0.267, ratio = shot === "full" ? 3 : 2; return { back: down * ratio, down, ratio }; }
+export function tempo(diff: string, shot: Shot, pace: Pace = "level"): Tempo { const down = pace !== "level" ? PACES[pace][1] / 30 : (shot === "putt" ? PUTT : FULL)[diff] ?? 0.267, ratio = shot === "full" ? 3 : 2; return { back: down * ratio, down, ratio }; }
 
 /** Your tempo in plain words, from the seconds back and down. */
 export function tempoText(back: number, down: number, ideal: Tempo): string {
