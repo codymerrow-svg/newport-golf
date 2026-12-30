@@ -17,6 +17,7 @@ export interface Road { v: 1; name: string; school: number; seed: number; ranks:
   /** Brand key to events played with that brand in the bag. */ use?: Record<string, number>;
   /** Every contract you signed, newest last. */ deals?: Deal[];
   /** What you worked on, good for the event you play right after event number n. */ prep?: { n: number; k: number };
+  /** Feats behind the legend coins: which ones, then streaks still going. */ feats?: Feats;
   /** What you chose in this event's storyline. */ tale?: { n: number; id: string; pick: 0 | 1 };
   /** The PGA Tour season you're in and how hard you set it. */ tour?: { n: number; lvl: number };
   /** Everything from finished seasons, packed small so a career can go on forever. */ past?: Past;
@@ -25,6 +26,8 @@ export interface Road { v: 1; name: string; school: number; seed: number; ranks:
 export interface Totals { n: number; pts: number; wins: number; top5: number; beat: number; goals: number; bonus: number; under: number; low: number; money: number; tour: number; majors: number; rosin: number; cups: number; sides: number; sideWins: number; }
 export interface Season { n: number; lvl: number; place: number; wins: number; pts: number; money: number; rank: number; kept: boolean; }
 export interface Past { seasons: number; kept: number; backs: number; no1: number; best: number; rp: number; vs: [number, number]; deals: number; t: Totals; log: Season[]; }
+/** got: legend coins by number. run: wins in a row. rival: times in a row ahead of your rival. tight: one-shot wins. maj: majors won at least once. */
+export interface Feats { got: number[]; run: number; rival: number; tight: number; maj: string[]; }
 export interface Retiree { name: string; college: string; seasons: number; wins: number; majors: number; money: number; hof: number; }
 export interface Move { at: number; from: string; }
 export interface Side { ev: string; at: number; toPar: number; place: number; of: number; date: string; got?: string; }
@@ -408,11 +411,11 @@ export function milestones(r: Road): Milestone[] {
   const on = (name: (n: number) => string, now: number, first: number, each: number) => { for (let n = first; ; n += each) { out.push(m(name(n), now, n)); if (now < n) break; } };
   on((n) => `Win ${n} events`, t.wins, 20, 10); on((n) => `Win ${n} majors`, t.majors, 5, 3); on((n) => `Beat your rival ${n} times`, t.beat, 40, 25); on((n) => `Meet ${n} sponsor goals`, t.goals, 25, 15); on((n) => `Keep your card ${n} times`, spot.kept, 5, 3); on((n) => `Win $${n} million`, Math.floor(t.money / 1e6), 50, 40); on((n) => `Play ${n} side events`, t.sides, 25, 15); return out;
 }
-/** Which of the 25 ball marker icons this career has earned, by number. Same order as WON in coinIcons.ts. */
+/** Which of the 25 ball marker icons and 25 legend coins this career has earned, by number. Icons are in the order of WON in coinIcons.ts, legends start at 25 in the order of legends.ts. */
 export function roadCoins(r: Road): number[] {
   const t = totals(r), xs = r.results, p = r.past, won = (...ids: string[]) => xs.some((x) => x.place === 1 && ids.includes(x.ev)), lv = Object.values(r.use ?? {}).map(brandLevel), spot = spotOf(r), best = Math.min(p?.best || 999, worldRank(r) || 999), fame = r.fame ?? [], old = (k: "wins" | "majors" | "money" | "seasons") => Math.max(0, ...fame.map((x) => x[k])), hof = Math.max(fameOf(r), 0, ...fame.map((x) => x.hof));
   return [!!p || fame.length > 0 || xs.length >= HIGH_SCHOOL.length, t.wins + old("wins") > 0, t.beat >= 5, t.goals >= 3, t.sideWins > 0, (p?.deals ?? 0) + (r.deals?.length ?? 0) > 0, t.low <= -5, won("c3", "c6", "c10", "c13", "f3", ...NATIONALS), won(...NATIONALS), !!p || old("seasons") > 0 || spot.season > 0 || spot.next[0] === "t", lv.some((x) => x >= 3), spot.kept > 0,
-    t.tour + old("wins") > 0, Math.max(t.money, old("money")) >= 5e6, Math.max(t.wins, old("wins")) >= 10, t.rosin > 0, best <= 50, t.majors + old("majors") > 0, t.cups > 0, t.low <= -10, Math.max(t.money, old("money")) >= 2e7, best <= 10, (p?.no1 ?? 0) > 0, hof >= 700, hof >= 2800].flatMap((x, i) => x ? [i] : []);
+    t.tour + old("wins") > 0, Math.max(t.money, old("money")) >= 5e6, Math.max(t.wins, old("wins")) >= 10, t.rosin > 0, best <= 50, t.majors + old("majors") > 0, t.cups > 0, t.low <= -10, Math.max(t.money, old("money")) >= 2e7, best <= 10, (p?.no1 ?? 0) > 0, hof >= 700, hof >= 2800].flatMap((x, i) => x ? [i] : []).concat([...new Set([...(r.feats?.got ?? []), ...([[2, t.majors >= 10], [3, t.wins >= 100], [9, (p?.no1 ?? 0) >= 3], [13, (p?.no1 ?? 0) >= 5], [14, t.cups >= 3], [16, t.money >= 1e8], [19, t.low <= -13]] as const).filter(([, ok]) => ok).map(([k]) => k)])].sort((a, b) => a - b).map((k) => 25 + k));
 }
 export function wear(r: Road, id: string): Road { const it = item(id); if (!it || !r.owned.includes(id)) return r; const gear = { ...r.gear }; if (gear[it.slot] === id) delete gear[it.slot]; else gear[it.slot] = id; return { ...r, gear }; }
 
@@ -524,12 +527,23 @@ function cupBoard(r: Road, ev: RoadEvent, holes: HoleRec[], pars: number[]): Boa
 const favorite = (r: Road): string => Object.values(r.gear).map((x) => x!.split(".")[0]).sort((a, b) => (r.use?.[b] ?? 0) - (r.use?.[a] ?? 0))[0] ?? BRANDS[0].key;
 /** One event of wear for every brand in the bag, plus any extra a brand gives you. */
 function wearIn(r: Road, extra: Record<string, number>): { use?: Record<string, number> } { const use = { ...r.use }; for (const k of new Set(Object.values(r.gear).map((x) => x!.split(".")[0]))) use[k] = (use[k] ?? 0) + 1; for (const [k, n] of Object.entries(extra)) use[k] = (use[k] ?? 0) + n; return Object.keys(use).length ? { use } : {}; }
+const last = (xs: Result[], ok: (x: Result) => boolean): number => { let n = 0; for (let i = xs.length - 1; i >= 0 && ok(xs[i]); i--) n++; return n; };
+/** Where the feats stand. A career from before they were counted starts from the events it still has. */
+export const featsOf = (r: Road): Feats => r.feats ?? { got: [], run: last(r.results.filter((x) => x.ev !== "cup"), (x) => x.place === 1), rival: last(r.results, (x) => (x.gap ?? 0) > 0), tight: 0, maj: [...new Set(r.results.filter((x) => x.place === 1 && MAJORS.includes(x.ev)).map((x) => x.ev))] };
+/** Everything one finished event did for the legend coins that need the card itself. The rest come from career totals in roadCoins. */
+function featsAfter(r: Road, ev: RoadEvent, holes: HoleRec[], pars: number[], b: Board, x: Result): Feats {
+  const was = featsOf(r), cup = ev.id === "cup", won = x.place === 1 && !cup, tour = ev.stage === "tour" && !cup, major = won && MAJORS.includes(ev.id), full = pars.length === 18, next = Math.min(...b.rows.filter((y) => !y.you).map((y) => y.toPar)), under = holes.filter((h, i) => (h.score as number) <= pars[i] - 2).length, total = holes.reduce((t, h) => t + (h.score as number), 0), putts = holes.reduce((t, h) => t + (h.putts ?? 9), 0), end = pars.length - 1;
+  const f: Feats = { got: was.got, run: cup ? was.run : won ? was.run + 1 : 0, rival: (x.gap ?? 0) > 0 ? was.rival + 1 : 0, tight: was.tight + Number(won && next - x.toPar === 1), maj: major ? MAJORS.filter((m) => m === ev.id || was.maj.includes(m)) : was.maj }, season = r.results.filter((y) => y.place === 1 && MAJORS.includes(y.ev)).length + Number(major), before = r.results[r.results.length - 1];
+  const turn = major && full ? roadBoard(r, ev, holes.map((h, i) => i < 9 ? h : { ...h, score: null }), pars) : null, down = turn ? turn.you.toPar - Math.min(...turn.rows.map((y) => y.toPar)) : 0;
+  const did: Record<number, boolean> = { 0: f.run >= 5, 1: tour && holes.some((h) => h.score === 1), 4: major && holes.some((h, i) => (h.score as number) >= pars[i] + 2), 5: major && holes.every((h) => h.putts !== null && h.putts < 3), 6: under >= 3, 7: major && !!before && before.of >= 40 && before.place > 30, 8: season >= 3, 10: tour && full && total <= 59, 11: f.rival >= 10, 12: down >= 5, 15: tour && won && (holes[end].score as number) <= pars[end] - 2, 17: ev.stage === "tour" && MAJORS.includes(ev.id) && full && holes.every((h) => h.gir === true), 18: major && holes.every((h, i) => (h.score as number) <= pars[i]), 20: tour && won && full && putts <= 22, 21: major && !r.past, 22: f.maj.length >= MAJORS.length, 23: f.tight >= 5, 24: season >= MAJORS.length };
+  f.got = [...new Set([...was.got, ...Object.keys(did).map(Number).filter((k) => did[k])])].sort((p, q) => p - q); return f;
+}
 export function finish(r: Road, ev: RoadEvent, holes: HoleRec[], pars: number[], date: string): Road {
   if (nextEvent(r)?.id !== ev.id && !canPlay(r, ev)) return r; const b = roadBoard(r, ev, holes, pars); if (b.thru !== pars.length) return r;
   if (ev.host) return { ...r, ...wearIn(r, b.you.place <= TOP ? { [ev.host]: 1 } : {}), side: [...(r.side ?? []), { ev: ev.id, at: r.results.length, toPar: b.you.toPar, place: b.you.place, of: ev.field, date }] };
   const prize = !!ev.year && b.you.place === 1 && !r.owned.includes(PRIZE);
   const x: Result = { ev: ev.id, toPar: b.you.toPar, place: b.you.place, of: ev.field, team: b.teams.find((t) => t.school === b.mine)?.place ?? 0, pts: b.you.place <= TOP ? 2 : 1, date }; if (goalOf(r, ev)?.met(holes, pars)) x.goal = 1; if (b.ord && ev.stage === "tour") x.ord = b.ord; const fx = taleFx(r), did = !!fx?.if && { top5: x.place <= TOP, top10: x.place <= 10, win: x.place === 1 || (ev.id === "cup" && x.team === 1), beat: b.mate.toPar > b.you.toPar, under: x.toPar < 0 }[fx.if]; if (did && fx?.gain === "box") x.bonus = 1; x.gap = b.mate.toPar - b.you.toPar;
-  const d = dealNow(r), wear: Record<string, number> = d && x.goal ? { [d.brand]: 1 } : {}; if (did && fx?.gain === "brand") { const k = d?.brand ?? favorite(r); wear[k] = (wear[k] ?? 0) + 3; } return { ...r, ...wearIn(r, wear), results: [...r.results, x], ...(prize ? { owned: [...r.owned, PRIZE], gear: { ...r.gear, shirt: PRIZE } } : {}) };
+  const d = dealNow(r), wear: Record<string, number> = d && x.goal ? { [d.brand]: 1 } : {}; if (did && fx?.gain === "brand") { const k = d?.brand ?? favorite(r); wear[k] = (wear[k] ?? 0) + 3; } return { ...r, ...wearIn(r, wear), feats: featsAfter(r, ev, holes, pars, b, x), results: [...r.results, x], ...(prize ? { owned: [...r.owned, PRIZE], gear: { ...r.gear, shirt: PRIZE } } : {}) };
 }
 
 /** The same board in the shape the PGA Tour strip and table already draw. */
@@ -590,6 +604,7 @@ export function cleanRoad(x: unknown): Road | undefined {
     if (int(r.stay, HS + 1, results.length)) out.stay = r.stay; }
   if (past && results.length >= fixedOf(results, out.path)) out.past = past; if (tour && results.length >= fixedOf(results, out.path)) out.tour = tour;
   if (Array.isArray(r.fame)) { const fame = r.fame.filter((x) => x && typeof x.name === "string" && [x.seasons, x.wins, x.majors, x.money, x.hof].every((n) => Number.isFinite(n) && n >= 0)).slice(-30).map((x): Retiree => ({ name: x.name.slice(0, 20), college: college(x.college) ? x.college : "", seasons: x.seasons, wins: x.wins, majors: x.majors, money: x.money, hof: x.hof })); if (fame.length) { out.fame = fame; if (int(r.boost, 1, headStart(fame))) out.boost = r.boost; if (r.fresh === true && !results.length) out.fresh = true; } }
+  if (r.feats && typeof r.feats === "object") { const f = r.feats, n = (x: unknown) => int(x, 0, 5000) ? x as number : 0; out.feats = { got: Array.isArray(f.got) ? [...new Set(f.got.filter((k) => int(k, 0, 24)))] : [], run: n(f.run), rival: n(f.rival), tight: n(f.tight), maj: Array.isArray(f.maj) ? MAJORS.filter((m) => f.maj.includes(m)) : [] }; }
   if (r.tale && int(r.tale.n, 0, 5000) && TALES.some((t) => t.id === r.tale!.id) && int(r.tale.pick, 0, 1)) out.tale = { n: r.tale.n, id: r.tale.id, pick: r.tale.pick as 0 | 1 };
   const use: Record<string, number> = {}; if (r.use && typeof r.use === "object") for (const [k, n] of Object.entries(r.use)) if (BRANDS.some((b) => b.key === k) && int(n, 1, 1e6)) use[k] = n; if (Object.keys(use).length) out.use = use;
   if (Array.isArray(r.side)) { const side = r.side.filter((x) => x && SIDE_WHEN[x.ev] && int(x.at, 1, results.length) && int(x.toPar, -40, 200) && int(x.place, 1, 20)).filter((x, i, a) => a.findIndex((y) => y.at === x.at) === i).slice(0, 200).map((x): Side => ({ ev: x.ev, at: x.at, toPar: x.toPar, place: x.place, of: 20, date: String(x.date ?? "").slice(0, 10), ...(typeof x.got === "string" && item(x.got) ? { got: x.got } : {}) })); if (side.length) out.side = side; }
