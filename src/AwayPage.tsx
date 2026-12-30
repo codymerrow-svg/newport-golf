@@ -18,7 +18,7 @@ function Routing({ id, on }: { id: string; on: number[] }) {
     const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]), pad = Math.max(45, (Math.max(...xs) - Math.min(...xs)) * .04), x0 = Math.min(...xs) - pad, x1 = Math.max(...xs) + pad, y0 = Math.min(...ys) - pad, y1 = Math.max(...ys) + pad;
     const W = Math.round(c.clientWidth * 2), k = W / (x1 - x0), H = Math.round((y1 - y0) * k); c.width = W; c.height = H; const x = c.getContext("2d")!;
     const flat = { ...geos[0], hole: { ...geos[0].hole, o: [0, 0] as Pt }, ca: 1, sa: 0 }; // a hole frame lined up with north, for the shared map painter
-    const g = { ...flat, polys: geos[0].polys.map((q) => ({ ...q, rings: q.rings.map((r) => r.map((p) => toWorld(geos[0], p))) })), rivers: geos[0].rivers.map((r) => r.map((p) => toWorld(geos[0], p))), streams: geos[0].streams.map((s) => ({ ...s, p: s.p.map((p) => toWorld(geos[0], p)) })), bound: geos[0].bound.map((p) => toWorld(geos[0], p)) };
+    const g = { ...flat, polys: geos[0].polys.map((q) => { const rings = q.rings.map((r) => r.map((p) => toWorld(geos[0], p))), u = rings[0].map((p) => p[0]), v = rings[0].map((p) => p[1]); return { ...q, rings, bb: [Math.min(...u), Math.min(...v), Math.max(...u), Math.max(...v)] as typeof q.bb }; }), rivers: geos[0].rivers.map((r) => r.map((p) => toWorld(geos[0], p))), streams: geos[0].streams.map((s) => ({ ...s, p: s.p.map((p) => toWorld(geos[0], p)) })), bound: geos[0].bound.map((p) => toWorld(geos[0], p)) };
     const X = (p: Pt) => (p[0] - x0) * k, Y = (p: Pt) => (y1 - p[1]) * k;
     drawLandscape(x, g, X, Y, k, W, H, () => redraw((v) => v + 1));
     x.lineJoin = x.lineCap = "round"; x.textAlign = "center"; x.textBaseline = "middle"; x.font = "700 26px system-ui";

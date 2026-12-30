@@ -1,5 +1,6 @@
 // Draws the course map from measured data: photo-based ground colour, paths, streams and every real tree with its shadow.
 import { land, landTrees, toFrame, STREAM_HALF, type Geo, type Pt } from "./engine/engine";
+import { drawPatch } from "./patch-draw";
 
 type Fn = (p: Pt) => number;
 const grounds = new Map<string, HTMLImageElement>();
@@ -56,6 +57,7 @@ function grain(kind: string): HTMLCanvasElement {
 /** True when it drew the map; false for a course with no measured data. */
 export function drawLandscape(ctx: CanvasRenderingContext2D, g: Geo, X: Fn, Y: Fn, vs: number, W: number, H: number, ready: () => void): boolean {
   const L = land(g.w), T = landTrees(g.w); if (!L || !T) return false;
+  if (L.patch) { drawPatch(ctx, g, X, Y, vs, W, H, groundImage(ready, L.img)); return true; }
   // one straight-line transform takes course yards to screen pixels
   const at = (w: Pt): [number, number] => { const p = toFrame(g, w); return [X(p), Y(p)]; };
   const o = at([0, 0]), ex = at([1, 0]), ey = at([0, 1]), a = ex[0] - o[0], b = ex[1] - o[1], c = ey[0] - o[0], d = ey[1] - o[1];

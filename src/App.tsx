@@ -7,6 +7,7 @@ import {PROS, proBag, tourPro} from "./tour";
 import { tourBoard, tourEvent, tourLine, type TourBoard } from "./tourfield";
 import { TourStrip, TourTable } from "./TourBoard";
 import { backLine, HoleBoard, Tower, wordFor, type Between } from "./road/Boards";
+import { worldName } from "./patch-draw";
 import { Gear, Award, Crest, EV_ART, ModeMark } from "./Emblems";
 import { MODES, modeById } from "./modes";
 import { PlayerLookup, Ramp, Sec, SwingPick, TeePick, TempoPick } from "./Pickers";
@@ -1051,7 +1052,7 @@ export default function App() {
   const endWalk = () => { walkSeen(); setWalk(""); };
   // After 5 rounds, back on the main menu: one short survey, asked once.
   useEffect(() => { if (home && !sheet && !setupOpen && homeMenu === "main" && !walk && !surveyDone() && roundsDone(save.rounds) >= AFTER && (!navigator.webdriver || localStorage.getItem("newport-walk-test") === "1")) { const t = setTimeout(() => setSheet((c) => c ?? "survey"), 900); return () => clearTimeout(t); } }, [home, sheet, setupOpen, homeMenu, walk]); // eslint-disable-line react-hooks/exhaustive-deps
-  const surveyGame = () => { const [e, l, n] = missMix(); return { up: 85, r: roundsDone(save.rounds), m: swingMode, d: DIFFS.indexOf(diff), w: innerWidth, h: innerHeight, e, l, n, in: login ? 1 as const : 0 as const }; };
+  const surveyGame = () => { const [e, l, n] = missMix(); return { up: 86, r: roundsDone(save.rounds), m: swingMode, d: DIFFS.indexOf(diff), w: innerWidth, h: innerHeight, e, l, n, in: login ? 1 as const : 0 as const }; };
   // What the invite is for, so the first page can say it, and nobody sets up a golfer for a tournament that's gone or full.
   const [peek, setPeek] = useState("");
   const [cupPeek, setCupPeek] = useState<{ code: string; b: CupBoard | null } | null>(null);
@@ -1117,7 +1118,7 @@ export default function App() {
       {!setupOpen && <button className={tiger?"hud tiger-hud":"hud"} onClick={() => setHudOpen(!hudOpen)} aria-expanded={hudOpen}>
         {duel?.map && <div className="away-tag hz-tag"><ModeMark id="maple" size={20} /><b>Horizon Golf 2030</b></div>}
         {duel?.week && !away && !duel.map && <div className="away-tag"><ModeMark id="weekly" size={20} /><b>{cupIn?.name ?? "Newport Weekly"}</b></div>}
-        {away && <div className="away-tag"><ModeMark id={away.course.id} size={20} /><b>{crowd.level ? <CrowdLine m={crowd} /> : roadEv ? roadEv.name : maj ? `${MAJOR.name} · R${maj.round + 1}` : away.course.name}</b></div>}
+        {away && <div className="away-tag"><ModeMark id={away.course.id} size={20} /><b>{crowd.level ? <CrowdLine m={crowd} /> : roadEv ? roadEv.name : maj ? `${MAJOR.name} · R${maj.round + 1}` : worldName(h.g) || away.course.name}</b></div>}
         <div className="hud-row">
           <span className="hud-hole"><b><i>{night ? (frozen ? "Frozen " : "Night ") : "Hole "}</i>{h.g.hole.n}</b><small>Par {h.par}</small></span>
           <span className={elevation ? "hud-dist has-putt-read" : "hud-dist"}><b>{fmtDist(toPin, onGreen)}</b><small>{putt ? (slopeLabel ? `${slopeLabel}${guideFt !== null ? ` · ~${guideFt} ft (est.)` : ""}` : "to the cup") : `Aim ${Math.round(pl.raw)} · plays ${Math.round(pl.pl)}`}</small></span>

@@ -154,7 +154,10 @@ export function mulberry(seed: number): () => number { let a = seed >>> 0; retur
 // Every tree on and around the course, measured: where it stands, how wide its crown is and how tall it is. The map
 // draws these and the ball hits these, so what you see is what you get. A made-up test course has none (`landed` false)
 // and falls back to its own tree squares.
-export interface Land { x0: number; y0: number; w?: number; h?: number; img?: string; bloom?: number; tv?: number; trees: string[]; cart: Pt[][]; roads: [number, Pt[]][]; bld: Pt[][]; park: Pt[][]; streams: Pt[][]; ob: Pt[]; stakes: Pt[]; look?: Look30; }
+export interface Land { x0: number; y0: number; w?: number; h?: number; img?: string; bloom?: number; tv?: number; trees: string[]; cart: Pt[][]; roads: [number, Pt[]][]; bld: Pt[][]; park: Pt[][]; streams: Pt[][]; ob: Pt[]; stakes: Pt[]; look?: Look30; patch?: Patch; }
+/** Patchwork Planet: a grid of invented worlds, one hole in each. Colors: fairway, green, sand, water, its edge, path. */
+export interface PatchWorld { name: string; f: string; g: string; b: string; w: string; e: string; p: string; }
+export interface Patch { cw: number; ch: number; cols: number; rows: number; seams: Pt[][]; paths: Pt[][]; worlds: PatchWorld[]; }
 /** Extras drawn on the Horizon 2030 map, in course yards. */
 export interface Look30 { tall: Pt[][]; walls: Pt[][]; rocks: [Pt, number][]; bridges: [Pt, Pt][]; }
 export interface Trees { n: number; x: Float32Array; y: Float32Array; r: Float32Array; h: Float32Array; pine: Uint8Array; }
