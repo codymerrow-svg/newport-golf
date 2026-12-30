@@ -40,6 +40,19 @@ function getSprites() { return sprites ??= { pine: [1, 2, 3, 4].map((i) => crown
 
 const trace = (ctx: CanvasRenderingContext2D, pts: Pt[], X: Fn, Y: Fn) => { ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(X(p), Y(p)) : ctx.moveTo(X(p), Y(p)))); };
 
+const tiles: Record<string, HTMLCanvasElement> = {};
+/** What the open ground is made of on each away course. Anything not named is parkland and woods. */
+const GROUND: Record<string, string> = Object.fromEntries([..."sundial juniperbench copperbackridge marchwind goldenmesatrace redstonemonolith mojaveoasis".split(" ").map((k) => [k, "desert"]), ..."gullbreak granitewake greyfriar kettlecrown burlcoast lakebluffstraits barrierisland driftlesslido".split(" ").map((k) => [k, "coast"])]);
+const SURF = new Set(["gullbreak", "granitewake"]);
+/** Fine ground detail as a repeating grey tile: gravel and pebbles, needles and rock, or wind-combed fescue. */
+function grain(kind: string): HTMLCanvasElement {
+  if (tiles[kind]) return tiles[kind]; const c = document.createElement("canvas"); c.width = c.height = 256; const x = c.getContext("2d")!; let s = 91; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647); x.fillStyle = "#808080"; x.fillRect(0, 0, 256, 256);
+  const wrap = (px: number, py: number, m: number, f: (a: number, b: number) => void) => { for (const i of px < m ? [0, 256] : px > 256 - m ? [0, -256] : [0]) for (const j of py < m ? [0, 256] : py > 256 - m ? [0, -256] : [0]) f(px + i, py + j); };
+  if (kind === "desert") { for (let i = 0; i < 2600; i++) { const a = r() * 256, b = r() * 256, q = .5 + r() * r() * 3.4, k = r(); wrap(a, b, 5, (u, v) => { x.fillStyle = "rgba(0,0,0,.42)"; x.beginPath(); x.ellipse(u + q * .4, v + q * .45, q, q * .8, 0, 0, 7); x.fill(); x.fillStyle = k < .5 ? "#a8a8a8" : k < .85 ? "#d4d4d4" : "#6a6a6a"; x.beginPath(); x.ellipse(u, v, q, q * .8, k * 3, 0, 7); x.fill(); }); } }
+  else for (let i = 0; i < (kind === "coast" ? 3600 : 2400); i++) { const a = r() * 256, b = r() * 256, k = r(), l = 5 + r() * 9, d = kind === "coast" ? .5 + (r() - .5) * .8 : r() * 6.28; wrap(a, b, 15, (u, v) => { x.strokeStyle = k < .45 ? "rgba(30,30,30,.4)" : k < .8 ? "rgba(200,200,200,.45)" : "rgba(250,250,250,.4)"; x.lineWidth = .7 + r() * .9; x.beginPath(); x.moveTo(u, v); x.quadraticCurveTo(u + Math.cos(d) * l * .5 + 1, v - Math.sin(d) * l * .5, u + Math.cos(d + .3) * l, v - Math.sin(d + .3) * l); x.stroke(); }); }
+  return tiles[kind] = c;
+}
+
 /** True when it drew the map; false for a course with no measured data. */
 export function drawLandscape(ctx: CanvasRenderingContext2D, g: Geo, X: Fn, Y: Fn, vs: number, W: number, H: number, ready: () => void): boolean {
   const L = land(g.w), T = landTrees(g.w); if (!L || !T) return false;
@@ -51,6 +64,8 @@ export function drawLandscape(ctx: CanvasRenderingContext2D, g: Geo, X: Fn, Y: F
   ctx.fillStyle = "#4c7738"; ctx.fillRect(0, 0, W, H);
   const im = groundImage(ready, L.img);
   if (im) { const k = (L.w ?? 1740) / im.naturalWidth, p = at([L.x0, L.h ? L.y0 + L.h : 790]); ctx.save(); ctx.transform(a * k, b * k, -c * k, -d * k, p[0], p[1]); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high"; ctx.drawImage(im, 0, 0); ctx.restore(); }
+  const id = /([a-z0-9]+)\.webp/.exec(L.img ?? "")?.[1] ?? "", kind = GROUND[id] ?? "mtn"; // gravel, fescue or needles over the photo, so it stays crisp up close
+  if (L.img) { const pat = ctx.createPattern(grain(kind), "repeat"); if (pat) for (const [yd, al] of [[34, kind === "mtn" ? .38 : .55], [9, Math.min(kind === "mtn" ? .55 : .8, vs / 14)]]) { const k = yd * vs / 256; pat.setTransform(new DOMMatrix([k, 0, 0, k, o[0], o[1]])); ctx.save(); ctx.globalCompositeOperation = "soft-light"; ctx.globalAlpha = al; ctx.fillStyle = pat; ctx.fillRect(0, 0, W, H); ctx.restore(); } }
   // roads, parking, buildings
   for (const [w, p] of L.roads) { trace(ctx, p, WX, WY); ctx.strokeStyle = "#8f9089"; ctx.lineWidth = Math.max(1.5, w * vs); ctx.stroke(); }
   for (const p of L.park) { trace(ctx, p, WX, WY); ctx.closePath(); ctx.fillStyle = "#94958d"; ctx.fill(); }
@@ -64,8 +79,16 @@ export function drawLandscape(ctx: CanvasRenderingContext2D, g: Geo, X: Fn, Y: F
   // small streams: worn banks, then water
   for (const s of g.streams) { trace(ctx, s.p, X, Y); ctx.strokeStyle = "rgba(92,84,52,.75)"; ctx.lineWidth = Math.max(3.5, 5.4 * vs); ctx.stroke(); ctx.strokeStyle = "#3f7fb4"; ctx.lineWidth = Math.max(1.8, 2 * STREAM_HALF * vs); ctx.stroke(); }
   for (const r of g.rivers) { trace(ctx, r, X, Y); ctx.strokeStyle = "rgba(84,78,50,.7)"; ctx.lineWidth = Math.max(4, 13 * vs); ctx.stroke(); ctx.strokeStyle = "#3b77ab"; ctx.lineWidth = Math.max(2, 10 * vs); ctx.stroke(); }
-  poly("w", "#3b77ab", "rgba(84,78,50,.7)", Math.max(2, 3.2 * vs));
+  const sea = SURF.has(id);
+  if (sea) { poly("w", "rgba(24,92,116,.62)", null);
+    for (const q of g.polys) if (q.k === "w" && (q.bb[2] - q.bb[0] > 150 || q.bb[3] - q.bb[1] > 150)) { const ring = () => { ctx.beginPath(); for (const r of q.rings) { r.forEach((p, i) => (i ? ctx.lineTo(X(p), Y(p)) : ctx.moveTo(X(p), Y(p)))); ctx.closePath(); } };
+      ring(); ctx.strokeStyle = "rgba(110,88,58,.4)"; ctx.lineWidth = 22 * vs; ctx.stroke(); ctx.save(); ring(); ctx.clip("evenodd");
+      for (const [w, al, c] of [[70, .2, "96,190,186"], [40, .26, "120,206,196"], [22, .3, "236,248,246"], [9, .55, "250,254,252"]] as [number, number, string][]) { ring(); ctx.strokeStyle = `rgba(${c},${al})`; ctx.lineWidth = w * vs; ctx.stroke(); }
+      ctx.setLineDash([26 * vs, 9 * vs, 44 * vs, 14 * vs]); for (const [w, al] of [[34, .5], [58, .34]] as [number, number][]) { ring(); ctx.strokeStyle = `rgba(255,255,255,${al})`; ctx.lineWidth = w * vs; ctx.stroke(); ring(); ctx.setLineDash([]); ctx.strokeStyle = "rgba(70,150,160,.55)"; ctx.lineWidth = (w - 4) * vs; ctx.stroke(); ctx.setLineDash([31 * vs, 12 * vs, 50 * vs, 10 * vs]); } ctx.setLineDash([]);
+      ring(); ctx.strokeStyle = "rgba(250,254,252,.8)"; ctx.lineWidth = 7 * vs; ctx.stroke(); ctx.restore(); } }
+  else poly("w", "#3b77ab", "rgba(84,78,50,.7)", Math.max(2, 3.2 * vs));
   poly("g", null, "rgba(120,178,86,.95)", Math.max(2, 4.5 * vs)); poly("g", "#9ad676", "#9ad676", 1); stripes("g", 0.07, 2.5);
+  if (sea) { const big = (q: { bb: number[] }) => q.bb[2] - q.bb[0] > 170 || q.bb[3] - q.bb[1] > 170, all = g.polys; for (const q of all) if (q.k === "b") { ctx.beginPath(); for (const r of q.rings) { r.forEach((p, i) => (i ? ctx.lineTo(X(p), Y(p)) : ctx.moveTo(X(p), Y(p)))); ctx.closePath(); } if (big(q)) { ctx.fillStyle = "rgba(238,220,176,.5)"; ctx.fill("evenodd"); } else { ctx.strokeStyle = "rgba(74,92,44,.8)"; ctx.lineWidth = Math.max(1.2, 1.6 * vs); ctx.stroke(); ctx.fillStyle = "#ecdfb6"; ctx.fill("evenodd"); } } } else
   poly("b", "#ecdfb6", "rgba(74,92,44,.8)", Math.max(1.2, 1.6 * vs));
   if (g.hole.tour28 || L.look) for (const q of g.polys) if (q.k === "b") { // Horizon bunkers: a grass lip that throws shade on the far side, and long grass on the islands
     if (X([q.bb[2], 0]) < -20 || X([q.bb[0], 0]) > W + 20) continue;
