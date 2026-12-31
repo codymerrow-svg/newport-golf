@@ -29,6 +29,7 @@ import { weekKey, weeklyEvent, clubEvent, weeklyBag, weeklyKind } from "./weekly
 import { BADGES, badgeKey, earned, playStreak } from "./badges";
 import { CADDIES, caddieLine, moment, type CaddieId } from "./caddie";
 import { claim, sync, LD_HOLES } from "./feats";
+import { countRound, modeOf } from "./tally";
 import { PlayerCard } from "./PlayerCard";
 import { LevelTable, LookPick, NeedlePick, SkyPick, Tile } from "./OptionPics";
 import { useCallOff, watchTouch } from "./swingGuard";
@@ -109,7 +110,7 @@ const brief = (t: string): string => (t.match(/[^.!?]+[.!?]+/g) ?? [t]).map((x) 
 const ballLook = (color: string): CSSProperties => { const [a, p, b] = color.split("/"); return { background: p === "split" ? `linear-gradient(${a} 50%, ${b} 50%)` : p === "stripe" ? `linear-gradient(${a} 36%, ${b} 36% 64%, ${a} 64%)` : p === "dots" ? `radial-gradient(circle at 50% 50%, ${b} 14%, transparent 15%), radial-gradient(circle at 18% 24%, ${b} 13%, transparent 14%), radial-gradient(circle at 82% 24%, ${b} 13%, transparent 14%), radial-gradient(circle at 18% 78%, ${b} 13%, transparent 14%), radial-gradient(circle at 82% 78%, ${b} 13%, transparent 14%), ${a}` : p === "ring" ? `radial-gradient(circle, ${a} 30%, ${b} 31% 52%, ${a} 53%)` : a }; };
 const CREDITS = "Map data © OpenStreetMap contributors (ODbL) · Elevation: USGS 3DEP lidar · Weather: National Weather Service";
 /** The update number, for reports and the survey. */
-const UP = 100;
+const UP = 101;
 type Sheet = null | "report" | "heads" | "survey" | "club" | "shot" | "menu" | "caddie" | "bag" | "career" | "scorecard" | "info" | "install" | "boards" | "invite" | "leaders" | "awards" | "ranks" | "away" | "map" | "major" | "friends" | "pass" | "h2h" | "duel" | "join" | "talk" | "band" | "week" | "coin" | "tracer" | "cup" | "cupnew" | "suggest";
 const Info = lazy(() => import("./Info"));
 const FriendsPage = lazy(() => import("./FriendsPage"));
@@ -1122,6 +1123,9 @@ export default function App() {
   useEffect(() => { menuMusic(inMenus && sfx && tunes); }, [inMenus, sfx, tunes]); useEffect(() => () => menuMusic(false), []);
   // While the player reads the Quick round menu, work out the 10th tee's best line, so Back 9 opens without a wait.
   useEffect(() => { if (!home || homeMenu !== "quick" || away || !getGeos()[9]) return; const t = setTimeout(() => { const x = holeCtx(9, teeIdx); autoSetup(x, freshBall(x), clubs, wind, diff); }, 350); return () => clearTimeout(t); }, [home, homeMenu]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Counts rounds started and finished, without saying whose. See tally.ts.
+  const begun = !home && !setupOpen && !theirs && (ball.strokes > 0 || holes.some((x) => x.score !== null)), allDone = duel ? duel.done || imIn(duel) : !!finishedScore;
+  useEffect(() => { const id = duel?.id ?? roundId.current, mode = modeOf(id, { week: !!duel?.week && !cupIn, cup: !!cupIn }); if (allDone && !home) countRound("f", id, mode, false); else if (begun) countRound("s", id, mode, golfer.xp === 0 && roundsDone(save.rounds) === 0); }, [begun, allDone, home]); // eslint-disable-line react-hooks/exhaustive-deps
   const quiet: Moment = { level: 0, why: "" }, crowd = stakes && crowdOn && !setupOpen && !home && !intro ? crowdMoment(stakes, look) : quiet, crowdUp = sheet || hudOpen ? quiet : crowd;
   const cheer = (out: ReturnType<typeof takeShot>) => {
     if (!stakes || !crowdOn) return; const toPar = out.ball.strokes - h.par, end = stakes.left === 1 && stakes.last;
@@ -1483,6 +1487,7 @@ export default function App() {
             <textarea value={ioText} onChange={(e) => setIoText(e.target.value)} rows={3} placeholder="Paste a backup here (v9 or v10)" aria-label="Backup text" />
             {ioMsg && <p className="muted small">{ioMsg}</p>}</Sec>
           <p className="muted small">Ball flights, plays-like yardages, dispersion and strokes gained are simulated estimates, not measurements. {CREDITS}.</p>
+          <p className="muted small">The game counts how many rounds are started and finished in each mode. No names, scores or anything about your phone go with the count.</p>
           <p className="muted small">Menu music written for this game. Instrument sounds: Salamander Grand Piano by Alexander Holm and tonejs-instruments (CC BY 3.0, edited), VSCO 2 Community Edition (CC0). <a href="./licenses/music.txt" target="_blank" rel="noreferrer">Details</a></p>
         </div>;
       })()}

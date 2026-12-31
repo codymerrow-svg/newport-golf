@@ -1,4 +1,5 @@
-// Prints a week of Newport Golf activity as JSON, read from the public boards only (no private profiles, matches or saves).
+// Prints a week of Newport Golf activity as JSON, read from the public leaderboards plus four shared pages: course ideas,
+// survey answers, trouble reports and the round counter. What players typed is in there, so keep the output private. No profiles, matches or saves.
 //   node scripts/weekly-stats.mjs [days=7]
 import { createHash } from 'node:crypto'
 import { execFile } from 'node:child_process'
@@ -27,9 +28,13 @@ const nice = r => ({ name: r.name, what: r.what, value: r.value, note: r.note ||
 const key = n => String(n || '').trim().toLowerCase(), first = new Map(); for (const r of every) { const k = key(r.name), a = at(r); if (k && (!first.has(k) || a < first.get(k))) first.set(k, a) }
 const week = every.filter(r => at(r) >= since), last = every.filter(r => at(r) >= prior && at(r) < since), tally = (l, f) => Object.fromEntries(Object.entries(l.reduce((m, r) => { const k = f(r); m[k] = (m[k] || 0) + 1; return m }, {})).sort((a, b) => b[1] - a[1]))
 const people = l => [...new Map(l.map(r => [key(r.name), r.name])).values()], rounds = l => l.filter(r => /^(r18|away|scores|wk|c3)/.test(r.board))
-const [ideas, survey, reports, open, openLast] = await Promise.all([page('course-ideas'), page('player-survey'), page('trouble-reports'), ...weeks.map(w => page('weekly-board|' + w))]), fresh = p => (p?.rows || []).filter(r => r.at >= since)
+const [playNow, playLast, ideas, survey, reports, open, openLast] = await Promise.all([page('play-tally|' + weeks[0]), page('play-tally|' + weeks[1]), page('course-ideas'), page('player-survey'), page('trouble-reports'), ...weeks.map(w => page('weekly-board|' + w))]), fresh = p => (p?.rows || []).filter(r => r.at >= since)
 const best = l => rounds(l).sort((a, b) => a.value - b.value).slice(0, 5).map(nice)
+const MODE = { newport18: 'Newport, 18 holes', newport9: 'Newport, 9 holes', friend: 'Friend matches', pass: 'Pass one phone', weekly: 'Newport Weekly', cup: 'Group tournaments', road: 'Road to the Tour', tour: 'Pro Tour', night: 'Glow Golf', frozen: 'Frozen Open', hz27: '2027 Trial', nwp28: 'Horizon 2028', hz30: 'Horizon 2030', sugar: 'Sugar River schools', major: 'Rosinwood Invitational', celeb: 'Celebrity Invitational', match: 'Match play', nassau: 'Nassau', skins: 'Skins', points: 'Points', daily: 'Daily 3', rival: 'Rival match', teamcup: 'Team cup', arcade: 'Arcade challenges', tourney: 'Weekly Tournament', club3: 'Three-Club Week', ev: 'Local Legend events' }
+const num = n => Number.isInteger(n) && n > 0 && n < 1e6 ? n : 0, sum = o => Object.values(o || {}).reduce((t, n) => t + num(n), 0)
+const play = (p, w) => p && { weekOf: w, started: sum(p.s), finished: sum(p.f), phones: num(p.p), newPhones: num(p.n), byMode: Object.fromEntries(Object.entries(p.s || {}).filter(([k, n]) => /^[a-z0-9:]{2,32}$/.test(k) && num(n)).map(([k, n]) => [k.startsWith('away:') ? courseName(k.slice(5)) : MODE[k] || 'Other', { started: n, finished: num(p.f?.[k]) }]).sort((a, b) => b[1].started - a[1].started)) }
 console.log(JSON.stringify({
+  roundCounter: { note: 'Weeks run Monday to Sunday. Counting began December 31, 2026. No names.', thisWeek: play(playNow, weeks[0]), lastWeek: play(playLast, weeks[1]) },
   from: new Date(since).toISOString().slice(0, 10), to: new Date(now).toISOString().slice(0, 10), boardsRead: boards.length, readsFailed: failed.length,
   thisWeek: { postedScores: week.length, players: people(week), newPlayers: people(week.filter(r => first.get(key(r.name)) >= since)), byPlayer: tally(week, r => r.name), byGame: tally(week, r => r.what), byLevel: tally(week.filter(r => nice(r).level), r => nice(r).level), byTee: tally(week.filter(r => nice(r).tee), r => nice(r).tee), bestRounds: best(week), aces: week.filter(r => r.board === 'aces').map(nice), longest: week.filter(r => /^ld-/.test(r.board)).sort((a, b) => b.value - a.value).slice(0, 3).map(nice), holeRecordsSet: recs.filter(r => at(r) >= since).length },
   weekBefore: { postedScores: last.length, players: people(last).length },
