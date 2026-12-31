@@ -19,6 +19,10 @@
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="manifest" href="manifest.webmanifest" />
+    <script>
+      // An iPhone opened from an invite: without the manifest, "Add to Home Screen" keeps this page's own address, so the invite goes along.
+      if (/[#&](cup|play)=/.test(location.hash) && (/iPhone|iPad|iPod/.test(navigator.userAgent) || /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1) && !navigator.standalone) document.querySelector('link[rel=manifest]').remove();
+    </script>
     <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png" />
     <script>newportCourse = fetch("./course.json", { cache: "no-cache" }); newportCourse.catch(function () {});</script>
