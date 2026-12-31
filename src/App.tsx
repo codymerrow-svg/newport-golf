@@ -32,7 +32,7 @@ import { claim, sync, LD_HOLES } from "./feats";
 import { countRound, modeOf } from "./tally";
 import { PlayerCard } from "./PlayerCard";
 import { LevelTable, LookPick, NeedlePick, SkyPick, Tile } from "./OptionPics";
-import { useCallOff, watchTouch } from "./swingGuard";
+import { useCallOff, useHit } from "./swingGuard";
 import { menuMusic, musicPref, setMusicPref } from "./music";
 import { keepSound, playTest, soundRunning, playLine, unlockSound, playStrike, playLand, playCup, playReaction, vibrate } from "./audio";
 import { Crowd, CrowdLine } from "./CrowdPulse";
@@ -87,6 +87,8 @@ import { HZ30 } from "./CoursePick";
 import { Welcome } from "./Welcome";
 import { InviteGate, keptInvite, onPhone, skipGate, skipped, usedInvite, useUpInvite } from "./InviteGate";
 import { CupNudge } from "./CupCards";
+import { OfflineNote, OfflinePage } from "./OfflinePage";
+import { hasCourse, pack, refresh } from "./offline";
 import { ReportPage } from "./ReportPage";
 import { SuggestPage } from "./SuggestPage";
 import { MatchCenter } from "./MatchCenter";
@@ -101,7 +103,7 @@ import { GreenDial } from "./GreenDial";
 import { rollLine, rollTime } from "./roll";
 import { conditionsFor, springConditions, frozenConditions, windArrowDeg, caddieWeatherCacheKey, WeatherMode } from "./weather";
 import { dropBall, DROP_LIES,
-  Diff, DIFFS, Setup, holeCtx, autoSetup, reAim, takeShot, finishShot, freshBall, lieForShot, fmtToPar, puttTarget,
+  Diff, DIFFS, Setup, holeCtx, autoSetup, ownPace, reAim, takeShot, finishShot, freshBall, lieForShot, fmtToPar, puttTarget,
 } from "./game";
 
 const PLAYER = "Player 1";
@@ -111,10 +113,10 @@ const brief = (t: string): string => (t.match(/[^.!?]+[.!?]+/g) ?? [t]).map((x) 
 const ballLook = (color: string): CSSProperties => { const [a, p, b] = color.split("/"); return { background: p === "split" ? `linear-gradient(${a} 50%, ${b} 50%)` : p === "stripe" ? `linear-gradient(${a} 36%, ${b} 36% 64%, ${a} 64%)` : p === "dots" ? `radial-gradient(circle at 50% 50%, ${b} 14%, transparent 15%), radial-gradient(circle at 18% 24%, ${b} 13%, transparent 14%), radial-gradient(circle at 82% 24%, ${b} 13%, transparent 14%), radial-gradient(circle at 18% 78%, ${b} 13%, transparent 14%), radial-gradient(circle at 82% 78%, ${b} 13%, transparent 14%), ${a}` : p === "ring" ? `radial-gradient(circle, ${a} 30%, ${b} 31% 52%, ${a} 53%)` : a }; };
 const CREDITS = "Map data © OpenStreetMap contributors (ODbL) · Elevation: USGS 3DEP lidar · Weather: National Weather Service";
 /** The update number, for reports and the survey. */
-const UP = 105;
+const UP = 106;
 /** Opened from the Home Screen icon. */
 const isApp = () => typeof window !== "undefined" && (window.matchMedia?.("(display-mode: standalone)").matches || (navigator as unknown as { standalone?: boolean }).standalone === true);
-type Sheet = null | "report" | "heads" | "survey" | "club" | "shot" | "menu" | "caddie" | "bag" | "career" | "scorecard" | "info" | "install" | "boards" | "invite" | "leaders" | "awards" | "ranks" | "away" | "map" | "major" | "friends" | "pass" | "h2h" | "duel" | "join" | "talk" | "band" | "week" | "coin" | "tracer" | "cup" | "cupnew" | "suggest";
+type Sheet = null | "offline" | "report" | "heads" | "survey" | "club" | "shot" | "menu" | "caddie" | "bag" | "career" | "scorecard" | "info" | "install" | "boards" | "invite" | "leaders" | "awards" | "ranks" | "away" | "map" | "major" | "friends" | "pass" | "h2h" | "duel" | "join" | "talk" | "band" | "week" | "coin" | "tracer" | "cup" | "cupnew" | "suggest";
 const Info = lazy(() => import("./Info"));
 const FriendsPage = lazy(() => import("./FriendsPage"));
 const RoadPage = lazy(() => import("./road/Career"));
@@ -216,11 +218,9 @@ export default function App() {
   const [swingPref, setSwingMode] = useState<"Tap" | "Meter">(save.prefs.swingMode === "Meter" ? "Meter" : "Tap"), swingMode = roadEv ? "Meter" : swingPref;
   const [taps, setTaps] = useState(0);
   const [meterActive, setMeterActive] = useState(false);
-  const tapAt = useRef(0), touchAt = useRef(-1e9); // when the finger landed on HIT: a click only fires once it lifts, far too late for a swing
+  const tapAt = useRef(0); // when the finger landed on HIT: a click only fires once it lifts, far too late for a swing
   const [redo, setRedo] = useState(0), callOff = () => { if (firing.current) return; setMeterActive(false); setRedo((n) => n + 1); }; // the swing goes back to the start, and no shot is played
   useCallOff(meterActive, callOff);
-  const meterDown = (e: React.PointerEvent) => { if (swingMode !== "Meter" || e.button) return; tapAt.current = touchAt.current = e.timeStamp; watchTouch(e, !meterActive, callOff); hitTap(); };
-  const hitClick = (e: React.MouseEvent) => { if (swingMode === "Meter") { if (performance.now() - touchAt.current < 1500) return; tapAt.current = e.timeStamp; } hitTap(); };
   const [aimStyle, setAimStyle] = useState<AimStyle>("normal");
   const [meterMiss, setMeterMiss] = useState<boolean | null>(null), [meterRead, setMeterRead] = useState<Read | null>(null);
   const [sfx, setSfx] = useState(save.prefs.sfx ?? true);
@@ -433,6 +433,7 @@ export default function App() {
     if (swingMode === "Meter") { setSheet(null); setMeterActive(true); setTaps((t) => t + 1); return; }
     hit();
   };
+  const hitBtn = useHit({ meter: swingMode === "Meter", off: !!flight || ball.holed, swinging: meterActive, undo: callOff, tap: (at) => { tapAt.current = at; hitTap(); } });
   const circle = useMeterLook() === "circle";
   const [screenLook, setScreenLook] = useState(lookPref), green = !roadEv && (screenLook === "classic" || (screenLook === "auto" && !(swingMode === "Meter" && circle))); // Road to the Tour is always the broadcast look
   useLayoutEffect(() => { document.documentElement.classList.toggle("classic", green); }, [green]);
@@ -985,7 +986,7 @@ export default function App() {
   const nudge = (d: number) => setS((cur) => putt ? { ...cur, puttFt: Math.max(1, Math.min(120, cur.puttFt + d)) } : { ...cur, power: Math.max(20, Math.min(MAX_POWER, cur.power + d * 5)) });
   const pickClubManual = (i: number | null) => {
     if (i === null) setS(autoSetup(h, ball, clubs, wind, diff, true));
-    else setS((cur) => ({ ...cur, clubIdx: i, manualClub: true, power: 100, puttFt: clubs[i].id === "P" ? Math.max(1, Math.round(dist(ball.pos, cur.aim) * 3)) : cur.puttFt }));
+    else setS((cur) => ({ ...cur, clubIdx: i, manualClub: true, power: 100, puttFt: clubs[i].id === "P" ? Math.max(1, Math.round(dist(ball.pos, ownPace(diff) ? h.cup : cur.aim) * 3)) : cur.puttFt }));
     setSheet(null);
   };
 
@@ -1050,12 +1051,13 @@ export default function App() {
   }, [home]); // eslint-disable-line react-hooks/exhaustive-deps
   // Add to Home Screen: Chrome/Android offer a real install prompt; iPhone Safari needs Share > Add to Home Screen.
   const [installEvt, setInstallEvt] = useState<{ prompt: () => Promise<void>; userChoice?: Promise<{ outcome: string }> } | null>(null);
-  const standalone = isApp();
+  const standalone = isApp(), packed = !!pack();
   useEffect(() => {
     const onPrompt = (e: globalThis.Event) => { e.preventDefault(); setInstallEvt(e as unknown as { prompt: () => Promise<void> }); };
     window.addEventListener("beforeinstallprompt", onPrompt);
     if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
-    return () => window.removeEventListener("beforeinstallprompt", onPrompt);
+    const fresh = setTimeout(() => void refresh(), 15000);
+    return () => { clearTimeout(fresh); window.removeEventListener("beforeinstallprompt", onPrompt); };
   }, []);
   useEffect(() => { if (!home && prof.bag.length === 0 && !roadRound(roundId.current)) setSetupOpen(true); }, [home, prof.bag.length]);
   useEffect(() => { void flushOut(resume?.duel?.code).catch(() => { /* next time */ }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1171,7 +1173,7 @@ export default function App() {
         {away && <div className="away-tag"><ModeMark id={away.course.id} size={20} /><b>{crowd.level ? <CrowdLine m={crowd} /> : roadEv ? roadEv.name : maj ? `${MAJOR.name} · R${maj.round + 1}` : worldName(h.g) || away.course.name}</b></div>}
         <div className="hud-row">
           <span className="hud-hole"><b><i>{night ? (frozen ? "Frozen " : "Night ") : "Hole "}</i>{h.g.hole.n}</b><small>Par {h.par}</small></span>
-          <span className={elevation ? "hud-dist has-putt-read" : "hud-dist"}><b>{fmtDist(toPin, onGreen)}</b><small>{putt ? (slopeLabel ? `${slopeLabel}${guideFt !== null ? ` · ~${guideFt} ft (est.)` : ""}` : "to the cup") : `Aim ${Math.round(pl.raw)} · plays ${Math.round(pl.pl)}`}</small></span>
+          <span className={elevation ? "hud-dist has-putt-read" : "hud-dist"}><b>{fmtDist(toPin, onGreen)}</b><small>{putt ? (slopeLabel ? `${slopeLabel}${guideFt !== null ? ` · ~${guideFt} ft (est.)` : diff === "Pro" && elevation && Math.abs(elevation.inches) >= 2 ? elevation.inches > 0 ? " · hit it harder" : " · hit it softer" : ""}` : "to the cup") : `Aim ${Math.round(pl.raw)} · plays ${Math.round(pl.pl)}`}</small></span>
           <span className="hud-right"><b className="hud-score">{roadEv && tourNow ? backLine(tourNow) : fmtToPar(scoreTP)}</b>{turfNote && <small>{turfNote}</small>}</span>
         </div>
         <div className="hud-bar" aria-hidden="true"><i style={{ width: `${Math.max(2, Math.min(100, 100 * (1 - dist(ball.pos, h.cup) / Math.max(1, dist(h.tee, h.cup)))))}%` }} /></div>
@@ -1268,7 +1270,7 @@ export default function App() {
         </button>
         <div className="dock-hit">
           <button className="nudge" onClick={() => nudge(-1)} aria-label={putt ? "Shorter putt" : "Less power"}>−</button>
-          <button className="hit" onPointerDown={meterDown} onClick={hitClick} disabled={!!flight || ball.holed}>
+          <button className="hit" {...hitBtn} disabled={!!flight || ball.holed}>
             <span>{putt ? "PUTT" : "HIT"}</span><small className={putt || s.power <= 100 ? undefined : s.power < 110 ? "over" : "over red"}>{putt ? `${shownFeet} ft` : s.power <= 100 ? `${s.power}%` : `${s.power}% ${s.power < 110 ? "risky" : "wild"}`}</small>
           </button>
           <button className="nudge" onClick={() => nudge(1)} aria-label={putt ? "Longer putt" : "More power"}>+</button>
@@ -1472,6 +1474,7 @@ export default function App() {
           <button type="button" className="report-btn" onClick={() => setSheet("report")}><b>Something's wrong</b><small>Send a quick report</small></button>
           <Sec title="How to play" color="#ffe63c" note="Swings, aiming, wind, putting and zooming, with the switches for each."><button type="button" className="walk-btn" onClick={() => { setSheet(null); setWalk("again"); }}>Play the walkthrough</button><button type="button" className="walk-btn lite" onClick={() => setSheet("survey")}>Tell us what to fix</button></Sec>
           <Sec title="Info" color="#ff9d2e"><div className="tiles info-tiles">{([["modes", "What each mode is", "compete", "#a3391f"], ["holes", "Tee maps", "pinhunt", "#1c7fb8"], ["greens", "3D greens", "river", "#26884d"], ["2028", "Horizon 2028 changes", "horizon", "#7a4bb0"], ["2030", "Horizon 2030 changes", "maple", "#a3521a"]] as const).map(([k, l, m, c]) => <button key={k} type="button" className="info-btn" style={{ "--tile": c } as CSSProperties} onClick={() => openInfo(k)}><ModeMark id={m} size={26} /><span>{l}</span></button>)}</div></Sec>
+          <Sec title="Airplane mode" color="#4aa8ff" note="Saves the game on this phone so it opens and plays with no signal."><button type="button" className="walk-btn" onClick={() => setSheet("offline")}>{packed ? "Change what's saved" : "Set it up"}</button></Sec>
           <Sec title="Share" color="#ffd372" note="Sends a link to the game by text, email or any app on your phone."><ShareButton /></Sec>
           <Sec title="Tees" color="#e9b91e"><TeePick value={teeIdx} ladies={ladies} disabled={lockTees} set={(i, l) => { setTeeIdx(i); setLadies(l); }} />{why && <p className="muted small">{why}</p>}</Sec>
           <Sec title="Difficulty" color="#ff9d2e"><Ramp value={DIFFS.indexOf(diff)} disabled={!!event || !!maj || !!roadEv || !!duel} set={(i) => setDiff(DIFFS[i])} /><LevelTable value={DIFFS.indexOf(diff)} off={!!event || !!maj || !!roadEv || !!duel} set={(i) => setDiff(DIFFS[i])} />
@@ -1506,6 +1509,7 @@ export default function App() {
       {sheet === "survey" && <div className="sheet tall"><SheetHeader title="How is it going?" onClose={() => { if (!surveyDone()) markSurvey("later"); setSheet(null); }} /><SurveyPage game={surveyGame} close={() => setSheet(null)} /></div>}
       {sheet === "heads" && <div className="sheet tall"><SheetHeader title="Driver and putter looks" onClose={() => setSheet(null)} /><HeadsSheet face={!!face} show={() => pickFace(true)} /></div>}
       {sheet === "report" && <div className="sheet"><SheetHeader title="Something's wrong" onClose={() => setSheet(null)} /><ReportPage done={() => setSheet(null)} where={reportWhere} /></div>}
+      {sheet === "offline" && <div className="sheet tall"><SheetHeader title="Airplane mode" onClose={() => setSheet(null)} /><OfflinePage iconFirst={/iP(hone|ad|od)/.test(navigator.userAgent) && !isApp()} /></div>}
       {sheet === "suggest" && <div className="sheet tall"><SheetHeader title="Suggest a course" onClose={() => setSheet(null)} /><SuggestPage name={login?.name || myName} /></div>}
       {sheet === "tracer" && <div className="sheet tall"><SheetHeader title="Shot tracer" onClose={() => setSheet(null)} /><TracerSheet /></div>}
       {sheet === "coin" && <div className="sheet tall"><SheetHeader title="Your ball marker" onClose={() => setSheet(null)} /><CoinSheet /></div>}
@@ -1656,8 +1660,8 @@ export default function App() {
             { label: homeMenu === "invite" ? "Pick your group" : homeMenu === "major" ? (loadMajor() ? "See the leaderboard" : "Enter the field") : homeMenu === "daily" && dailyDone ? "See today's result" : homeMenu === "smash" ? "Hit the range" : "Tee off", tip: modeById(homeMenu).tag, act: homeMenu === "glow" ? go(startNight) : homeMenu === "frozen" ? go(startFrozen) : homeMenu === "smash" ? () => setRangeOpen(true) : homeMenu === "invite" ? () => setSheet("invite") : homeMenu === "major" ? () => setSheet("major") : dailyDone ? () => setSheet("career") : go(() => startEvent(dailyLoop(localDateKey()))) },
             {label:"‹ Back",tip:"Bonus",act:()=>setHomeMenu("bonus")},
           ] : homeMenu==="away" ? [
-            ...AWAY.map((c)=>({label:c.name,tip:awayTip(c),mark:c.id,act:()=>{fromMap.current=false;setAwayAt(c);setSheet("away");}})),
-            {label:"Island Green Challenge",tip:"Ten balls, one green in the water, more wind every shot",mark:"island",act:()=>{ if (!prof.bag.length) { setHome(false); return; } setIslandOpen(true); }},
+            ...AWAY.map((c)=>({label:c.name,tip:!navigator.onLine&&packed&&!hasCourse(c.id)?"Not on this phone":awayTip(c),mark:c.id,act:()=>{fromMap.current=false;setAwayAt(c);setSheet("away");}})),
+            {label:"Island Green Challenge",tip:!navigator.onLine&&packed&&!hasCourse("island")?"Not on this phone":"Ten balls, one green in the water, more wind every shot",mark:"island",act:()=>{ if (!prof.bag.length) { setHome(false); return; } setIslandOpen(true); }},
             {label:"‹ Back",tip:awayBack.current==="quick"?"Quick round":"Bonus modes",act:()=>setHomeMenu(awayBack.current)},
           ] : homeMenu==="compete" ? [
             {label:"Weekly Tournament",mark:"weekly",tip:"18 holes, White tees, Pro. Same pins and weather for everyone until Sunday night.",act:go(()=>startEvent(weeklyEvent(weekKey())))},
@@ -1729,6 +1733,7 @@ export default function App() {
               : homeMenu === "bonus"
               ? <div className="home-brand bonus-brand"><img src="ngc-wordmark.png" alt="Newport Golf Club" width={86} height={72} /><small>BONUS MODES</small></div>
               : <div className="home-brand"><small>NEWPORT, NEW HAMPSHIRE</small><h1>Newport<br />Golf Club</h1></div>}
+            {homeMenu === "main" && <OfflineNote open={() => setSheet("offline")} />}
             {homeMenu === "main" && <CupNudge skip={inProgress ? cupIn?.code ?? "" : ""} open={(c) => { setWeekMsg(""); setCupCode(c); setSheet("cup"); }} />}
             {homeMenu === "main" && news && !plays[0] && !waiting[0] && wantsNews(roundsDone(save.rounds) > 0) && <div className="home-news"><button type="button" onClick={() => { newsSeen(); setNews(false); setWalk("again"); }}><b>New: swing tempos, TV camera, shot tracer</b><small>See what you can change</small></button><button type="button" aria-label="Not now" onClick={() => { newsSeen(); setNews(false); }}>×</button></div>}
             <nav className="home-nav">

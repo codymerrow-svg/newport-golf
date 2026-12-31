@@ -9,7 +9,7 @@ import { loadAway } from "./away";
 import { BALLS, fetchIsland, islandBest, islandPin, islandShot, islandWind, saveIsland, totals, type Shot } from "./island";
 import MapCanvas, { type Flight } from "./MapCanvas";
 import SwingMeter, { MeterResult, type Read } from "./SwingMeter";
-import { useCallOff, watchTouch } from "./swingGuard";
+import { useCallOff, useHit } from "./swingGuard";
 import { playCup, playLand, playStrike, unlockSound, vibrate } from "./audio";
 import { localDateKey } from "./season";
 import type { Feat } from "./feats";
@@ -30,7 +30,7 @@ function Game({ clubs: own, tee, diff, swingMode, sfx, haptics, golfer, name, ba
   const h = useMemo<HoleCtx>(() => { const p = g.hole.pins[islandPin(seed, k, g.hole.pins.length)]; return { g, holeIdx: 0, tee: teeSpot(g, tee), cup: [p[1], p[2]], par: 3 }; }, [g, seed, k, tee]);
   const wind = useMemo(() => compassWindForHole(w.from, w.mph, 72, g, undefined), [w.from, w.mph, g]);
   const [ball, setBall] = useState(() => freshBall(h)), [s, setS] = useState<Setup>(() => autoSetup(h, freshBall(h), clubs, wind, diff));
-  const [flight, setFlight] = useState<Flight | null>(null), [picking, setPicking] = useState(false), [taps, setTaps] = useState(0), [swinging, setSwinging] = useState(false), [read, setRead] = useState<Read | null>(null), tapAt = useRef(0), touch = useRef(-1e9);
+  const [flight, setFlight] = useState<Flight | null>(null), [picking, setPicking] = useState(false), [taps, setTaps] = useState(0), [swinging, setSwinging] = useState(false), [read, setRead] = useState<Read | null>(null), tapAt = useRef(0);
   const out = useRef<ReturnType<typeof takeShot> | null>(null), kept = useRef(false), [record, setRecord] = useState(false), [rows, setRows] = useState<Feat[] | null | "err">(null);
   useEffect(() => { const b = freshBall(h); setBall(b); setS(autoSetup(h, b, clubs, wind, diff)); setFlight(null); setSwinging(false); out.current = null; }, [h, wind]); // eslint-disable-line react-hooks/exhaustive-deps
   const hit = (meter?: ReturnType<typeof meterOutcome>, good = true) => {
@@ -42,6 +42,7 @@ function Game({ clubs: own, tee, diff, swingMode, sfx, haptics, golfer, name, ba
   };
   const [redo, setRedo] = useState(0), callOff = () => { if (out.current) return; setSwinging(false); setRedo((n) => n + 1); }; useCallOff(swinging, callOff);
   const press = () => { if (flight || !ready || done) return; if (sfx) unlockSound(); if (swingMode === "Meter") { setPicking(false); setSwinging(true); setTaps((t) => t + 1); } else hit(); };
+  const hitBtn = useHit({ meter: swingMode === "Meter", off: !!flight || !ready || done, swinging, undo: callOff, tap: (at) => { tapAt.current = at; press(); } });
   const landed = () => {
     const o = out.current; if (!o || !flight) return; setFlight(null); const r = o.r;
     const shot = islandShot(r.final, h.cup, !r.penalty && r.lie === "green", r.holed, r.lie === "water" || !!r.penalty, totals(shots).streak);
@@ -71,7 +72,7 @@ function Game({ clubs: own, tee, diff, swingMode, sfx, haptics, golfer, name, ba
     <div className={"dock" + (swinging ? " swinging" : "")}>
       <button className="dock-side" onClick={() => setPicking(!picking)} aria-expanded={picking} disabled={!!flight || !ready}><b>{club.short}</b><small>{Math.round(club.carry + club.sb)}y{s.manualClub ? " · set" : ""}</small></button>
       <div className="dock-hit"><button className="nudge" aria-label="Less power" onClick={() => setS((c) => ({ ...c, power: Math.max(20, c.power - 5) }))}>−</button>
-        <button className="hit" disabled={!!flight || !ready || done} onPointerDown={(e) => { if (e.button || swingMode !== "Meter") return; tapAt.current = e.timeStamp || performance.now(); touch.current = performance.now(); watchTouch(e, !swinging, callOff); press(); }} onClick={() => { if (performance.now() - touch.current < 1200 && swingMode === "Meter") return; press(); }}><span>HIT</span><small>{s.power}%</small></button>
+        <button className="hit" disabled={!!flight || !ready || done} {...hitBtn}><span>HIT</span><small>{s.power}%</small></button>
         <button className="nudge" aria-label="More power" onClick={() => setS((c) => ({ ...c, power: Math.min(MAX_POWER, c.power + 5) }))}>+</button></div>
       <button className="dock-side" onClick={() => pick(null)} disabled={!!flight || !ready}><b>Reset</b><small>aim</small></button>
     </div>

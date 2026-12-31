@@ -29,8 +29,14 @@ export function autoSetup(h: HoleCtx, b: BallState, clubs: Club[], wind: Wind, d
   const lie = lieForShot(b);
   const aim = defaultAim(h.g, b.pos, lie, clubs, h.cup);
   const pk = pickClub(clubs, playsLikeInfo(h.g, b.pos, aim, wind).pl, lie);
-  if (clubs[pk.idx].id === "P") { const read = puttSetup(h.g, b.pos, h.cup, diff, wind.greenFrictionMult ?? 1), ps = scramble ? scramblePutt(b.pos, read) : read; return { clubIdx: pk.idx, power: 100, aim: ps.aim, puttFt: Math.max(1, Math.round(ps.ft)), manualClub: false }; }
+  if (clubs[pk.idx].id === "P") { const read = puttSetup(h.g, b.pos, h.cup, diff, wind.greenFrictionMult ?? 1), ps = scramble ? handOver(b.pos, scramblePutt(b.pos, read), h.cup, diff) : read; return { clubIdx: pk.idx, power: 100, aim: ps.aim, puttFt: Math.max(1, Math.round(ps.ft)), manualClub: false }; }
   return { clubIdx: pk.idx, power: pk.power, aim, puttFt: 15, manualClub: false };
+}
+
+/** On Pro and Tour nobody works out the hill for you: the power starts at the plain distance to the hole. */
+export const ownPace = (diff: string): boolean => diff === "Pro" || diff === "Tour";
+function handOver(pos: Pt, ps: { aim: Pt; ft: number }, cup: Pt, diff: Diff): { aim: Pt; ft: number } {
+  if (!ownPace(diff)) return ps; const ft = Math.max(1, Math.round(dist(pos, cup) * 3)); return { aim: puttAimPoint(pos, ps.aim, ft, cup), ft };
 }
 
 /** Putts start a little off the read: the line and pace are nudged at random so the player always has to adjust. */

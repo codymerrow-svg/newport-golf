@@ -30,9 +30,9 @@ export default function SwingMeter({ taps, tapAt, diff, target, shot, feet, soun
   const last = useRef(taps);
   useEffect(() => {
     if (taps === last.current) return; last.current = taps;
-    const clock = performance.now(), late = clock - tapAt.current, now = late > 0 && late < 250 ? tapAt.current : clock; // the moment of the touch, not of this redraw
+    const clock = performance.now(), late = clock - tapAt.current, now = late > 0 && late < 1000 ? tapAt.current : clock; // the moment of the touch, not of this redraw
     const s = m.current, L = live.current;
-    if (s.phase === 1 && now - s.t0 < 150 || s.phase === 2 && now - s.t1 < 60) return; // a bounced finger, not a swing
+    if (s.phase === 1 && now - s.t0 < 150 || s.phase === 2 && now - s.t1 < 90) return; // a bounced finger, not a swing
     if (s.phase === 0) { m.current = { phase: 1, t0: now, t1: 0, pPos: 0, beat: 0 }; beat(0); }
     else if (s.phase === 1) { s.pPos = backPos((now - s.t0) / 1000, L.back, L.tgt); s.phase = 2; s.t1 = now; if (!s.beat) beat(1); s.beat = 1; }
     else if (s.phase === 2) finish(Math.max(LO, (L.down - (now - s.t1) / 1000) / L.win * L.tol), now); // seconds early (+) or late (-), in meter units
@@ -40,9 +40,10 @@ export default function SwingMeter({ taps, tapAt, diff, target, shot, feet, soun
   }, [taps]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    let raf = 0;
+    let raf = 0, was = performance.now(), waited = false;
     const tick = () => {
-      const s = m.current, L = live.current, now = performance.now();
+      const s = m.current, L = live.current, now = performance.now(), froze = now - was > 100 && !waited; was = now; waited = froze; // after a freeze, a tap may still be waiting its turn
+      if (froze) { raf = requestAnimationFrame(tick); return; }
       if (s.phase === 1) {
         const t = (now - s.t0) / 1000;
         if (!s.beat && t >= L.back) { s.beat = 1; beat(1); }

@@ -7,7 +7,7 @@ try{
  for(const [w,h] of [[440,956],[320,568]]){
   const p=await open(w,h);await item(p,'Options').tap();await p.locator('.sheet').waitFor();await p.waitForTimeout(400)
   const cut=await p.evaluate(()=>{const S=document.querySelector('.sheet'),k=[...S.querySelectorAll('.opt-tile span,.opt-tile b,.opt-tile small,.opt-cards button,.opt-cards b,.opt-cards small,.levels span,.needle-grid button,.navy-gold button')].filter(e=>{const r=e.getBoundingClientRect();return r.width&&(r.right>innerWidth-8||e.scrollWidth>e.clientWidth+1&&getComputedStyle(e).display!=='inline')}).map(e=>e.textContent.slice(0,30));return{k,sw:S.scrollWidth-S.clientWidth}});assert.deepEqual(cut,{k:[],sw:0},w+'')
-  assert.equal(await p.locator('.levels [role=row]').count(),6);assert.equal(await p.locator('.levels .sel').first().innerText(),'15% less')
+  assert.equal(await p.locator('.levels [role=row]').count(),7);assert.equal(await p.locator('.levels .sel').first().innerText(),'15% less')
   await p.locator('.opt-cards button',{hasText:'TV'}).last().tap();assert.equal(await p.evaluate(()=>document.documentElement.classList.contains('classic')),false);await p.locator('.opt-cards button',{hasText:'Auto'}).tap();assert(await p.evaluate(()=>document.documentElement.classList.contains('classic')))
   const tv=p.locator('.opt-tile',{hasText:'TV camera'});assert(await tv.locator('input').isChecked());await tv.tap();assert(!await tv.locator('input').isChecked());await tv.tap()
   await p.locator('.sky button',{hasText:'Calm'}).tap();assert.match(await p.locator('.sky .on').innerText(),/Calm/);await p.locator('.sky button',{hasText:'Simulated'}).tap()

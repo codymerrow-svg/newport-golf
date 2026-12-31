@@ -50,6 +50,7 @@ const ROWS: [string, [string, string, string, string]][] = [
   ["How far shots stray", ["35% less", "15% less", "Normal", "15% more"]],
   ["Time to strike it pure, on the meter", ["¼ sec", "0.15 sec", "0.09 sec", "0.06 sec"]],
   ["Putts drop inside", ["4 feet", "3 feet", "2 feet", "15 inches"]],
+  ["Power for uphill and downhill putts", ["A start for you", "A start for you", "Your call", "Your call"]],
   ["Line showing where a putt rolls", ["Always", "Always", "3 peeks", "3 peeks"]],
   ["Slope marks on greens", ["Yes", "Yes", "Yes", "No"]],
   ["Points toward your level", ["Half", "Normal", "1½ times", "Double"]],

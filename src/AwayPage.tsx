@@ -44,7 +44,7 @@ export function AwayPage({ course: c, tee, diff, setTee, start }: { course: Away
   const choices: [AwayLayout, string][] = c.holes === 9 ? [["all", "9 holes"], ["twice", "18, twice round"]] : [["all", "All 18"], ["front", "Front 9"], ["back", "Back 9"], ["pick", "Pick any 9"]];
   const on = useMemo(() => use ? awayRound(`away-${c.id}-stroke0-${use}-x`)?.order ?? [] : picks, [use, picks, c.id]);
   const best = use ? awayBest(c.id, use, tee, diff) : null, geos = awayGeos(c.id), mine = awayDone().filter((r) => awayRound(r.id)?.course.id === c.id).slice(-3).reverse();
-  if (state !== "ok") return <div className="away">{state === "load" ? <p role="status">Loading the course…</p> : <><p role="status">Couldn't load this course. Check your connection.</p><button className="primary" onClick={() => again(tries + 1)}>Try again</button></>}</div>;
+  if (state !== "ok") return <div className="away">{state === "load" ? <p role="status">Loading the course…</p> : <><p role="status">{navigator.onLine ? "Couldn't load this course. Check your connection." : "This course isn't on this phone. Next time, save it in Options, Airplane mode, before you lose signal."}</p>{navigator.onLine && <button className="primary" onClick={() => again(tries + 1)}>Try again</button>}</>}</div>;
   return <div className="away" style={{ "--c1": c.c1, "--c2": c.c2, "--ink": c.ink, "--hi": c.hi, "--bf": c.font } as CSSProperties}>
     <header><CourseArt id={c.id} name={c.name} />{c.like && <small>Inspired by {c.like}</small>}<small>{c.place}</small><small>Par {c.par} · {c.yards.map((y, i) => `${TEES[i]} ${y.toLocaleString()}`).join(" · ")} yd</small></header>
     <p className="small">{c.about}</p>
