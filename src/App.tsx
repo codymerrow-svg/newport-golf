@@ -1,4 +1,4 @@
-import {lazy, Suspense} from "react";
+import { lazy, Suspense} from "react";
 const SmashRange=lazy(()=>import("./SmashRange"));
 const IslandGreen=lazy(()=>import("./IslandGreen"));
 import {arcade, arcadeId, progress, challengeBag} from "./arcade";
@@ -10,6 +10,7 @@ import { backLine, HoleBoard, Tower, wordFor, type Between } from "./road/Boards
 import { worldName, worldSky } from "./patch-draw";
 import { ShotFace, ShotPick } from "./ShotPick";
 import { Gear, Award, Crest, EV_ART, ModeMark } from "./Emblems";
+import { sheetExit } from "./sheetExit";
 import { CourseArt } from "./CourseArt";
 import { MODES, modeById } from "./modes";
 import { EndPick, PlayerLookup, Ramp, Sec, SwingPick, TeePick, TempoPick } from "./Pickers";
@@ -28,6 +29,7 @@ import { weekKey, weeklyEvent, clubEvent, weeklyBag, weeklyKind } from "./weekly
 import { BADGES, badgeKey, earned, playStreak } from "./badges";
 import { CADDIES, caddieLine, moment, type CaddieId } from "./caddie";
 import { claim, sync, LD_HOLES } from "./feats";
+import { menuMusic, musicPref, setMusicPref } from "./music";
 import { playLine, unlockSound, playStrike, playLand, playCup, playReaction, vibrate } from "./audio";
 import { Crowd, CrowdLine } from "./CrowdPulse";
 import { inviteStakes, majorStakes, moment as crowdMoment, reaction, tourStakes, type Moment, type Reaction } from "./crowd";
@@ -104,7 +106,7 @@ const brief = (t: string): string => (t.match(/[^.!?]+[.!?]+/g) ?? [t]).map((x) 
 const ballLook = (color: string): CSSProperties => { const [a, p, b] = color.split("/"); return { background: p === "split" ? `linear-gradient(${a} 50%, ${b} 50%)` : p === "stripe" ? `linear-gradient(${a} 36%, ${b} 36% 64%, ${a} 64%)` : p === "dots" ? `radial-gradient(circle at 50% 50%, ${b} 14%, transparent 15%), radial-gradient(circle at 18% 24%, ${b} 13%, transparent 14%), radial-gradient(circle at 82% 24%, ${b} 13%, transparent 14%), radial-gradient(circle at 18% 78%, ${b} 13%, transparent 14%), radial-gradient(circle at 82% 78%, ${b} 13%, transparent 14%), ${a}` : p === "ring" ? `radial-gradient(circle, ${a} 30%, ${b} 31% 52%, ${a} 53%)` : a }; };
 const CREDITS = "Map data © OpenStreetMap contributors (ODbL) · Elevation: USGS 3DEP lidar · Weather: National Weather Service";
 /** The update number, for reports and the survey. */
-const UP = 98;
+const UP = 99;
 type Sheet = null | "report" | "heads" | "survey" | "club" | "shot" | "menu" | "caddie" | "bag" | "career" | "scorecard" | "info" | "install" | "boards" | "invite" | "leaders" | "awards" | "ranks" | "away" | "map" | "major" | "friends" | "pass" | "h2h" | "duel" | "join" | "talk" | "band" | "week" | "coin" | "tracer" | "cup" | "cupnew" | "suggest";
 const Info = lazy(() => import("./Info"));
 const FriendsPage = lazy(() => import("./FriendsPage"));
@@ -114,7 +116,8 @@ const SETUP_KEY = "newport-round-setups";
 function roundSetups(id: string): string[] { try { const x = JSON.parse(localStorage.getItem(SETUP_KEY) || "null"); return x?.id === id && Array.isArray(x.s) ? x.s : []; } catch { return []; } }
 function noteSetup(id: string, tee: number, diff: number): void { const s = roundSetups(id), k = `${tee}-${diff}`; if (s.includes(k)) return; try { localStorage.setItem(SETUP_KEY, JSON.stringify({ id, s: [...s, k] })); } catch { /* optional */ } }
 function SheetHeader({ title, onClose }: { title: string; onClose?: () => void }) {
-  return <div className="sheet-header">
+  const at = useRef<HTMLDivElement>(null); useLayoutEffect(() => sheetExit(at.current), []);
+  return <div className="sheet-header" ref={at}>
     <h3>{title}</h3>
     <span className="sheet-grabber" aria-hidden="true" />
     {onClose ? <button type="button" className="sheet-close" onClick={onClose} aria-label="Close">×</button> : <span />}
@@ -1107,6 +1110,11 @@ export default function App() {
     if(autoIntro && flyOff.current!==roundId.current && !window.matchMedia('(prefers-reduced-motion: reduce)').matches)setIntro(true)
   },[courseHoleIdx,setupOpen,autoIntro,flight,ball.strokes,night,home,sheet])
   const look = { putt, tee: ball.strokes === 0, feet: dist(ball.pos, h.cup) * 3, strokes: ball.strokes, par: h.par };
+  // Music plays in the menus and while setting up a bag, never on a hole, in a side game or in the tee sheet.
+  const [tunes, setTunes] = useState(musicPref), inMenus = (home || setupOpen) && !flight && !islandOpen && !rangeOpen && !teeSheet;
+  useEffect(() => { menuMusic(inMenus && sfx && tunes); }, [inMenus, sfx, tunes]); useEffect(() => () => menuMusic(false), []);
+  // While the player reads the Quick round menu, work out the 10th tee's best line, so Back 9 opens without a wait.
+  useEffect(() => { if (!home || homeMenu !== "quick" || away || !getGeos()[9]) return; const t = setTimeout(() => { const x = holeCtx(9, teeIdx); autoSetup(x, freshBall(x), clubs, wind, diff); }, 350); return () => clearTimeout(t); }, [home, homeMenu]); // eslint-disable-line react-hooks/exhaustive-deps
   const quiet: Moment = { level: 0, why: "" }, crowd = stakes && crowdOn && !setupOpen && !home && !intro ? crowdMoment(stakes, look) : quiet, crowdUp = sheet || hudOpen ? quiet : crowd;
   const cheer = (out: ReturnType<typeof takeShot>) => {
     if (!stakes || !crowdOn) return; const toPar = out.ball.strokes - h.par, end = stakes.left === 1 && stakes.last;
@@ -1454,6 +1462,7 @@ export default function App() {
           <Sec title="Commentary" color="#ff7a5c" note="A line of commentary after each shot. With it off, you still see where the ball went and why."><label className="toggle"><input type="checkbox" checked={calls} onChange={(e) => pickCalls(e.target.checked)} /> Commentary</label>{!calls && <label className="toggle"><input type="checkbox" checked={quip} onChange={(e) => pickQuip(e.target.checked)} /> Let my caddie comment instead</label>}</Sec>
           <Sec title="Sound and vibration" color="#ff7eb6" note="The stadium crowd is in Pro Tour rounds, the Rosinwood Invitational and the Celebrity Invitational. The map pulses and the noise builds. It never changes your shot.">
             <label className="toggle"><input type="checkbox" checked={sfx} onChange={(e) => setSfx(e.target.checked)} /> Sound</label>
+            <label className="toggle"><input type="checkbox" checked={tunes && sfx} disabled={!sfx} onChange={(e) => { unlockSound(); setTunes(e.target.checked); setMusicPref(e.target.checked); }} /> Music in the menus</label>
             <label className="toggle"><input type="checkbox" checked={crowdOn} onChange={(e) => pickCrowd(e.target.checked)} /> Stadium crowd on big shots</label>
             <label className="toggle"><input type="checkbox" checked={haptics} disabled={typeof navigator.vibrate !== "function"} onChange={(e) => setHaptics(e.target.checked)} /> Vibration{typeof navigator.vibrate !== "function" ? " (not available in this browser)" : ""}</label></Sec>
           <Sec title="Backup" color="#a9b5ae">
@@ -1464,6 +1473,7 @@ export default function App() {
             <textarea value={ioText} onChange={(e) => setIoText(e.target.value)} rows={3} placeholder="Paste a backup here (v9 or v10)" aria-label="Backup text" />
             {ioMsg && <p className="muted small">{ioMsg}</p>}</Sec>
           <p className="muted small">Ball flights, plays-like yardages, dispersion and strokes gained are simulated estimates, not measurements. {CREDITS}.</p>
+          <p className="muted small">Menu music written for this game. Instrument sounds: Salamander Grand Piano by Alexander Holm and tonejs-instruments (CC BY 3.0, edited), VSCO 2 Community Edition (CC0). <a href="./licenses/music.txt" target="_blank" rel="noreferrer">Details</a></p>
         </div>;
       })()}
       {sheet === "pass" && <div className="sheet tall"><SheetHeader title="Pass and play" onClose={() => setSheet(null)} /><PassSetup me={login?.name || myName || guestName()} tee={teePref} diff={DIFFS.indexOf(diffPref)} msg={duelMsg} start={(d) => { void openDuel(d); }} /></div>}

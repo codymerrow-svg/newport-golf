@@ -203,14 +203,21 @@ export function treeAt(g: Geo, p: Pt): boolean {
 }
 /** Half the width of the small streams, yards. */
 export const STREAM_HALF = 1.1;
+/** False only when the point is certainly farther than `m` yards from every part of the line: a cheap box check before the slow measuring. */
+const boxes = new WeakMap<Pt[], [number, number, number, number]>();
+function nearLine(p: Pt, r: Pt[], m: number): boolean {
+  let b = boxes.get(r);
+  if (!b) { b = [Infinity, Infinity, -Infinity, -Infinity]; for (const q of r) { if (q[0] < b[0]) b[0] = q[0]; if (q[1] < b[1]) b[1] = q[1]; if (q[0] > b[2]) b[2] = q[0]; if (q[1] > b[3]) b[3] = q[1]; } boxes.set(r, b); }
+  const k = m + 0.01; return p[0] > b[0] - k && p[0] < b[2] + k && p[1] > b[1] - k && p[1] < b[3] + k;
+}
 export function lieAt(g: Geo, p: Pt): Lie {
   if (!pipRing(p, g.bound)) return g.w.land || distRing(p, g.bound, true) > 30 ? "ob" : "trees";
   if (inPoly(p, g.green)) return "green";
   for (const q of g.polys) if (q.k === "b" && inPoly(p, q)) return "sand";
   for (const q of g.polys) if (q.k === "w" && inPoly(p, q)) return "water";
-  for (const r of g.rivers) if (distRing(p, r, false) < 5) return "water";
+  for (const r of g.rivers) if (nearLine(p, r, 5) && distRing(p, r, false) < 5) return "water";
   for (const s of g.streams) if (p[0] > s.bb[0] - 2 && p[0] < s.bb[2] + 2 && p[1] > s.bb[1] - 2 && p[1] < s.bb[3] + 2 && distRing(p, s.p, false) < STREAM_HALF) return "water";
-  if (distRing(p, g.green.rings[0], true) < 2.5) return "fringe";
+  if (nearLine(p, g.green.rings[0], 2.5) && distRing(p, g.green.rings[0], true) < 2.5) return "fringe";
   for (const q of g.polys) if (q.k === "g" && inPoly(p, q)) return "fringe";
   for (const q of g.polys) if (q.k === "t" && inPoly(p, q)) return "tee";
   for (const q of g.polys) if ((q.k === "f" || q.k === "d") && inPoly(p, q)) return "fairway";

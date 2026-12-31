@@ -1,4 +1,4 @@
-// Original short cues, synthesized only after an explicitly initiated swing.
+// Original short cues, synthesized only after the player has tapped something.
 import type { Lie } from "./engine/engine";
 
 let context: AudioContext | undefined;
@@ -9,12 +9,14 @@ export function unlockSound() {
   try {
     const Ctor = window.AudioContext ?? (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!Ctor) return;
-    if (!context || context.state === "closed") { context = new Ctor(); noise = undefined; }
+    if (!context || context.state === "closed") { context = new Ctor(); noise = undefined; const session = (navigator as { audioSession?: { type: string } }).audioSession; if (session) session.type = "ambient"; /* iPhone: obey the silent switch, and play along with the player's own music */ }
     if (context.state !== "running" && !resume) {
       resume = context.resume().catch(() => {}).finally(() => { resume = undefined; });
     }
   } catch { /* sound is an optional cue */ }
 }
+
+export const soundContext = (): AudioContext | undefined => context;
 
 function play(make: (ctx: AudioContext) => void, allowPending = false) {
   const ctx = context;
@@ -27,7 +29,7 @@ function play(make: (ctx: AudioContext) => void, allowPending = false) {
   }
 }
 
-function envelope(ctx: AudioContext, start: number, length: number, gain: number) {
+function envelope(ctx: BaseAudioContext, start: number, length: number, gain: number) {
   const n = ctx.createGain();
   n.gain.setValueAtTime(0.001, start);
   n.gain.linearRampToValueAtTime(gain, start + 0.003);
@@ -36,15 +38,15 @@ function envelope(ctx: AudioContext, start: number, length: number, gain: number
   return n;
 }
 
-function tone(ctx: AudioContext, t: number, length: number, freq: number, end: number, gain: number, type: OscillatorType = "sine") {
+function tone(ctx: BaseAudioContext, t: number, length: number, freq: number, end: number, gain: number, type: OscillatorType = "sine") {
   const o = ctx.createOscillator(); o.type = type;
   o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(end, t + length);
   o.connect(envelope(ctx, t, length, gain)); o.start(t); o.stop(t + length);
 }
 
-function texture(ctx: AudioContext, t: number, length: number, cutoff: number, gain: number, type: BiquadFilterType = "lowpass") {
+function texture(ctx: BaseAudioContext, t: number, length: number, cutoff: number, gain: number, type: BiquadFilterType = "lowpass") {
   if (!noise) {
-    noise = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * 0.14), ctx.sampleRate);
+    noise = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * 0.4), ctx.sampleRate);
     const d = noise.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   }
@@ -79,27 +81,41 @@ export function playStrike(clubId: string, good: boolean) {
   }, true);
 }
 
-export function playLand(lie: Lie) {
-  play((ctx) => {
-    const t = ctx.currentTime;
-    if (lie === "water") {
-      tone(ctx, t, 0.17, 520, 115, 0.125);
-      texture(ctx, t + 0.016, 0.11, 2400, 0.125, "bandpass");
-    } else if (lie === "trees") {
-      tone(ctx, t, 0.055, 260, 140, 0.065, "triangle");
-      texture(ctx, t, 0.10, 2100, 0.18, "bandpass");
-      texture(ctx, t + 0.052, 0.065, 3800, 0.10, "bandpass");
-    } else if (lie === "sand") {
-      // Soft bunker thump + granular sand hiss
-      tone(ctx, t, 0.065, 140, 65, 0.075);
-      texture(ctx, t + 0.006, 0.10, 620, 0.19, "bandpass");
-    } else {
-      // Turf/fairway/green grounded thud + light brush
-      tone(ctx, t, 0.048, 125, 72, 0.038);
-      texture(ctx, t, 0.045, 440, 0.11);
-    }
-  });
+/** Every surface has its own sound. `v` nudges the pitch a little, so two shots into the same grass never sound copied. */
+export function landSound(ctx: BaseAudioContext, t: number, lie: Lie, v = 1) {
+  const blades = (n: number, gap: number, freq: number, gain: number) => { for (let i = 0; i < n; i++) texture(ctx, t + 0.012 + i * gap, 0.05, freq * v * (1 + (i % 3) * 0.16), gain * (1 - i / (n + 1)), "bandpass"); };
+  switch (lie) {
+    case "water": // plunk, spray, then bubbles coming up
+      tone(ctx, t, 0.16, 430 * v, 95, 0.15); texture(ctx, t + 0.01, 0.34, 1900 * v, 0.17, "bandpass"); texture(ctx, t + 0.05, 0.3, 4200, 0.05, "highpass");
+      for (const [at, f] of [[0.24, 380], [0.33, 520], [0.41, 460], [0.52, 640]]) tone(ctx, t + at, 0.06, f * v, f * 1.7, 0.045);
+      break;
+    case "sand": // dead thump, then a spray of dry grains
+      tone(ctx, t, 0.08, 105 * v, 48, 0.12); texture(ctx, t + 0.004, 0.1, 6500 * v, 0.07, "highpass");
+      for (let i = 0; i < 13; i++) texture(ctx, t + 0.03 + i * 0.017 + (i % 4) * 0.004, 0.016, 7200 - i * 180, 0.075 * (1 - i / 16), "highpass");
+      break;
+    case "trees": // knock on wood, then leaves
+      tone(ctx, t, 0.05, 780 * v, 560, 0.13, "triangle"); tone(ctx, t + 0.075, 0.045, 610 * v, 450, 0.08, "triangle"); texture(ctx, t + 0.05, 0.32, 3400 * v, 0.1, "bandpass"); texture(ctx, t + 0.17, 0.2, 4800, 0.06, "bandpass");
+      break;
+    case "green": // firm, tight thump with a little ring to it
+      tone(ctx, t, 0.09, 175 * v, 88, 0.17); tone(ctx, t, 0.03, 420 * v, 300, 0.05, "triangle"); texture(ctx, t, 0.025, 700, 0.07);
+      break;
+    case "fringe": // the green's thump under a short brush
+      tone(ctx, t, 0.075, 155 * v, 80, 0.12); texture(ctx, t + 0.006, 0.06, 1100 * v, 0.1, "bandpass");
+      break;
+    case "rough": // soft thud and a swish of grass
+      tone(ctx, t, 0.06, 118 * v, 62, 0.1); blades(2, 0.085, 1050, 0.22);
+      break;
+    case "tall": // barely a thud, a long rustle
+      tone(ctx, t, 0.05, 90 * v, 55, 0.05); blades(8, 0.036, 2500, 0.14);
+      break;
+    case "ob": // two hollow taps on a stake
+      tone(ctx, t, 0.07, 330 * v, 290, 0.13, "square"); tone(ctx, t, 0.09, 240 * v, 200, 0.12, "triangle"); tone(ctx, t + 0.14, 0.1, 210 * v, 170, 0.13, "triangle");
+      break;
+    default: // fairway and tee: a clean bounce on short grass, then a smaller one
+      tone(ctx, t, 0.06, 138 * v, 74, 0.12); texture(ctx, t, 0.04, 520 * v, 0.13); tone(ctx, t + 0.15, 0.045, 150 * v, 84, 0.05); texture(ctx, t + 0.15, 0.03, 560 * v, 0.05);
+  }
 }
+export function playLand(lie: Lie) { play((ctx) => landSound(ctx, ctx.currentTime, lie, 0.94 + Math.random() * 0.12)); }
 
 export function playCup(toPar: number) {
   play((ctx) => {

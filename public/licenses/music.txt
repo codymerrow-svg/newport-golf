@@ -1,0 +1,6 @@
+Newport Golf menu music
+The five tunes were written for this game. They are played with recorded instrument samples, trimmed, tuned and mixed:
+- Piano: Salamander Grand Piano by Alexander Holm, CC BY 3.0
+- Guitars and flute: tonejs-instruments, collected by Nicholaus Brosowsky, CC BY 3.0
+- Horn, cello and violin: VSCO 2 Community Edition by Versilian Studios, CC0 1.0
+CC BY 3.0: https://creativecommons.org/licenses/by/3.0/
