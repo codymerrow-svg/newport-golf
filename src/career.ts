@@ -154,3 +154,6 @@ export const BALLS: { level: number; name: string; color: string }[] = [
 ];
 export const TITLES: [number, string][] = [[1, "Rookie"], [3, "Weekend Hacker"], [5, "Club Regular"], [8, "Single Digit"], [12, "Club Champion"], [16, "Newport Legend"]];
 export const titleFor = (lv: number) => TITLES.filter((t) => t[0] <= lv).pop()?.[1] ?? "Rookie";
+
+/** A handicap the way golfers write it: better than scratch gets a plus, so nine under a round is +9. */
+export const hcpText = (h: number | null | undefined): string => h == null ? "–" : h < 0 ? "+" + -h : String(h);

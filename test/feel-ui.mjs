@@ -19,7 +19,7 @@ try{
  const mid=await p.evaluate(async()=>{document.querySelector('.sheet-close').click();let out=null,moved=0;for(let i=0;i<40;i++){await new Promise(requestAnimationFrame);const e=document.querySelector('.sheet.leaving');if(!e)break;moved=Math.max(moved,new DOMMatrix(getComputedStyle(e).transform).f);out={inert:e.inert,pe:getComputedStyle(e).pointerEvents,top:e.scrollTop,moved}}return out})
  assert(mid&&mid.inert&&mid.pe==='none'&&mid.moved>5&&mid.top>200,JSON.stringify(mid));await p.waitForTimeout(260);assert.equal(await p.locator('.sheet,.scrim').count(),0)
  // music has its own switch, and Sound turns it off too
- await item(p,'Options').tap();const box=p.locator('label.toggle',{hasText:'Music in the menus'}).locator('input'),snd=p.locator('label.toggle',{hasText:/^ ?Sound$/}).locator('input')
+ await item(p,'Options').tap();const box=p.locator('label.toggle',{hasText:'Menu music'}).locator('input'),snd=p.locator('label.toggle',{hasText:'Swings, landings and the cup'}).locator('input')
  await box.tap();await on(p,0);await box.tap();await on(p,1);await snd.tap();await on(p,0);assert(await box.isDisabled());await snd.tap();await on(p,1);await box.tap();await on(p,0)
  await p.reload();await p.locator('.home').waitFor();await item(p,'Options').tap();await p.waitForTimeout(900);assert.equal(await p.evaluate(()=>window.__on),0,'stays off');await box.tap();await on(p,1);await p.locator('.sheet-close').tap()
  // the side games are play, so they are quiet

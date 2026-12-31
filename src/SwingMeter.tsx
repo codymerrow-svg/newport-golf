@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { METER_TOL, MISS_START, headOf, PUTT_SCALE, strain, type HeadKind } from "./engine/engine";
 import { backPos, downPos, HI, LO, tempo, tempoText, atTop, TOP, WINDOW, type Shot } from "./tempo";
 import { playBeat } from "./audio";
+import { NEEDLES, needleEdge, useNeedle } from "./needle";
 import { meterLook, tempoPref, useMeterLook } from "./knows";
 import MeterCircle, { armAt, clockOf, puttArc, type Dial } from "./MeterCircle";
 import { myDriver, myPutter } from "./heads";
@@ -17,7 +18,7 @@ export default function SwingMeter({ taps, tapAt, diff, target, shot, feet, soun
 }) {
   const m = useRef({ phase: 0, t0: 0, t1: 0, pPos: 0, beat: 0 });
   const [, force] = useState(0);
-  const look = useMeterLook();
+  const look = useMeterLook(), nd = useNeedle();
   const slow = coach ? 2 : 1, beatOf = tempo(diff, shot, tempoPref()), back = beatOf.back * slow, down = beatOf.down * slow, win = slow * (WINDOW[diff] ?? 0.042) / (shot === "putt" ? 1 : strain(Math.round(Math.max(target, m.current.pPos) * 100))), tol = METER_TOL[diff] ?? 0.03;
   const tgt = shot === "putt" ? PUTT_SCALE : target;
   const band = shot === "putt" ? 0 : tgt * (TOP[diff] ?? 0.018); // the sweet spot at the top
@@ -85,7 +86,7 @@ export default function SwingMeter({ taps, tapAt, diff, target, shot, feet, soun
         {band > 0 && <div className="mz top" style={{ left: pct(tgt - band) + "%", width: pct(tgt + band) - pct(tgt - band) + "%" }} />}
         <div className="mk tgt" style={{ left: pct(tgt) + "%" }} />
         {s.phase === 2 && <div className="mk set" style={{ left: pct(s.pPos) + "%" }} />}
-        {s.phase > 0 && <div className="mk pos" style={{ left: pct(pos) + "%" }} />}
+        {s.phase > 0 && <div className="mk pos" style={{ left: pct(pos) + "%", background: NEEDLES[nd][1], boxShadow: `0 0 0 1.500px ${needleEdge(nd)}` }} />}
       </div>
       {steps && <p className="meter-say"><b>{s.phase + 1}</b>{hint}</p>}
     </div>

@@ -90,10 +90,10 @@ export async function quitMatch(code: string, seat: number): Promise<Duel | null
   throw new Error("h2h busy");
 }
 const KEY = "newport-h2h-v1";
-export interface Match { code: string; seat: number; vs: string; at: number; done: boolean; /** The final result has been looked at. */ seen?: boolean; next?: string; /** How it ended. */ line?: string; /** How many quick lines from friends this phone has shown. */ heard?: number; }
+export interface Match { code: string; seat: number; vs: string; /** Who the invite went to, in this player's own words. Only a label until they join. */ to?: string; at: number; done: boolean; /** The final result has been looked at. */ seen?: boolean; next?: string; /** How it ended. */ line?: string; /** How many quick lines from friends this phone has shown. */ heard?: number; }
 /** Matches this phone is in, newest first. */
 export function matches(): Match[] { try { const x = JSON.parse(localStorage.getItem(KEY) || "[]") as Match[]; return Array.isArray(x) ? x.filter((m) => m && okCode(m.code) && [0, 1, 2, 3].includes(m.seat) && typeof m.vs === "string").slice(0, 24) : []; } catch { return []; } }
-export function noteMatch(m: Match): void { try { const had = matches().find((x) => x.code === m.code)?.heard; if (had !== undefined) m = { heard: had, ...m }; localStorage.setItem(KEY, JSON.stringify([m, ...matches().filter((x) => x.code !== m.code)].slice(0, 24))); } catch { /* the code still opens it */ } }
+export function noteMatch(m: Match): void { try { const old = matches().find((x) => x.code === m.code); if (old?.heard !== undefined) m = { heard: old.heard, ...m }; if (old?.to) m = { to: old.to, ...m }; localStorage.setItem(KEY, JSON.stringify([m, ...matches().filter((x) => x.code !== m.code)].slice(0, 24))); } catch { /* the code still opens it */ } }
 /** Changes one match without moving it up the list. */
 export const patchMatch = (code: string, to: Partial<Match>): void => { try { localStorage.setItem(KEY, JSON.stringify(matches().map((x) => x.code === code ? { ...x, ...to } : x))); } catch { /* optional */ } };
 /** Plays it again. Whoever taps first makes the match; the other phone finds it from the old one. */

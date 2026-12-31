@@ -2,21 +2,38 @@
 import type { Lie } from "./engine/engine";
 
 let context: AudioContext | undefined;
-let resume: Promise<void> | undefined;
+let resume: Promise<unknown> | undefined;
 let noise: AudioBuffer | undefined;
 
+/** Wakes the sound up. iPhones only allow it as a finger LIFTS (touchend or click), and a request made any earlier can hang forever,
+ *  so this asks again on every touch until the sound is really running, and starts over with a fresh player if the old one never wakes. */
 export function unlockSound() {
   try {
     const Ctor = window.AudioContext ?? (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!Ctor) return;
-    if (!context || context.state === "closed") { context = new Ctor(); noise = undefined; const session = (navigator as { audioSession?: { type: string } }).audioSession; if (session) session.type = "ambient"; /* iPhone: obey the silent switch, and play along with the player's own music */ }
-    if (context.state !== "running" && !resume) {
-      resume = context.resume().catch(() => {}).finally(() => { resume = undefined; });
+    if (context && context.state !== "running" && context.state !== "closed" && tries > 6) { void context.close().catch(() => {}); context = undefined; }
+    if (!context || context.state === "closed") {
+      context = new Ctor(); tries = 0; noise = undefined; crowd = undefined;
+      const session = (navigator as { audioSession?: { type: string } }).audioSession; if (session) try { session.type = "ambient"; } catch { /* older phones */ } // obey the silent switch, and play along with the player's own music
+      const c = context; c.addEventListener("statechange", () => { if (c.state === "running") tries = 0; if (c === context) woke.forEach((f) => f()); });
+    }
+    if (context.state !== "running") {
+      tries++; resume = context.resume().catch(() => {});
+      const o = context.createBufferSource(); o.buffer = context.createBuffer(1, 1, 22050); o.connect(context.destination); o.start(0); // older iPhones wake only when something plays
     }
   } catch { /* sound is an optional cue */ }
 }
-
+let tries = 0; const woke = new Set<() => void>();
+/** Runs `f` each time the sound wakes up or stops. */
+export const onSound = (f: () => void): void => { woke.add(f); };
+export const soundRunning = (): boolean => context?.state === "running";
 export const soundContext = (): AudioContext | undefined => context;
+let listening = false, allowed = true;
+/** Keeps the sound awake for as long as it's switched on: any touch, anywhere, brings it back after a call, a lock screen or another app. */
+export function keepSound(on: boolean): void {
+  allowed = on; if (listening) return; listening = true;
+  for (const e of ["touchend", "pointerup", "click", "keydown"]) window.addEventListener(e, () => { if (allowed && context?.state !== "running") unlockSound(); }, { capture: true, passive: true });
+}
 
 function play(make: (ctx: AudioContext) => void, allowPending = false) {
   const ctx = context;
@@ -29,12 +46,20 @@ function play(make: (ctx: AudioContext) => void, allowPending = false) {
   }
 }
 
+/** Every effect goes through here: loud enough for a phone speaker, and held back so two at once never crackle. */
+const buses = new WeakMap<BaseAudioContext, AudioNode>();
+function bus(ctx: BaseAudioContext): AudioNode {
+  let b = buses.get(ctx); if (b) return b;
+  const g = ctx.createGain(), c = ctx.createDynamicsCompressor(); g.gain.value = 2.6; c.threshold.value = -10; c.knee.value = 8; c.ratio.value = 8; c.attack.value = 0.002; c.release.value = 0.12;
+  g.connect(c).connect(ctx.destination); b = g; buses.set(ctx, b); return b;
+}
+
 function envelope(ctx: BaseAudioContext, start: number, length: number, gain: number) {
   const n = ctx.createGain();
   n.gain.setValueAtTime(0.001, start);
   n.gain.linearRampToValueAtTime(gain, start + 0.003);
   n.gain.exponentialRampToValueAtTime(0.001, start + length);
-  n.connect(ctx.destination);
+  n.connect(bus(ctx));
   return n;
 }
 
@@ -83,6 +108,7 @@ export function playStrike(clubId: string, good: boolean) {
 
 /** Every surface has its own sound. `v` nudges the pitch a little, so two shots into the same grass never sound copied. */
 export function landSound(ctx: BaseAudioContext, t: number, lie: Lie, v = 1) {
+  const thud = (at: number, len: number, f: number, end: number, gain: number) => { tone(ctx, at, len, f, end, gain); tone(ctx, at, len * 0.7, f * 3.4, end * 3.4, gain * 0.55, "triangle"); }; // phone speakers can't play the low half, so the upper half carries it
   const blades = (n: number, gap: number, freq: number, gain: number) => { for (let i = 0; i < n; i++) texture(ctx, t + 0.012 + i * gap, 0.05, freq * v * (1 + (i % 3) * 0.16), gain * (1 - i / (n + 1)), "bandpass"); };
   switch (lie) {
     case "water": // plunk, spray, then bubbles coming up
@@ -90,31 +116,33 @@ export function landSound(ctx: BaseAudioContext, t: number, lie: Lie, v = 1) {
       for (const [at, f] of [[0.24, 380], [0.33, 520], [0.41, 460], [0.52, 640]]) tone(ctx, t + at, 0.06, f * v, f * 1.7, 0.045);
       break;
     case "sand": // dead thump, then a spray of dry grains
-      tone(ctx, t, 0.08, 105 * v, 48, 0.12); texture(ctx, t + 0.004, 0.1, 6500 * v, 0.07, "highpass");
+      thud(t, 0.08, 105 * v, 48, 0.12); texture(ctx, t + 0.004, 0.1, 6500 * v, 0.07, "highpass");
       for (let i = 0; i < 13; i++) texture(ctx, t + 0.03 + i * 0.017 + (i % 4) * 0.004, 0.016, 7200 - i * 180, 0.075 * (1 - i / 16), "highpass");
       break;
     case "trees": // knock on wood, then leaves
       tone(ctx, t, 0.05, 780 * v, 560, 0.13, "triangle"); tone(ctx, t + 0.075, 0.045, 610 * v, 450, 0.08, "triangle"); texture(ctx, t + 0.05, 0.32, 3400 * v, 0.1, "bandpass"); texture(ctx, t + 0.17, 0.2, 4800, 0.06, "bandpass");
       break;
     case "green": // firm, tight thump with a little ring to it
-      tone(ctx, t, 0.09, 175 * v, 88, 0.17); tone(ctx, t, 0.03, 420 * v, 300, 0.05, "triangle"); texture(ctx, t, 0.025, 700, 0.07);
+      thud(t, 0.09, 175 * v, 88, 0.17); tone(ctx, t, 0.03, 420 * v, 300, 0.05, "triangle"); texture(ctx, t, 0.025, 700, 0.07);
       break;
     case "fringe": // the green's thump under a short brush
-      tone(ctx, t, 0.075, 155 * v, 80, 0.12); texture(ctx, t + 0.006, 0.06, 1100 * v, 0.1, "bandpass");
+      thud(t, 0.075, 155 * v, 80, 0.12); texture(ctx, t + 0.006, 0.06, 1100 * v, 0.1, "bandpass");
       break;
     case "rough": // soft thud and a swish of grass
-      tone(ctx, t, 0.06, 118 * v, 62, 0.1); blades(2, 0.085, 1050, 0.22);
+      thud(t, 0.06, 118 * v, 62, 0.1); blades(2, 0.085, 1050, 0.22);
       break;
     case "tall": // barely a thud, a long rustle
-      tone(ctx, t, 0.05, 90 * v, 55, 0.05); blades(8, 0.036, 2500, 0.14);
+      thud(t, 0.05, 90 * v, 55, 0.05); blades(8, 0.036, 2500, 0.14);
       break;
     case "ob": // two hollow taps on a stake
       tone(ctx, t, 0.07, 330 * v, 290, 0.13, "square"); tone(ctx, t, 0.09, 240 * v, 200, 0.12, "triangle"); tone(ctx, t + 0.14, 0.1, 210 * v, 170, 0.13, "triangle");
       break;
     default: // fairway and tee: a clean bounce on short grass, then a smaller one
-      tone(ctx, t, 0.06, 138 * v, 74, 0.12); texture(ctx, t, 0.04, 520 * v, 0.13); tone(ctx, t + 0.15, 0.045, 150 * v, 84, 0.05); texture(ctx, t + 0.15, 0.03, 560 * v, 0.05);
+      thud(t, 0.06, 138 * v, 74, 0.12); texture(ctx, t, 0.04, 520 * v, 0.13); thud(t + 0.15, 0.045, 150 * v, 84, 0.05); texture(ctx, t + 0.15, 0.03, 560 * v, 0.05);
   }
 }
+/** For the test button in Options: a drive, then a bounce on the fairway. */
+export function playTest(): void { playStrike("D", true); play((ctx) => landSound(ctx, ctx.currentTime + 0.7, "fairway"), true); }
 export function playLand(lie: Lie) { play((ctx) => landSound(ctx, ctx.currentTime, lie, 0.94 + Math.random() * 0.12)); }
 
 export function playCup(toPar: number) {
@@ -144,7 +172,7 @@ function murmur(ctx: AudioContext): AudioBuffer {
 }
 function voices(ctx: AudioContext, freq: number, q: number): { src: AudioBufferSourceNode; f: BiquadFilterNode; g: GainNode } {
   const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); src.buffer = murmur(ctx); src.loop = true;
-  f.type = "bandpass"; f.frequency.value = freq; f.Q.value = q; src.connect(f).connect(g).connect(ctx.destination); return { src, f, g };
+  f.type = "bandpass"; f.frequency.value = freq; f.Q.value = q; src.connect(f).connect(g).connect(bus(ctx)); return { src, f, g };
 }
 export function playCrowd(level: number, beatMs = 1000) {
   hush?.stop(); hush = undefined; if (!level) return;

@@ -8,12 +8,11 @@ import { fetchEarlier, fetchTop } from "./leaderboard";
 import { fmtDate } from "./season";
 
 /** A menu section with its own color. Everything selected inside it takes that color. */
-export function Sec({ title, color, ink = "#0d1512", children, note, id }: { title: string; color: string; ink?: string; children: ReactNode; note?: string; id?: string }) {
-  return <section className="sec" id={id} style={{ "--accent": color, "--on-ink": ink } as CSSProperties}><h3>{title}</h3>{children}{note && <p className="muted small">{note}</p>}</section>;
+export function Sec({ title, color, ink = "#0d1512", children, note, id, cls }: { cls?: string; title: string; color: string; ink?: string; children: ReactNode; note?: string; id?: string }) {
+  return <section className={"sec" + (cls ? " " + cls : "")} id={id} style={{ "--accent": color, "--on-ink": ink } as CSSProperties}><h3>{title}</h3>{children}{note && <p className="muted small">{note}</p>}</section>;
 }
 
 export const DIFF_COL = ["#35c46f", "#3aa0ff", "#ff9d2e", "#ff4d57"];
-const DIFF_SAY = ["Easiest. Putts drop inside 4 feet.", "Friendly. Putts drop inside 3 feet.", "Tough. Putts drop inside 2 feet.", "Hardest. Putts drop inside 15 inches. No gimmes."];
 /** Difficulty as an upward ramp. Tap a step or drag along it. */
 export function Ramp({ value, set, disabled, small }: { value: number; set: (i: number) => void; disabled?: boolean; small?: boolean }) {
   const ref = useRef<HTMLDivElement>(null), at = (x: number) => { const r = ref.current!.getBoundingClientRect(); return Math.max(0, Math.min(3, Math.floor(((x - r.left) / r.width) * 4))); };
@@ -24,7 +23,7 @@ export function Ramp({ value, set, disabled, small }: { value: number; set: (i: 
         return <button key={d} type="button" className={i === value ? "sel" : i < value ? "under" : ""} aria-pressed={i === value} disabled={disabled} onClick={() => set(i)}
           style={{ "--rc": DIFF_COL[i], height: w, clipPath: `polygon(0 ${step}px, 100% 0, 100% 100%, 0 100%)` } as CSSProperties}>{d}</button>; })}
     </div>
-    {!small && <p className="ramp-say" style={{ color: DIFF_COL[value] }}><b>{DIFFS[value]}.</b> {DIFF_SAY[value]}</p>}
+    
   </div>;
 }
 

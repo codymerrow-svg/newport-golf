@@ -1,7 +1,7 @@
 // The Multiplayer page: every match as a live scoreboard, in each player's own color, with the ways to start one underneath.
 import { useEffect, useState } from "react";
-import { giveUp, Nudge, quitAsk, RecordList, type MatchState } from "./DuelPage";
-import { dropMatch, matches, records } from "./duelnet";
+import { giveUp, PalInput, Nudge, quitAsk, RecordList, type MatchState } from "./DuelPage";
+import { dropMatch, matches, patchMatch, records } from "./duelnet";
 import { fmtToPar } from "./game";
 import { nth } from "./field";
 import { loadWeek, ranked, thisWeek, type WeekRow } from "./weeklyOpen";
@@ -23,7 +23,7 @@ const Icon = ({ k }: { k: keyof typeof ICONS }) => <svg viewBox="0 0 256 256" ar
 type To = "cup" | "new" | "join" | "pass" | "friends" | "week" | "band";
 
 export function MatchCenter({ cup, live: cupLive, back, go, asks, states, plays, play, pass, open, gone, busy, rows, me }: { /** Opens a group tournament. */ cup: (code: string) => void; /** The one being played on this phone. */ live: { code: string; rows: CupRow[] | null } | null; back: () => void; go: (to: To) => void; /** Friend requests to answer. */ asks: number; states: MatchState[]; /** Invites from friends. */ plays: { code: string; name: string }[]; play: (code: string) => void; pass: (code: string) => void; open: (code: string) => void; /** A match was quit from here. */ gone: (code: string) => void; busy: boolean; /** The weekly leaderboard, if it's the round in hand. */ rows: WeekRow[] | null; /** Name key, or "" when signed out. */ me: string }) {
-  const [, redraw] = useState(0), [fail, setFail] = useState(""), [adding, setAdding] = useState(false), [board, setBoard] = useState<WeekRow[] | null>(null);
+  const [, redraw] = useState(0), [fail, setFail] = useState(""), [adding, setAdding] = useState(false), [naming, setNaming] = useState<{ code: string; to: string } | null>(null), [board, setBoard] = useState<WeekRow[] | null>(null);
   useEffect(() => { let on = true; loadWeek(thisWeek()).then((b) => { if (on) setBoard(b.rows); }).catch(() => { /* the week's line stays plain */ }); return () => { on = false; }; }, []);
   const st = new Map(states.map((s) => [s.code, s])), rank = (c: string) => { const s = st.get(c); return s?.wants === "turn" ? 0 : s?.wants === "play" ? 1 : s?.wants === "result" ? 2 : s && !s.done ? 3 : 4; };
   const all = matches().map((m) => ({ m, s: st.get(m.code) })).sort((a, b) => rank(a.m.code) - rank(b.m.code) || b.m.at - a.m.at), live = all.filter(({ m, s }) => !(s?.done ?? m.done) || s?.wants === "result"), past = all.filter((x) => !live.includes(x)), hot = live.filter((x) => x.s?.wants), rest = live.filter((x) => !x.s?.wants);
@@ -33,10 +33,10 @@ export function MatchCenter({ cup, live: cupLive, back, go, asks, states, plays,
   };
   const X = ({ m, s }: typeof all[number]) => <button type="button" className="mc-x" aria-label={`${s && !s.done && s.joined ? "Quit" : "Remove"} match with ${m.vs || "a friend"}`} onClick={() => { void x(m, s); }}>×</button>;
   const card = ({ m, s }: typeof all[number]) => {
-    const vs = m.vs || s?.vs || "", title = s?.wants === "turn" ? "Your turn" : s?.wants === "play" ? "Your round" : s?.wants === "result" ? "Match over" : vs ? s ? `Waiting on ${vs}` : `vs ${vs}` : "Waiting for a friend";
+    const vs = m.vs || s?.vs || "", title = s?.wants === "turn" ? "Your turn" : s?.wants === "play" ? "Your round" : s?.wants === "result" ? "Match over" : vs ? s ? `Waiting on ${vs}` : `vs ${vs}` : m.to ? `Waiting for ${m.to}` : "Waiting for a friend";
     return <li key={m.code} className={s?.wants ? "hot" : ""}><div className="mc-h"><h3>{title}</h3>{s?.wants || !s?.joined ? <button type="button" className={s?.wants ? "mc-go" : "mc-lite"} disabled={busy} onClick={() => open(m.code)}>{s?.wants === "result" ? "See it" : s?.wants ? "Play" : "Open"}</button> : <Nudge code={m.code} own={s.own} className="mc-lite" />}<X m={m} s={s} /></div>
       {s?.joined && <button type="button" className="mc-rows" disabled={busy} aria-label={`Open match with ${vs}. ${s.line}`} onClick={() => open(m.code)}>{s.rows.map((r, i) => <span key={i} className={r.me ? "me" : ""} style={{ background: r.c }}><b>{r.n}</b><em>{r.info}</em><u>{r.s}</u></span>)}</button>}
-      <small>{s?.joined ? s.wants === "result" ? s.line : <>{s.about}{s.note && <strong>{s.note}</strong>}</> : s?.line ?? m.line ?? "Checking…"}</small>{fail === m.code && <p role="alert">No signal, so you're still in. Try again in a moment.</p>}</li>;
+      <small>{s?.joined ? s.wants === "result" ? s.line : <>{s.about}{s.note && <strong>{s.note}</strong>}</> : s?.line ?? m.line ?? "Checking…"}</small>{s && !s.joined && !s.done && !vs && (naming?.code === m.code ? <PalInput auto value={naming.to} set={(to) => setNaming({ code: m.code, to })} done={(to) => { patchMatch(m.code, { to: to || undefined }); setNaming(null); }} /> : <button type="button" className="mc-name" onClick={() => setNaming({ code: m.code, to: m.to ?? "" })}>{m.to ? "Change name" : "Who's it for? Add a name"}</button>)}{fail === m.code && <p role="alert">No signal, so you're still in. Try again in a moment.</p>}</li>;
   };
   const week = rows ?? board, spots = week ? ranked(week) : [], mine = spots.find((r) => r.r.k === me), out = spots.filter((r) => r.r.t).length, at = mine?.at ? `${mine.at[0] === "T" ? "Tied " : ""}${nth(Number(mine.at.replace("T", "")))} of ${out}` : out ? `${out} on the board` : "Be first on the board";
   const list = (xs: typeof live) => xs.length > 0 && <ul className="mc-list">{xs.map(card)}</ul>;

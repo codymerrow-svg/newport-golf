@@ -98,6 +98,16 @@ export function SendInvite({ code, d }: { code: string; d: Duel }) {
   return <button type="button" className="primary" onClick={() => void send()}>{copied ? "Copied. Paste it in a text" : "Send invite"}</button>;
 }
 
+/** The names this phone already knows: friends it has invited or played. */
+const pals = (): string[] => { const seen = new Set<string>(); return [...matches().flatMap((m) => [m.to ?? "", ...(m.vs ? m.vs.split(/, | and /) : [])]), ...records().map((r) => r.name)].map((x) => x.trim()).filter((x) => { const k = x.toLowerCase(); return x && !seen.has(k) && !!seen.add(k); }).slice(0, 4); };
+type Book = { select(p: string[], o: { multiple: boolean }): Promise<{ name?: string[] }[]> };
+/** Labels an invite with a name. It never leaves this phone. Some Android phones can pick from contacts; iPhones don't let websites see them. */
+export function PalInput({ value, set, auto, done }: { value: string; set: (x: string) => void; auto?: boolean; done?: (x: string) => void }) {
+  const [known] = useState(pals), book = (navigator as unknown as { contacts?: Book }).contacts, give = (x: string) => { const n = x.trim().slice(0, 20); set(n); done?.(n); };
+  return <div className="pal"><form onSubmit={(e) => { e.preventDefault(); give(value); }}><input value={value} maxLength={20} autoFocus={auto} placeholder="Their name" aria-label="Who is it for?" autoComplete="off" autoCapitalize="words" enterKeyHint="done" onChange={(e) => set(e.target.value)} />{done && <button type="submit" className="mc-go">Save</button>}{typeof book?.select === "function" && <button type="button" onClick={() => { void book.select(["name"], { multiple: false }).then((r) => { const n = r[0]?.name?.[0]; if (n) give(n); }).catch(() => { /* they backed out */ }); }}>Contacts</button>}</form>
+    {known.length > 0 && <div className="pal-known">{known.map((x) => <button key={x} type="button" onClick={() => give(x)}>{x}</button>)}</div>}</div>;
+}
+
 const STYLES = [["shot", "Take turns", "You hit, they hit. Watch each other's ball fly."], ["live", "Own pace, live scores", "Nobody waits. See everyone's score and what hole they're on."], ["end", "Own pace, reveal at the end", "Scores stay secret until everyone finishes."]] as const;
 export const seated = (d: Duel, seat: number): Duel => d.by === "own" ? { ...place(d, seat), seat } : { ...d, seat };
 /** One line for the list of matches. */
@@ -150,13 +160,13 @@ export const RecordList = ({ rows }: { rows: Tab[] }) => rows.length ? <><h4>You
 export function H2HSetup({ cup, account, foe, me, tee, diff, open, code: first, join: joinFirst, guest, msg }: { /** The number belongs to a group tournament. */ cup: (code: string) => void; /** Signed-in name, if any. */ account?: string; /** A friend picked from the Friends list. */ foe?: string; /** Start on the code box. */ join: boolean; /** `me` is a made-up name. */ guest: boolean; me: string; tee: number; diff: number; /** Opens a match on this phone. */ open: (s: Seen, fresh: boolean) => void; code: string; msg: string }) {
   const [tab, setTab] = useState<"new" | "join">(first || joinFirst ? "join" : "new"), [name, setName] = useState(me.slice(0, 14)), [t, setT] = useState(tee), [lv, setLv] = useState(diff);
   const [coloring, setColoring] = useState(false), [band, setBand] = useState<Band>(myBand() ?? [tab === "new" ? 0 : 4, tab === "new" ? 4 : 0]), [browsing, setBrowsing] = useState(false), [w, setW] = useState<Where>({ course: "", layout: "front" }), [game, setGame] = useState<DuelGame>("match"), [style, setStyle] = useState<"shot" | "live" | "end">("shot");
-  const [code, setCode] = useState(first), [found, setFound] = useState<Seen | null>(null), [claim, setClaim] = useState<Seen | null>(null), [note, setNote] = useState(""), [busy, setBusy] = useState(false);
+  const [code, setCode] = useState(first), [found, setFound] = useState<Seen | null>(null), [claim, setClaim] = useState<Seen | null>(null), [note, setNote] = useState(""), [busy, setBusy] = useState(false), [pal, setPal] = useState("");
   const nm = name.trim().slice(0, 14), act = async (f: () => Promise<void>) => { if (busy) return; setBusy(true); setNote(""); try { await f(); } catch { setNote("Couldn't connect. Check your signal and try again."); } setBusy(false); };
   const who = <><h4>You</h4><section className="duel-row"><div><Dot i={tab === "new" ? 0 : 1} /><input value={name} maxLength={14} placeholder="Your name" aria-label="Your name" onChange={(e) => setName(e.target.value)} /><Swatch c={band[0]} on={coloring} go={() => setColoring(!coloring)} label="Your color" /></div><div><Pick label="Tees" value={t} set={setT}>{teeOptions}</Pick><Pick label="Level" value={lv} set={setLv}>{diffOptions}</Pick></div>{coloring && <BandPick value={band} name={nm} set={(b) => { setBand(b); setMyBand(b); }} />}</section>{guest && <p className="muted small">Playing as a guest. Change the name if you like.</p>}</>;
   const create = () => act(async () => {
     const c = newCode(), n = count(w), d0: Duel = { ...newDuel({ id: idFor(w, "h2h", c), game, seed: seed(), ...whereOf(w), back: backOf(w), by: style === "shot" ? "shot" : "own", ...(style === "end" ? { hide: true } : {}), players: [{ ...newPlayer(nm, t, lv, 0, n), at: serverNow(), ...mineBand(), ...(account ? { who: account } : {}) }, newPlayer("", t, lv, 0, n)] }), code: c }, first = await push(d0, null); // the match is saved before its number, so a number never points at nothing
     if (first === "moved") { setNote("That didn't go through. Try again."); return; } const d: Duel = { ...d0, pin: await claimPin(c) }, r = await push(d, first.ver); if (r === "moved") { setNote("That didn't go through. Try again."); return; }
-    noteMatch({ code: c, seat: 0, vs: "", at: Date.now(), done: false }); open({ d: { ...d, seat: 0 }, ver: r.ver }, true);
+    noteMatch({ code: c, seat: 0, vs: "", ...(foe || pal.trim() ? { to: (foe ?? pal).trim().slice(0, 20) } : {}), at: Date.now(), done: false }); open({ d: { ...d, seat: 0 }, ver: r.ver }, true);
   });
   const look = (typed: string) => act(async () => { let c = typed;
     if (okPin(c)) { const k = await findPin(c); if (!k) { setNote("No match with that code. Check it with your friend."); return; } c = k; }
@@ -181,6 +191,7 @@ export function H2HSetup({ cup, account, foe, me, tee, diff, open, code: first, 
     <p className="small">{foe ? `Set up the match. ${foe} gets an invite in the game.` : "Play a friend, each on your own phone."}</p>
     {!foe && <Seg label="Start or join" value={tab} set={(x) => { setTab(x); setNote(""); }} options={[["new", "Start a match"], ["join", "Join with a code"]]} />}
     {tab === "new" ? <>
+      {!foe && <><h4>Who's it for? (optional)</h4><PalInput value={pal} set={setPal} /></>}
       <h4>How you play</h4><div className="duel-styles" role="group" aria-label="How you play">{STYLES.map(([k, l, x]) => <button key={k} type="button" className={style === k ? "on" : ""} aria-pressed={style === k} onClick={() => setStyle(k)}><b>{l}</b><small>{x}</small></button>)}</div>
       {who}<WherePick w={w} set={setW} browse={() => setBrowsing(true)} />
       <h4>Game</h4><Seg label="Game" value={game} set={setGame} options={DUEL_GAMES.map((g) => [g.id, g.name] as const)} /><p className="muted small">{DUEL_GAMES.find((g) => g.id === game)!.line.replace(" It ends when someone can't be caught.", style === "shot" ? " It ends when someone can't be caught." : "")}{style !== "shot" ? (game === "match" ? " Two players." : ` Up to ${MAX_OWN} players, all on the same code.`) : ""}</p>
@@ -270,7 +281,7 @@ export function DuelWait({ d, note, next, play, talk }: { d: Duel; note: string;
   const them = d.players[1 - (d.seat ?? 0)].name, box = useRef<HTMLDivElement>(null);
   // the round buttons and the wind sit just above this panel, however tall it is, so the menu always works while waiting
   useEffect(() => { const e = box.current, r = document.documentElement; if (!e) return; const set = () => r.style.setProperty("--wait-h", `${e.offsetHeight}px`); set(); const o = new ResizeObserver(set); o.observe(e); return () => { o.disconnect(); r.style.removeProperty("--wait-h"); }; }, []);
-  return <div ref={box} className="duel-wait" role="status">{them ? <><b><span className="duel-pulse" style={{ background: DUEL_COLORS[d.turn] }} />{them}'s turn</b><small>{note || "You'll see it as soon as they hit."}</small><div className="duel-pair"><Nudge code={d.code!} own={false} /><button type="button" className="duel-nudge" onClick={talk}>Talk</button>{next && <button type="button" className="primary" onClick={() => play(next.code)}>Play {next.vs} instead</button>}</div></> : <><b>Waiting for your friend</b><small>{note || (d.pin ? <>Code <strong>{d.pin}</strong></> : "Send them the link.")}</small><SendInvite code={d.code!} d={d} /></>}</div>;
+  return <div ref={box} className="duel-wait" role="status">{them ? <><b><span className="duel-pulse" style={{ background: DUEL_COLORS[d.turn] }} />{them}'s turn</b><small>{note || "You'll see it as soon as they hit."}</small><div className="duel-pair"><Nudge code={d.code!} own={false} /><button type="button" className="duel-nudge" onClick={talk}>Talk</button>{next && <button type="button" className="primary" onClick={() => play(next.code)}>Play {next.vs} instead</button>}</div></> : <><b>Waiting for {matches().find((m) => m.code === d.code)?.to || "your friend"}</b><small>{note || (d.pin ? <>Code <strong>{d.pin}</strong></> : "Send them the link.")}</small><SendInvite code={d.code!} d={d} /></>}</div>;
 }
 
 /** Own pace, and this player has finished first. Updates while the others play on. */
