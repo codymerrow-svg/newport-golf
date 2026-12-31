@@ -1,6 +1,6 @@
 // Road to the Tour's leaderboards: a small score tower while you play, and a full board between holes.
 // Nothing here touches scoring. Tap anywhere to skip, and phones set to reduce motion just see the finished board.
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { fmtToPar } from "../game";
 import { spot, tourLine, type TourBoard, type TourRow } from "../tourfield";
 import "./boards.css";
@@ -30,10 +30,14 @@ const HOLD = 3600;
 export function HoleBoard({ x, done }: { x: Between; done: () => void }) {
   const { prev, now, word } = x, end = useRef(done); end.current = done;
   useEffect(() => { const t = setTimeout(() => end.current(), HOLD); return () => clearTimeout(t); }, []);
-  const H = innerHeight, max = Math.min(now.rows.length, H < 600 ? 6 : H < 700 ? 7 : H < 800 ? 8 : H < 900 ? 9 : 10), at = now.rows.indexOf(now.you), was = prev.rows.indexOf(prev.you), up = prev.thru ? was - at : 0;
+  // As many rows as fit above the Play button on this phone, measured before anything shows, so the button is never pushed off the screen.
+  const box = useRef<HTMLDivElement>(null), [max, setMax] = useState(Math.min(now.rows.length, 10));
+  useLayoutEffect(() => { const e = box.current, ol = e?.querySelector("ol"), go = e?.querySelector<HTMLElement>(".hb-go"), row = ol?.querySelector("li")?.offsetHeight; if (!e || !ol || !go || !row) return;
+    const over = go.offsetTop + go.offsetHeight - e.clientHeight; if (over > 0 && max > 4) setMax(Math.max(4, max - Math.ceil(over / row))); }, [max]);
+  const at = now.rows.indexOf(now.you), was = prev.rows.indexOf(prev.you), up = prev.thru ? was - at : 0;
   const show = at < max ? now.rows.slice(0, max) : [...now.rows.slice(0, max - 3), ...now.rows.slice(Math.min(at - 1, now.rows.length - 3), Math.min(at - 1, now.rows.length - 3) + 3)];
   const from = (r: TourRow) => { if (!prev.thru) return 0; const a = prev.rows.findIndex((y) => y.name === r.name), d = a - now.rows.indexOf(r); return Math.max(-max, Math.min(max, d)); };
-  return <div className="hole-board" role="dialog" aria-label={`${word}. ${tourLine(now)}`} onClick={() => end.current()}>
+  return <div ref={box} className="hole-board" role="dialog" aria-label={`${word}. ${tourLine(now)}`} onClick={() => end.current()}>
     <img src={`./road/hero/${x.course}.webp`} alt="" /><h2 style={{ fontSize: `min(${Math.round(560 / Math.max(4, word.length))}vw, ${word.length > 7 ? 92 : 142}px, 19vh)` }}>{word}</h2>
     <p className="hb-bar">{backLine(now)}, {x.left} to play</p>
     <ol>{show.map((r, i) => { const d = from(r), gap = i > 0 && now.rows.indexOf(r) !== now.rows.indexOf(show[i - 1]) + 1; return <li key={r.name} className={(r.you ? "you" : "") + (gap ? " gap" : "")} style={{ "--from": d, "--i": i } as CSSProperties}><div><i>{spot(r)}</i><span>{r.name}</span>{r.you && up !== 0 && <em>{up > 0 ? "up" : "down"} {Math.abs(up)}</em>}<b>{r.you ? <Tick from={prev.you.toPar} to={r.toPar} /> : fmtToPar(r.toPar)}</b></div></li>; })}</ol>
