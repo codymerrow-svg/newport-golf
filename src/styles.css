@@ -170,7 +170,7 @@ textarea { width: 100%; margin-top: 8px; border-radius: 10px; border: 1px solid 
   background: linear-gradient(90deg, rgba(255,255,255,.14), rgba(255,255,255,.04)); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); color: #fff;
   box-shadow: 0 6px 18px rgba(0,0,0,.3); transition: transform .15s, background .15s, border-color .15s; }
 .home-btn span { display: inline-block; transform: skewX(12deg); font: 800 italic 20px Inter, system-ui, sans-serif; text-transform: uppercase; letter-spacing: .02em; }
-.home-btn:hover, .home-btn:focus-visible { background: linear-gradient(90deg, #2fbf71, rgba(47,191,113,.35)); border-color: #7dffb0; outline: none; transform: skewX(-12deg) translateX(6px); }
+.home-btn:focus-visible { background: linear-gradient(90deg, #2fbf71, rgba(47,191,113,.35)); border-color: #7dffb0; outline: none; transform: skewX(-12deg) translateX(6px); } @media (hover: hover) and (pointer: fine) { .home-btn:hover { background: linear-gradient(90deg, #2fbf71, rgba(47,191,113,.35)); border-color: #7dffb0; outline: none; transform: skewX(-12deg) translateX(6px); } }
 .home-btn.first { background: linear-gradient(90deg, #2fbf71, rgba(47,191,113,.45)); border-color: #7dffb0; }
 .home-btn.first span { color: #06210f; }
 .home-tip { margin: 18px 0 0; min-height: 40px; font-size: 14px; color: #d8efe0; max-width: 360px; }
