@@ -6,12 +6,13 @@ import { drawLandscape, groundImage } from "./landscape-draw";
 import { useEffect, useRef } from "react";
 import {
   Club, BallState, Pt, Wind, ShotResult, View, Geo, Lie, lieAt,
-  airPoint, treeAt, inFlight, computeView, decodeTrees, dispersionInfo, rolloutInfo, treeRisk, rollPutt, dist, puttCap, dayGeos, toWorld, toFrame,
+  airPoint, treeAt, inFlight, computeView, decodeTrees, dispersionInfo, rolloutInfo, treeRisk, rollPutt, SKID, dist, puttCap, dayGeos, toWorld, toFrame,
   land,
 } from "./engine/engine";
 import { HoleCtx, Setup, lieForShot, puttTarget, Diff } from "./game";
 import { drawFlow } from "./flow";
-import { aimLine, DROP, isPuttRoll, rollAt, rollLine } from "./roll";
+import { aimLine, DROP, dropOf, isPuttRoll, rollAt, rollLine } from "./roll";
+import { BALL, drawCup, drawLip, DROP_HIT, DROP_TIME, dropAt, type Drop } from "./cupArt";
 
 import { drawCoin, myCoin } from "./coin";
 import { drawRead } from "./greenRead";
@@ -210,7 +211,7 @@ const covers = (l: Layer, v: View, a: number, W: number, H: number): boolean => 
 
 export default function MapCanvas(p: Props) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
-  const cvRef = useRef<HTMLCanvasElement | null>(null), sideRef = useRef<string | null>(null);
+  const cvRef = useRef<HTMLCanvasElement | null>(null), sideRef = useRef<string | null>(null), restRef = useRef<(Drop & { h: HoleCtx }) | null>(null);
   const baseRef = useRef<{ key: string; cv: HTMLCanvasElement | null }>({ key: "", cv: null });
   const sizeRef = useRef({ w: 390, h: 700, dpr: 2, safeB: 0, safeT: 0 });
   const aimRef = useRef<Pt | null>(null); // live aim while dragging
@@ -412,16 +413,18 @@ export default function MapCanvas(p: Props) {
       }
     }
     // pin
-    const cx = X(P.h.cup), cy = Y(P.h.cup), CUP = green ? Math.max(8.6, .059 * v.s) : 3 /* a real 4.25 inch hole, true to the ball */, DROPS = green ? Math.max(CUP, puttCap(P.diff)[0] * v.s) : 3 /* what counts as in on this level: the faint ring */, F = P.flight, line = F && isPuttRoll(F.r) ? rollLine(F.r.path!, F.r.holed) : null;
-    ctx.fillStyle = "#111"; ctx.beginPath(); ctx.arc(cx, cy, CUP, 0, Math.PI * 2); ctx.fill();
-    if (green) { ctx.strokeStyle = "rgba(255,255,255,.95)"; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(cx, cy, CUP, 0, Math.PI * 2); ctx.stroke(); if (DROPS > CUP + 3) { ctx.fillStyle = "rgba(255,255,255,.1)"; ctx.strokeStyle = "rgba(255,255,255,.45)"; ctx.lineWidth = 1.2; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.arc(cx, cy, DROPS, 0, Math.PI * 2); ctx.arc(cx, cy, CUP + 1, 0, Math.PI * 2, true); ctx.fill(); ctx.beginPath(); ctx.arc(cx, cy, DROPS, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); } }
+    const cx = X(P.h.cup), cy = Y(P.h.cup), CUP = green ? Math.max(8.6, .059 * v.s) : 3 /* a real 4.25 inch hole, true to the ball */, DROPS = green ? Math.max(CUP, puttCap(P.diff)[0] * v.s) : 3 /* what counts as in on this level: the faint ring */, F = P.flight, into = F && green && F.r.holed && isPuttRoll(F.r) ? dropOf(F.r.path!, puttCap(P.diff)[0]) : null, line = F && isPuttRoll(F.r) ? into ? rollLine(F.r.path!, true, CUP / v.s, into) : rollLine(F.r.path!, F.r.holed) : null;
+    const fallIn: Drop | null = into && { kind: into.kind, side: into.side, dir: Math.atan2(Y([P.h.cup[0] + into.u[0], P.h.cup[1] + into.u[1]]) - cy, X([P.h.cup[0] + into.u[0], P.h.cup[1] + into.u[1]]) - cx) }; if (fallIn) restRef.current = { ...fallIn, h: P.h };
+    if (!green) { ctx.fillStyle = "#111"; ctx.beginPath(); ctx.arc(cx, cy, CUP, 0, Math.PI * 2); ctx.fill(); }
+    if (green) { drawCup(ctx, cx, cy, CUP); drawLip(ctx, cx, cy, CUP); if (DROPS > CUP + 3) { ctx.fillStyle = "rgba(255,255,255,.1)"; ctx.strokeStyle = "rgba(255,255,255,.45)"; ctx.lineWidth = 1.2; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.arc(cx, cy, DROPS, 0, Math.PI * 2); ctx.arc(cx, cy, CUP + 1, 0, Math.PI * 2, true); ctx.fill(); ctx.beginPath(); ctx.arc(cx, cy, DROPS, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); } }
     const [wx, wy] = P.wind.v, wl = Math.hypot(wx, wy) || 1, air: [number, number] = [(wx * TC - wy * TS) / wl, -(wx * TS + wy * TC) / wl], flagColor = P.h.g.hole.tour28 ? "#ff8114" : "#ff5a4e";
     const rolled = line ? rollAt(line, (performance.now() - F!.t0) / 1000 / F!.d2) : null;
-    if (!(rolled && dist(rolled, P.h.cup) < 2.5)) { // someone pulls the flag as the ball gets there
+    const noFlag = !!rolled && dist(rolled, P.h.cup) < 2.5 || green && ball.holed;
+    if (!noFlag) { // someone pulls the flag as the ball gets there
       ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx, cy - 26 - CUP); ctx.stroke();
       if (!cloth.current) drawFlag(ctx, [cx, cy - 26 - CUP], flagColor, air, 12, 0); // the moving one is drawn by Ambient
     }
-    stageRef.current = { W, H, dpr, s: v.s, key, g: P.h.g, green, night: !!P.night, frozen: !!P.frozen, toWorld: shot ? (x, y) => turn([v.cx + (x - W / 2) / v.s, v.cy - (y - H / 2) / v.s], ta, -1) : toWorld, flag: rolled && dist(rolled, P.h.cup) < 2.5 ? null : [cx, cy - 26 - CUP], color: flagColor, air, mph: P.wind.mph, gust: Math.max(P.wind.mph, P.gust ?? 0), sky: land(P.h.g.w)?.patch?.worlds[P.h.g.hole.n - 1]?.wx.k };
+    stageRef.current = { W, H, dpr, s: v.s, key, g: P.h.g, green, night: !!P.night, frozen: !!P.frozen, toWorld: shot ? (x, y) => turn([v.cx + (x - W / 2) / v.s, v.cy - (y - H / 2) / v.s], ta, -1) : toWorld, flag: noFlag ? null : [cx, cy - 26 - CUP], color: flagColor, air, mph: P.wind.mph, gust: Math.max(P.wind.mph, P.gust ?? 0), sky: land(P.h.g.w)?.patch?.worlds[P.h.g.hole.n - 1]?.wx.k };
 
     let puttSmoothing = false;
     if (!F && !ball.holed && !P.still) {
@@ -514,13 +517,13 @@ speedLine(ctx, aimLine(pr.path, pr.holed).map((q) => [X(q), Y(q)]), pr.holed);
       ctx.font = "700 12px system-ui, sans-serif"; ctx.textAlign = x > W - 80 ? "right" : "left"; ctx.textBaseline = "middle"; const tx = x + (x > W - 80 ? -9 : 9); ctx.lineWidth = 3; ctx.strokeText(o.name || "Friend", tx, y); ctx.fillText(o.name || "Friend", tx, y); ctx.restore();
     }
     // ball (in flight or at rest)
-    let bp: Pt = ball.pos; let lift = 0; let animating = false; let drop = 0; let roll: { dir: number; turns: number } | null = null;
+    let bp: Pt = ball.pos; let lift = 0; let animating = false; let drop = 0; let roll: { dir: number; turns: number } | null = null; let fallen = -1; // seconds since the ball crossed the lip
     if (F) {
       const t = (now - F.t0) / 1000; const r = F.r;
       if (r.putt && r.path) {
         const k = reduceImpact ? 1 : Math.max(0, Math.min(1, t / F.d2)); bp = line ? rollAt(line, k) : r.path[r.path.length - 1];
-        if (line && !reduceImpact) { const q = rollAt(line, k - 0.02), n = Math.max(1, Math.floor(k * (line.length - 1))); let far = 0; for (let i = 1; i <= n; i++) far += dist(line[i - 1], line[i]); roll = { dir: Math.atan2(Y(bp) - Y(q), X(bp) - X(q)), turns: far * v.s / 9 }; }
-        if (k === 1 && r.holed) { impact("cup", "green", P.h.cup); drop = reduceImpact ? 1 : Math.min(1, (t - F.d2) / DROP); }
+        if (line && !reduceImpact) { const q = rollAt(line, k - 0.02), n = Math.max(1, Math.floor(k * (line.length - 1))); let far = 0; const slid = Math.max(1, dist(line[0], line[1] ?? line[0]) / .04 * 2 / 7 / SKID / .04); for (let i = 1; i <= n; i++) far += dist(line[i - 1], line[i]) * Math.min(1, i / slid); /* it slides off the putter and picks up its roll */ roll = { dir: Math.atan2(Y(bp) - Y(q), X(bp) - X(q)), turns: far * v.s / 9 }; }
+        if (k === 1 && r.holed) { fallen = reduceImpact || !fallIn ? -1 : t - F.d2; if (fallen < 0 || fallen >= DROP_HIT[fallIn!.kind]) impact("cup", "green", P.h.cup); drop = reduceImpact ? 1 : Math.min(1, (t - F.d2) / (fallIn ? DROP_TIME[fallIn.kind] : DROP)); }
         animating = k < 1 || (r.holed && drop < 1);
       } else {
         const still=reduceImpact
@@ -565,7 +568,17 @@ speedLine(ctx, aimLine(pr.path, pr.holed).map((q) => [X(q), Y(q)]), pr.holed);
     fx.rings = fx.rings.filter(f => now - f.at < IMPACT_MS);
     for (const f of fx.rings) drawImpact(ctx, f, X(f.pos), Y(f.pos), now - f.at, reduceImpact);
     const ba = burstAt.current; ctx.save(); if (ba && shot) ctx.translate(X(ba.pos) - ba.x, Y(ba.pos) - ba.y); const burstLive = !reduceImpact && drawBursts(ctx, burstPool.current, now); ctx.restore(); // dirt stays where it was kicked up
-    if ((!ball.holed || F) && drop < 1) {
+    const rest = green && (ball.holed && !F && restRef.current?.h === P.h || fallIn && drop === 1) ? restRef.current : null;
+    if (fallIn && fallen >= 0 && drop < 1 || rest) { // in the hole: below the grass, in the shade, and still there when it settles
+      const d = fallIn ?? rest!, q = dropAt(d, rest ? 9 : fallen), c = Math.cos(d.dir), sn = Math.sin(d.dir), x = cx + (q.along * c - q.off * sn) * CUP, y = cy + (q.along * sn + q.off * c) * CUP + q.deep * CUP * .15, R = CUP * BALL * (1 - .22 * q.deep), tint = (P.ballColor || "#ffffff").split("/")[0], col = P.night && tint === "#ffffff" ? "#c8ff7a" : tint;
+      ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, CUP + R * Math.max(0, 1 - q.deep * 5), 0, Math.PI * 2); ctx.clip();
+      if (q.deep > .08) { ctx.fillStyle = `rgba(0,0,0,${.45 * q.deep})`; ctx.beginPath(); ctx.ellipse(x + CUP * .06, y + CUP * .09, R * 1.12, R * .95, 0, 0, Math.PI * 2); ctx.fill(); }
+      ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, R, 0, Math.PI * 2); ctx.fill();
+      const lit = ctx.createRadialGradient(x - R * .35, y - R * .4, R * .1, x, y, R); lit.addColorStop(0, "rgba(255,255,255,.35)"); lit.addColorStop(.6, "rgba(0,0,0,0)"); lit.addColorStop(1, "rgba(0,0,0,.3)"); ctx.fillStyle = lit; ctx.fill();
+      if (!P.night) { ctx.fillStyle = `rgba(8,18,12,${.34 * q.deep})`; ctx.beginPath(); ctx.arc(x, y, R + .5, 0, Math.PI * 2); ctx.fill(); }
+      ctx.restore(); if (q.deep > .15) drawLip(ctx, cx, cy, CUP);
+    }
+    else if ((!ball.holed || F) && drop < 1) {
       const fall = drop > 0; ctx.save(); if (fall) { ctx.beginPath(); ctx.arc(cx, cy, CUP, 0, Math.PI * 2); ctx.clip(); }
       if (green && !fall) { ctx.fillStyle = "rgba(8,34,12,.42)"; ctx.beginPath(); ctx.ellipse(X(bp) + 2.6, Y(bp) + 3, 4.8, 3.9, 0.6, 0, Math.PI * 2); ctx.fill(); }
       if (lift > 0) { ctx.fillStyle = "rgba(0,0,0,0.3)"; ctx.beginPath(); ctx.arc(X(bp), Y(bp), 3.5, 0, Math.PI * 2); ctx.fill(); }

@@ -347,6 +347,11 @@ export function cupCheck(from: Pt, stop: Pt, cup: Pt, tol: number, maxOver: numb
 // ---------- putting physics on the sloped green ----------
 export const FRICTION = 0.6; // yd/s^2, about stimp 10
 export const GRAV = 10.73 * 5 / 7; // yd/s^2 per unit grade. A rolling ball gains speed 5/7 as fast as a sliding one: the rest goes into its spin
+// A struck putt slides before it rolls: the grass grabs it hard until it has turned the last of the slide into spin, at 5/7 of
+// the speed it left the putter with. That is about the first sixth of the putt, and on flat ground the distance comes out the same.
+export const SKID = 3.2; // yd/s^2, sliding on grass (about 0.3 g)
+const TURNED = 25 / 49; // share of the launch energy (v squared) left once it rolls
+export const launchSpeed = (D: number, k: number): number => Math.sqrt(D / ((1 - TURNED) / (2 * SKID) + TURNED / (2 * k)));
 // Straight-line energy estimate, not a prediction of break or capture.
 function effectivePuttFrictionMult(g: Geo, frictionMult: number): number { return g.hole.tour28 ? frictionMult * 0.88 : frictionMult; }
 export function puttElevationInfo(g: Geo, from: Pt, cup: Pt, frictionMult = 1): { inches: number; playsFt: number } {
@@ -355,24 +360,24 @@ export function puttElevationInfo(g: Geo, from: Pt, cup: Pt, frictionMult = 1): 
 }
 // Off the green (fringe, collars, runoffs) the ball still feels the ground: lidar slope near the green.
 export function offGreenSlope(g: Geo, p: Pt): Pt { const l = lieAt(g, p); if (l !== "fringe" && l !== "fairway" && l !== "rough") return [0, 0]; const s = slopeAt(g, p); return [Math.max(-0.25, Math.min(0.25, s[0])), Math.max(-0.25, Math.min(0.25, s[1]))]; }
-export function rollPutt(g: Geo, from: Pt, aim: Pt, cup: Pt, vMul: number, angErr: number, cap?: [number, number], frictionMult = 1): { path: Pt[]; end: Pt; holed: boolean } {
+export function rollPutt(g: Geo, from: Pt, aim: Pt, cup: Pt, vMul: number, angErr: number, cap?: [number, number], frictionMult = 1, /** False for a chip that has already landed: it is rolling, not sliding. */ struck = true): { path: Pt[]; end: Pt; holed: boolean } {
   if (g.hole.ice) cap = [0.5, Math.max(2.2, (cap ?? [0, 2.2])[1] * 1.25)]; // Frozen Open: the "hole" is a 3-ft circle
   const capR = cap ? cap[0] : 1; const capV = cap ? cap[1] : 5.5;
   const D = Math.max(0.05, dist(from, aim)); const u0 = norm(from, aim);
   const ca = Math.cos(angErr), sa = Math.sin(angErr); const u: Pt = [u0[0] * ca - u0[1] * sa, u0[0] * sa + u0[1] * ca];
   const fr = FRICTION * effectivePuttFrictionMult(g, frictionMult);
   const onG0 = inPoly(from, g.green); const k0 = onG0 ? fr : fr * 2.5;
-  let v0 = Math.sqrt(2 * k0 * D) * vMul; let p: Pt = [from[0], from[1]]; let vx = u[0] * v0, vy = u[1] * v0;
+  const slides = struck && k0 < SKID, v0 = (slides ? launchSpeed(D, k0) : Math.sqrt(2 * k0 * D)) * vMul; let skid = slides ? v0 * 5 / 7 : 0; let p: Pt = [from[0], from[1]]; let vx = u[0] * v0, vy = u[1] * v0;
   let lipped = false;
   const path: Pt[] = [[p[0], p[1]]]; const dt = 0.01;
   for (let i = 0; i < 1500; i++) {
-    const s = Math.hypot(vx, vy); const onG = inPoly(p, g.green); const k = onG ? fr : fr * 2.5;
-    const gr = onG ? greenGrad(g, p) : offGreenSlope(g, p); const gx = -GRAV * gr[0], gy = -GRAV * gr[1];
+    const s = Math.hypot(vx, vy); const onG = inPoly(p, g.green); if (s <= skid) skid = 0; const k = skid ? SKID : onG ? fr : fr * 2.5, G = skid ? GRAV * 1.4 : GRAV; // a sliding ball feels the whole hill
+    const gr = onG ? greenGrad(g, p) : offGreenSlope(g, p); const gx = -G * gr[0], gy = -G * gr[1];
     if (s < 0.03) { if (Math.hypot(gx, gy) < k * 1.15) break; vx += gx * dt; vy += gy * dt; }
     else { vx += (gx - k * vx / s) * dt; vy += (gy - k * vy / s) * dt; if (vx * vx + vy * vy > s * s && Math.hypot(gx, gy) < k) { const f = s / Math.hypot(vx, vy); vx *= f; vy *= f; } }
     const p0: Pt = [p[0], p[1]];
     p = [p[0] + vx * dt, p[1] + vy * dt];
-    if (i % 4 === 0) path.push([p[0], p[1]]);
+    if (i % 4 === 3) path.push([p[0], p[1]]); // every 0.04 s from the strike
     const sx = p[0] - p0[0], sy = p[1] - p0[1]; const sl2 = sx * sx + sy * sy; const tt = sl2 > 1e-12 ? Math.max(0, Math.min(1, ((cup[0] - p0[0]) * sx + (cup[1] - p0[1]) * sy) / sl2)) : 0;
     const dc = Math.hypot(p0[0] + sx * tt - cup[0], p0[1] + sy * tt - cup[1]); const sp = Math.hypot(vx, vy);
     // Judge at closest approach. Preserve large arcade targets and the ice circle.
@@ -660,7 +665,7 @@ function checkedRoll(g:Geo, land:Pt, dir:Pt, len:number, check:number, cup:Pt, w
   const first=add(land,dir,hop);
   const start=hop && lieAt(g,first)==="green" ? first : land;
   const remain=len-dist(start,land)-check;
-  const r=rollPutt(g,start,add(start,dir,remain),cup,1,0,[.07,2.2],w.greenFrictionMult??1);
+  const r=rollPutt(g,start,add(start,dir,remain),cup,1,0,[.07,2.2],w.greenFrictionMult??1,false);
   if(start!==land) for(let i=5;i>=0;i--)r.path.unshift(add(land,dir,hop*i/6));
   return r;
 }
