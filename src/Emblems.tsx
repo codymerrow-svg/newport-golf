@@ -34,6 +34,8 @@ const ICON: Record<string, ReactNode> = {
   tee: P("M5 2h14c-.5 4-4.500 5.500-5.500 8L12 23l-1.500-13C9.500 7.500 5.500 6 5 2z"),
   barn: P("M12 2l9.500 6v14H15v-7H9v7H2.500V8z M10 8.500h4V12h-4z"),
   umbrella: <>{P("M12 2.5C6 2.5 1.5 7 1.5 13h21C22.5 7 18 2.5 12 2.5z")}{S("M12 12v7.5a2.500 2.500 0 0 0 5 0", 2.400)}</>,
+  kettle: <>{P("M5.5 11h11c2 2 2.800 4.500 2.300 7-.4 2-1.800 3.500-3.500 4H6.700C5 21.500 3.600 20 3.200 18c-.5-2.500.3-5 2.300-7z M9.800 7.800h2.400v2.400H9.800z")}{P("M16.500 13.500h2.200L22.300 9.500l1.300 1.100-4.600 8.400h-2.500z")}{S("M4.500 11C4.500 3.500 17.500 3.500 17.500 11", 1.900)}</>,
+  bell: P("M10.800 1.500h2.400v2.200c3.600.7 5.600 3.500 5.600 7.300 0 4 .9 5.800 2.700 7.500v1H2.500v-1c1.800-1.700 2.700-3.500 2.700-7.500 0-3.800 2-6.600 5.600-7.300z M9 20.800h6a3 3 0 0 1-6 0z"),
   aim: <>{S("M12 1.500v21M4.500 22L9 2M19.500 22L15 2", 2.200)}</>,
   key: P("M7.500 6a6 6 0 1 1 0 12 6 6 0 0 1 0-12z M7.500 9.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5z M12.500 10.500H23v3h-2v3h-3v-3h-5.500z"),
 };
@@ -66,6 +68,8 @@ TOURS.forEach((t, ti) => t.ev.forEach((row, j) => {
 // Added after the tours so every older crest keeps its shape.
 EV_ART.raincheck = { icon: "umbrella", award: "Raincheck Cup", form: "flute", c1: "#24506e", c2: "#bfe6ff" };
 EV_ART.tightline2 = { icon: "aim", award: "Tight Line Shield", form: "shield", c1: "#7a4a12", c2: "#ffe3a1" };
+EV_ART.quietkettle = { icon: "kettle", award: "Quiet Kettle", form: "medal", c1: "#3b5a55", c2: "#d6ece2" };
+EV_ART.lowbell = { icon: "bell", award: "Low Bell Cup", form: "cup", c1: "#6a4a16", c2: "#f3d998" };
 const SHAPES = [
   "M24 2l19 6v17c0 11-8 18-19 21C13 43 5 36 5 25V8z", // shield
   "M24 2a22 22 0 1 1 0 44 22 22 0 0 1 0-44z", // roundel

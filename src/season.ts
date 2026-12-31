@@ -27,6 +27,8 @@ export const EVENTS: Event[] = [
   { id: "rivermedal", name: "Sugar River Medal", blurb: "Gold tees put wedges in your hand. Tour timing decides if you score.", holes: 18, tee: 2, diff: "Tour", target: 1, was: 3, xp: 400, seed: 120725, pinShift: 2, requires: "clubchamp" },
   { id: "raincheck", name: "Raincheck Medal", blurb: "Soft and wet going out, gusty coming home. Bank your pars early.", holes: 18, tee: 1, diff: "Tour", target: 2, xp: 420, seed: 122801, pinShift: 4, requires: "memberguest" },
   { id: "tightline2", name: "Tight Line Nine", blurb: "Back nine from the Blues on fast, dry turf. Pick a side and trust it.", holes: 9, start: 9, tee: 0, diff: "Pro", target: 1, xp: 250, seed: 122803, pinShift: 3, requires: "clubchamp" },
+  { id: "quietkettle", name: "Quiet Kettle Nine", blurb: "Back nine from the Whites in still, misty air. Fly it all the way and hit your putts firmly.", holes: 9, start: 9, tee: 1, diff: "Amateur", target: -5, xp: 220, seed: 122901, pinShift: 1, requires: "twilight" },
+  { id: "lowbell", name: "Low Bell Medal", blurb: "Fast and firm going out, soft and misty coming home. Take one more club at the turn.", holes: 18, tee: 0, diff: "Pro", target: 1, xp: 420, seed: 122902, pinShift: 2, requires: "clubchamp" },
   ...TOUR_EVENTS,
 ];
 export const wonKey = (e: Event) => "ev_" + e.id;

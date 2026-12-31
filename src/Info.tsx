@@ -13,7 +13,7 @@ const BASICS: [string, string][] = [
   ["Road to the Tour", "Start as a shaky high school golfer. Earn skill points, collect gear, pick a college and work your way to the Pro Tour. Every shot uses the swing meter."],
   ["Pass and play", "In Multiplayer. Two to four people share one phone. Pick stroke play, match play or skins, and pass it after each hole or each shot. Everyone picks their own tees and level."],
   ["Head to head", "In Multiplayer. Challenge a friend on their own phone with a three-digit code. Take turns and watch each other's ball fly, or play at your own pace with live scores or a reveal at the end. Leave any time and pick it up later."],
-  ["Local Legend", "Build a golfer from Rookie to Newport Legend. Finish top three in 157 events to win their medals, earn XP and beat Wes Calloway, your rival."],
+  ["Local Legend", "Build a golfer from Rookie to Newport Legend. Finish top three in 159 events to win their medals, earn XP and beat Wes Calloway, your rival."],
 ];
 
 const also28: Record<number, string> = { 2: "Only the branches over the normal tee line are trimmed. The corner shortcut is still risky.", 11: "The Blue marker moves forward for a new club.", 13: "Safe aim for shorter hitters avoids the water and the trees.", 17: "On fast greens the Sunday pin is retired." };

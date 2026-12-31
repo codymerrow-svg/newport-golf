@@ -9,7 +9,7 @@ import { TOURS } from "./tours";
 import { BADGES, GROUPS } from "./badges";
 
 export interface CareerView { done: string[]; medals: Map<string, Place>; count: number; }
-/** Medals for all 157 events, worked out once per change. */
+/** Medals for all 159 events, worked out once per change. */
 export function useCareer(done: string[], rounds: RoundRec[], pars: number[]): CareerView {
   return useMemo(() => { const all = doneWithMedals(done, rounds, pars), medals = new Map<string, Place>(); for (const e of EVENTS) { const m = medalFor(e, all, rounds, pars); if (m) medals.set(e.id, m); } return { done: all, medals, count: medals.size }; }, [done, rounds.length]); // eslint-disable-line react-hooks/exhaustive-deps
 }
