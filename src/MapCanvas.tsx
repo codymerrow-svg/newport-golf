@@ -37,7 +37,7 @@ export type PuttReadMode = "flow" | "contours" | "off";
 export interface Flight { r: ShotResult; t0: number; d1: number; d2: number; }
 interface Props {
   h: HoleCtx; ball: BallState; clubs: Club[]; s: Setup; wind: Wind; diff: Diff; shape: string; boost: boolean;
-  /** True when the small leaderboard should sit on the left, because the pin, ball or aim is up in the right corner. */ onSide?: (left: boolean) => void;
+  /** True when the small leaderboard should sit on the left, because the pin, ball or aim is up in the right corner. Slim when neither side is clear: only this player's own line stays. */ onSide?: (left: boolean, slim: boolean) => void;
   /** Moving scenery: flag, clouds, water. */ scenery?: boolean; rain?: boolean; gust?: number;
   onImpact?: (stage: "land" | "cup", lie: Lie) => void;
   /** TV camera on longer shots. Off keeps the whole hole in view. */ tv?: boolean;
@@ -210,7 +210,7 @@ const covers = (l: Layer, v: View, a: number, W: number, H: number): boolean => 
 
 export default function MapCanvas(p: Props) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
-  const cvRef = useRef<HTMLCanvasElement | null>(null), sideRef = useRef<boolean | null>(null);
+  const cvRef = useRef<HTMLCanvasElement | null>(null), sideRef = useRef<string | null>(null);
   const baseRef = useRef<{ key: string; cv: HTMLCanvasElement | null }>({ key: "", cv: null });
   const sizeRef = useRef({ w: 390, h: 700, dpr: 2, safeB: 0, safeT: 0 });
   const aimRef = useRef<Pt | null>(null); // live aim while dragging
@@ -400,8 +400,16 @@ export default function MapCanvas(p: Props) {
     }
     ctx.globalAlpha = 1;
     if (P.onSide && !P.flight) { // keep the leaderboard off the pin, the ball and the aim point
-      const near = [P.h.cup, ball.pos, aimRef.current || P.s.aim].map((q) => [X(q), Y(q)]).filter((q) => q[1] < 240), left = near.some((q) => q[0] > W - 172) && !near.some((q) => q[0] < 172) || (putt && dist(ball.pos, P.h.cup) < 32);
-      if (sideRef.current !== left) { sideRef.current = left; setTimeout(() => propsRef.current.onSide?.(left), 0); }
+      const el = document.querySelector<HTMLElement>(".top-stack .tower"), box = el?.offsetParent as HTMLElement | null;
+      if (el && box) {
+        const top = box.offsetTop + el.offsetTop, L = box.offsetLeft, R = L + box.offsetWidth, w = el.offsetWidth + 8, inset = matchMedia("(orientation: landscape) and (max-height: 500px)").matches ? 56 : 0, full = top + el.querySelectorAll("span").length * 26 + 4;
+        // The flag stands up from the cup, and the ball and aim ring have some size of their own.
+        const pts = ([[P.h.cup, 14, 40], [ball.pos, 10, 10], [aimRef.current || P.s.aim, 20, 20]] as const).map(([q, r, up]) => [X(q), Y(q), r, up]);
+        const hit = (x0: number, x1: number, y1: number) => pts.some(([x, y, r, up]) => x + r > x0 && x - r < x1 && y + r > top && y - up < y1), l = (y: number) => hit(L, L + w, y), r = (y: number) => hit(R - w - inset, R, y);
+        const only = putt && dist(ball.pos, P.h.cup) < 32; // the pace bar has the right side then
+        const left = only || r(full) && !l(full) || r(full) && r(top + 28) && !l(top + 28), slim = el.querySelectorAll("span").length > 2 && (left ? l(full) : r(full)), key = (left ? "l" : "r") + (slim ? "s" : "");
+        if (sideRef.current !== key) { sideRef.current = key; setTimeout(() => propsRef.current.onSide?.(left, slim), 0); }
+      }
     }
     // pin
     const cx = X(P.h.cup), cy = Y(P.h.cup), CUP = green ? Math.max(8.6, .059 * v.s) : 3 /* a real 4.25 inch hole, true to the ball */, DROPS = green ? Math.max(CUP, puttCap(P.diff)[0] * v.s) : 3 /* what counts as in on this level: the faint ring */, F = P.flight, line = F && isPuttRoll(F.r) ? rollLine(F.r.path!, F.r.holed) : null;

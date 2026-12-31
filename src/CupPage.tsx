@@ -60,9 +60,9 @@ export function CupPage({ code, me, login, rows, playing, busy, msg, play, saveC
         {c.lock ? <p>Everyone plays {TEES[c.lock[0]]} tees at {DIFFS[c.lock[1]]} level.</p> : <><label>Tees<Seg label="Tees" value={tee} set={setTee} options={TEES.map((t, i) => [i, t] as const)} /></label><label>Level<Seg label="Level" value={diff} set={setDiff} options={DIFFS.map((d, i) => [i, d] as const)} /></label></>}
         <button type="button" className="primary week-go" disabled={going || busy || !name.trim()} onClick={() => void join()}>{going || busy ? "Joining…" : name.trim() ? "Join and tee off" : "Add your name first"}</button></section>}
     {(note || msg) && <p role="alert">{note || msg}</p>}
-    {mine?.f && saveCard}
     {!shut && e && inIt <= 1 && <><CupInvite code={code} c={c} />{pin}</>}
     <CupTable b={board} me={e?.k ?? ""} all />
+    {mine?.f && saveCard}
     {!shut && e && inIt > 1 && inIt < MAX_CUP && <><CupInvite code={code} c={c} plain />{pin}</>}
     <p className="muted small">Everyone gets the same course, pins and wind, and one round. Play at your own pace, stop any time, and finish before it closes. Up to {MAX_CUP} players. It stays off the regular leaderboard and your handicap.</p>
   </div>;
@@ -70,7 +70,7 @@ export function CupPage({ code, me, login, rows, playing, busy, msg, play, saveC
 
 /** The host's side. */
 export function CupSetup({ me, login, made }: { login?: string; me: { name: string; tee: number; diff: number }; made: (code: string) => void }) {
-  const [by, setBy] = useState(me.name.slice(0, 14)), [title, setTitle] = useState(""), [w, setW] = useState<Where>({ course: "", layout: "front" }), [browsing, setBrowsing] = useState(false), [days, setDays] = useState<number>(3), [same, setSame] = useState(false), [tee, setTee] = useState(me.tee), [diff, setDiff] = useState(me.diff), [busy, setBusy] = useState(false), [note, setNote] = useState("");
+  const [by, setBy] = useState(me.name.slice(0, 14)), [title, setTitle] = useState(""), [w, setW] = useState<Where>({ course: "", layout: "front" }), [browsing, setBrowsing] = useState(false), [days, setDays] = useState<number>(3), [same, setSame] = useState(true), [tee, setTee] = useState(me.tee), [diff, setDiff] = useState(me.diff), [busy, setBusy] = useState(false), [note, setNote] = useState("");
   const host = by.trim(), auto = host ? `${host}${/s$/i.test(host) ? "'" : "'s"} Open` : "The Group Open";
   const make = async () => {
     if (busy || !host) return; setBusy(true); setNote("");
@@ -83,7 +83,7 @@ export function CupSetup({ me, login, made }: { login?: string; me: { name: stri
     <h4>Tournament name</h4><input value={title} maxLength={24} placeholder={auto.slice(0, 24)} aria-label="Tournament name" onChange={(e) => setTitle(e.target.value)} />
     <WherePick w={w} set={setW} browse={() => setBrowsing(true)} />
     <h4>Open for</h4><Seg label="Open for" value={days} set={setDays} options={OPEN_DAYS.map((d) => [d as number, d === 1 ? "1 day" : `${d} days`] as const)} />
-    <h4>Tees and level</h4><Seg label="Tees and level" value={same ? "same" : "own"} set={(x) => setSame(x === "same")} options={[["own", "Everyone picks"], ["same", "Same for all"]]} />
+    <h4>Tees and level</h4><Seg label="Tees and level" value={same ? "same" : "own"} set={(x) => setSame(x === "same")} options={[["same", "Same for all"], ["own", "Everyone picks"]]} />
     <p className="cup-lab">{same ? "Everyone's tees and level" : "Your tees and level"}</p><><Seg label="Tees" value={tee} set={setTee} options={TEES.map((t, i) => [i, teeLabel(i)] as const)} /><Seg label="Level" value={diff} set={setDiff} options={DIFFS.map((d, i) => [i, d] as const)} /></>
     {note && <p role="alert">{note}</p>}
     <button type="button" className="primary duel-go" disabled={busy || !host} onClick={() => void make()}>{busy ? "Setting up…" : host ? "Create tournament" : "Add your name first"}</button></div>;

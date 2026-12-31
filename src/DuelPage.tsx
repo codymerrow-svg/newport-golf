@@ -235,14 +235,14 @@ export function SayPad({ d, send }: { d: Duel; send: (i: number) => void }) {
 }
 
 /** The full TV scoreboard after a hole. Own pace moves on by itself; taking turns waits for a tap. */
-function DuelBoard({ d: full, layout, prev, ready, dist }: { d: Duel; layout: { n: number; par: number }[]; prev: number; ready: () => void; dist: string }) {
+function DuelBoard({ d: full, layout, prev, ready, dist, picked }: { picked?: boolean; d: Duel; layout: { n: number; par: number }[]; prev: number; ready: () => void; dist: string }) {
   const d = visible(full), own = full.by === "own", net = full.seat !== undefined, pars = layout.map((l) => l.par), t = tally(d, pars), me = full.seat ?? full.turn, mine = own ? d.players[me].holes[prev].score : null, end = useRef(ready); end.current = ready;
   useEffect(() => { if (!own) return; const k = setTimeout(() => end.current(), 3800); return () => clearTimeout(k); }, [own]);
-  const head = mine !== null ? wordFor(mine, pars[prev]) : holeLine(d, t, prev).replace(/\.$/, ""), both = t.holes.length, p = full.players[full.turn], now = layout[full.hole], col = stripsOf(full);
+  const head = mine !== null ? picked ? "Picked up" : wordFor(mine, pars[prev]) : holeLine(d, t, prev).replace(/\.$/, ""), both = t.holes.length, p = full.players[full.turn], now = layout[full.hole], col = stripsOf(full);
   const bar = d.game === "skins" ? `Next hole is worth ${t.pot} skin${t.pot > 1 ? "s" : ""}` : own ? (both ? `${t.line} after ${both}` : `Hole ${layout[prev].n} is in`) : t.line;
   return <div className="hole-board duel-board" role="dialog" aria-modal="true" aria-label={`${head}. ${t.line}`} onClick={own ? () => end.current() : undefined} style={full.course ? { background: `linear-gradient(${awayCourse(full.course)?.c1 ?? "#1c2750"}, #0b1022 46%)` } : undefined}>
     <img src={`./road/hero/${full.course || "newport"}.webp`} alt="" onError={(e) => { e.currentTarget.style.visibility = "hidden"; }} />
-    <div className="db-top"><small>{(full.course || full.map) && <ModeMark id={full.course || "maple"} size={26} />}{duelPlace(full)}, hole {layout[prev].n}, par {layout[prev].par}</small><h2 className={head.length > 11 ? "long" : ""}>{head}</h2></div>
+    <div className="db-top"><small>{(full.course || full.map) && <ModeMark id={full.course || "maple"} size={26} />}{duelPlace(full)}, hole {layout[prev].n}, par {layout[prev].par}</small><h2 className={head.length > 11 ? "long" : head.length > 7 ? "mid" : ""}>{head}</h2></div>
     <p className="hb-bar">{bar}</p>
     <ol className="duel-hole">{ranked(d, t, pars).map((i, k) => { const x = d.players[i], s = x.holes[prev].score, h = holeNow(full, i); return <li key={i} className={(i === me && net ? "you " : "") + (t.holes[prev] === i ? "won" : "")} style={{ "--from": 0, "--i": k } as CSSProperties}><div style={{ background: col[i] }}><i><Dot i={i} /></i><span>{x.name || "Friend"}</span><em>{s !== null ? `made ${s}` : !x.name || x.out ? "" : h ? `on ${h}` : ""}</em><b>{x.name ? standingOf(d, t, i, pars) : "–"}</b></div></li>; })}</ol>
     {!net && <p className="db-next">Pass the phone to <b>{p.name}</b><small>Hole {now.n}, par {now.par}. {TEES[p.tee]} tees, {dist}.</small></p>}
@@ -261,8 +261,8 @@ export function DuelCard({ d: full, layout, bare }: { d: Duel; bare?: boolean; l
 }
 
 /** Between turns: how the hole went, and who goes next. */
-export function DuelCover({ d, layout, prev, ready, dist }: { d: Duel; layout: { n: number; par: number }[]; /** The hole that just ended, if one did. */ prev: number | null; ready: () => void; dist: string }) {
-  if (prev !== null) return <DuelBoard d={d} layout={layout} prev={prev} ready={ready} dist={dist} />;
+export function DuelCover({ d, layout, prev, ready, dist, picked }: { /** This player reached the ten-shot limit without holing out. */ picked?: boolean; d: Duel; layout: { n: number; par: number }[]; /** The hole that just ended, if one did. */ prev: number | null; ready: () => void; dist: string }) {
+  if (prev !== null) return <DuelBoard picked={picked} d={d} layout={layout} prev={prev} ready={ready} dist={dist} />;
   const p = d.players[d.turn], net = d.seat !== undefined, now = layout[d.hole], done = d.players.filter((x) => x.holes[d.hole].score !== null);
   return <div className="duel-cover" role="dialog" aria-modal="true" aria-label="Pass the phone"><div>
     {!net && <><small>Pass the phone to</small><h2 style={{ color: DUEL_COLORS[d.turn] }}>{p.name}</h2><p>Hole {now.n}, par {now.par}. {p.ball ? `Shot ${p.ball.strokes + 1}, ${dist}.` : `${TEES[p.tee]} tees, ${dist}.`}</p>
