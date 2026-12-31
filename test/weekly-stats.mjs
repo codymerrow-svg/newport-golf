@@ -1,0 +1,9 @@
+// The weekly numbers, from made-up boards: like is ranked with like, names match whatever their capitals, twice-around nines count, and a failed read is said out loud.
+import assert from 'node:assert/strict';import {execFileSync} from 'node:child_process';import fs from 'node:fs';import os from 'node:os';import path from 'node:path'
+const src=fs.readFileSync('src/away.ts','utf8'),nine=/id: ?"([a-z0-9]+)"[^\n]*?holes: ?9\b/.exec(src)[1],now=new Date().toISOString(),d=fs.mkdtempSync(path.join(os.tmpdir(),'ws-'))
+const row=(name,value,at=now)=>({name:'x/'+Math.random().toString(36).slice(2),fields:{name:{stringValue:name},value:{integerValue:String(value)},date:{stringValue:at.slice(0,10)},at:{timestampValue:at},note:{stringValue:''}}}),mo=now.slice(0,7)
+const B={'r18-1-3':[row('Ann',-8)],[`away-${nine}-all-1-1`]:[row('Bob',-7)],'r18-1-1':[row('CAL',-6)],[`away-${nine}-twice-1-1`]:[row('Cal',-5)],[`ld-1-1-1-${mo}`]:[row('Ann',290)]}
+fs.writeFileSync(path.join(d,'curl'),`#!${process.execPath}\nconst B=${JSON.stringify(B)},u=process.argv.at(-1),m=/boards\\/([^/]+)\\//.exec(u);if(m&&m[1]==='aces'){process.stdout.write('{}\\n500')}else process.stdout.write(JSON.stringify(m&&B[m[1]]?{documents:B[m[1]]}:{})+'\\n200')\n`,{mode:0o755})
+const env={...process.env,PATH:d+':'+process.env.PATH},s=JSON.parse(execFileSync(process.execPath,['scripts/weekly-stats.mjs','7'],{env,maxBuffer:1e8})),w=s.thisWeek
+assert.equal(w.postedScores,4);assert.equal(w.skillEntries,1);assert.equal(w.players.length,3);assert.equal(Object.values(w.byPlayer).sort().join(),'1,1,2');assert.deepEqual(w.bestRounds.map(r=>[r.level,r.value]),[['Amateur',-6],['Tour',-8]]);assert.equal(s.readsFailed,1)
+const f=path.join(d,'s.json');fs.writeFileSync(f,JSON.stringify(s));assert.match(execFileSync(process.execPath,['scripts/weekly-email.mjs',f,'<b>hi']).toString(),/1 of \d+ boards couldn't be read[\s\S]*&lt;b&gt;hi/);console.log('PASS weekly stats',s.boardsRead,'boards')
