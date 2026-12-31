@@ -10,6 +10,7 @@ import { backLine, HoleBoard, Tower, wordFor, type Between } from "./road/Boards
 import { worldName, worldSky } from "./patch-draw";
 import { ShotFace, ShotPick } from "./ShotPick";
 import { Gear, Award, Crest, EV_ART, ModeMark } from "./Emblems";
+import { CourseArt } from "./CourseArt";
 import { MODES, modeById } from "./modes";
 import { EndPick, PlayerLookup, Ramp, Sec, SwingPick, TeePick, TempoPick } from "./Pickers";
 import { FIELD_SIZE, medalKey, METALS, nth, placeOf, standing, type Place, type Standing } from "./field";
@@ -103,7 +104,7 @@ const brief = (t: string): string => (t.match(/[^.!?]+[.!?]+/g) ?? [t]).map((x) 
 const ballLook = (color: string): CSSProperties => { const [a, p, b] = color.split("/"); return { background: p === "split" ? `linear-gradient(${a} 50%, ${b} 50%)` : p === "stripe" ? `linear-gradient(${a} 36%, ${b} 36% 64%, ${a} 64%)` : p === "dots" ? `radial-gradient(circle at 50% 50%, ${b} 14%, transparent 15%), radial-gradient(circle at 18% 24%, ${b} 13%, transparent 14%), radial-gradient(circle at 82% 24%, ${b} 13%, transparent 14%), radial-gradient(circle at 18% 78%, ${b} 13%, transparent 14%), radial-gradient(circle at 82% 78%, ${b} 13%, transparent 14%), ${a}` : p === "ring" ? `radial-gradient(circle, ${a} 30%, ${b} 31% 52%, ${a} 53%)` : a }; };
 const CREDITS = "Map data © OpenStreetMap contributors (ODbL) · Elevation: USGS 3DEP lidar · Weather: National Weather Service";
 /** The update number, for reports and the survey. */
-const UP = 95;
+const UP = 96;
 type Sheet = null | "report" | "heads" | "survey" | "club" | "shot" | "menu" | "caddie" | "bag" | "career" | "scorecard" | "info" | "install" | "boards" | "invite" | "leaders" | "awards" | "ranks" | "away" | "map" | "major" | "friends" | "pass" | "h2h" | "duel" | "join" | "talk" | "band" | "week" | "coin" | "tracer" | "cup" | "cupnew" | "suggest";
 const Info = lazy(() => import("./Info"));
 const FriendsPage = lazy(() => import("./FriendsPage"));
@@ -1699,14 +1700,14 @@ export default function App() {
             {homeMenu === "main" && news && !plays[0] && !waiting[0] && wantsNews(roundsDone(save.rounds) > 0) && <div className="home-news"><button type="button" onClick={() => { newsSeen(); setNews(false); setWalk("again"); }}><b>New: swing tempos, TV camera, shot tracer</b><small>See what you can change</small></button><button type="button" aria-label="Not now" onClick={() => { newsSeen(); setNews(false); }}>×</button></div>}
             <nav className="home-nav">
               {items.map((it, i) => {
-                const m = it.mode ? modeById(it.mode) : null, pr = (homeMenu === "tour" || homeMenu === "match" || homeMenu === "nassau") ? PROS.findIndex((x) => x.name === it.label) : -1, sc = homeMenu === "schools" ? schools.findIndex((x) => x[0] === it.label) : -1, aw = homeMenu === "away" ? AWAY.find((x) => x.name === it.label) ?? (it.mark === "island" ? { c1: "#0a5a4a", c2: "#1690c4", ink: "#f2fff0" } : undefined) : undefined, back = it.label === "‹ Back", more = !!(it.mark || m || pr >= 0 || sc >= 0);
-                return <button key={it.label} className={"home-btn" + (m ? ` mode-btn b-${m.id}` : "") + (pr >= 0 ? " pro" : "") + (aw ? " away-item" : "") + (more ? " special-item" : "") + (i === 0 && !m ? " first" : "") + (back ? " back-btn" : "") + (homeMenu === "main" && /^(My bag|Options)$/.test(it.label) ? " half" : "")}
+                const m = it.mode ? modeById(it.mode) : null, pr = (homeMenu === "tour" || homeMenu === "match" || homeMenu === "nassau") ? PROS.findIndex((x) => x.name === it.label) : -1, sc = homeMenu === "schools" ? schools.findIndex((x) => x[0] === it.label) : -1, aw = homeMenu === "away" ? AWAY.find((x) => x.name === it.label) ?? (it.mark === "island" ? { c1: "#0a5a4a", c2: "#1690c4", ink: "#f2fff0" } : undefined) : undefined, art = aw && it.mark !== "island", back = it.label === "‹ Back", more = !!(it.mark || m || pr >= 0 || sc >= 0);
+                return <button key={it.label} className={"home-btn" + (m ? ` mode-btn b-${m.id}` : "") + (pr >= 0 ? " pro" : "") + (aw ? " away-item" : "") + (art ? " art" : "") + (more ? " special-item" : "") + (i === 0 && !m ? " first" : "") + (back ? " back-btn" : "") + (homeMenu === "main" && /^(My bag|Options)$/.test(it.label) ? " half" : "")}
                   style={{ marginLeft: `${Math.min(45, Math.abs(i - 2.5) * 10)}px`, ...(pr >= 0 ? { "--pro": PROS[pr].color, "--pro2": PROS[pr].accent } : aw ? { "--c1": aw.c1, "--c2": aw.c2, "--ink": aw.ink } : m ? { "--c1": m.c1, "--c2": m.c2, "--ink": m.ink, "--bf": m.font } : {}) } as CSSProperties}
                   onClick={it.act} onFocus={() => setHomeTip(it.tip)} onMouseEnter={() => setHomeTip(it.tip)} onTouchStart={() => setHomeTip(it.tip)}>
-                  {(m || it.mark) && <ModeMark id={m ? m.id : it.mark!} size={m ? 42 : 34} />}
+                  {art ? <CourseArt id={it.mark!} name={it.label} /> : (m || it.mark) && <ModeMark id={m ? m.id : it.mark!} size={m ? 42 : 34} />}
                   {pr >= 0 && <img className="pro-pic" src={PROS[pr].img} alt="" />}
                   {sc >= 0 && <SchoolMark i={sc} />}
-                  <span>{it.label}{it.label === "Multiplayer" && waiting.length + friendAsks + plays.length > 0 && <i className="duel-badge" aria-label={`${waiting.length + friendAsks + plays.length} waiting on you`}>{waiting.length + friendAsks + plays.length}</i>}{more && <small>{it.tip}</small>}</span>
+                  <span>{!art && it.label}{it.label === "Multiplayer" && waiting.length + friendAsks + plays.length > 0 && <i className="duel-badge" aria-label={`${waiting.length + friendAsks + plays.length} waiting on you`}>{waiting.length + friendAsks + plays.length}</i>}{more && <small>{it.tip}</small>}</span>
                 </button>; })}
             </nav>
             {finishedScore && <button type="button" className="home-recap" onClick={() => setSheet("scorecard")} aria-label="View your last round's scorecard">

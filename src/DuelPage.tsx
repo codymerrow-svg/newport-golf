@@ -267,8 +267,10 @@ export function DuelLobby({ d, ready }: { d: Duel; ready: () => void }) {
 }
 
 export function DuelWait({ d, note, next, play, talk }: { d: Duel; note: string; /** Opens the quick lines. */ talk: () => void; /** Another match where it's this player's turn. */ next?: MatchState; play: (code: string) => void }) {
-  const them = d.players[1 - (d.seat ?? 0)].name;
-  return <div className="duel-wait" role="status">{them ? <><b><span className="duel-pulse" style={{ background: DUEL_COLORS[d.turn] }} />{them}'s turn</b><small>{note || "You'll see it as soon as they hit."}</small><div className="duel-pair"><Nudge code={d.code!} own={false} /><button type="button" className="duel-nudge" onClick={talk}>Talk</button>{next && <button type="button" className="primary" onClick={() => play(next.code)}>Play {next.vs} instead</button>}</div></> : <><b>Waiting for your friend</b><small>{note || (d.pin ? <>Code <strong>{d.pin}</strong></> : "Send them the link.")}</small><SendInvite code={d.code!} d={d} /></>}</div>;
+  const them = d.players[1 - (d.seat ?? 0)].name, box = useRef<HTMLDivElement>(null);
+  // the round buttons and the wind sit just above this panel, however tall it is, so the menu always works while waiting
+  useEffect(() => { const e = box.current, r = document.documentElement; if (!e) return; const set = () => r.style.setProperty("--wait-h", `${e.offsetHeight}px`); set(); const o = new ResizeObserver(set); o.observe(e); return () => { o.disconnect(); r.style.removeProperty("--wait-h"); }; }, []);
+  return <div ref={box} className="duel-wait" role="status">{them ? <><b><span className="duel-pulse" style={{ background: DUEL_COLORS[d.turn] }} />{them}'s turn</b><small>{note || "You'll see it as soon as they hit."}</small><div className="duel-pair"><Nudge code={d.code!} own={false} /><button type="button" className="duel-nudge" onClick={talk}>Talk</button>{next && <button type="button" className="primary" onClick={() => play(next.code)}>Play {next.vs} instead</button>}</div></> : <><b>Waiting for your friend</b><small>{note || (d.pin ? <>Code <strong>{d.pin}</strong></> : "Send them the link.")}</small><SendInvite code={d.code!} d={d} /></>}</div>;
 }
 
 /** Own pace, and this player has finished first. Updates while the others play on. */

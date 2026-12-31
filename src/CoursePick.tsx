@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { AWAY, awayCourse } from "./away";
 import { CourseMap } from "./CourseMap";
+import { CourseArt } from "./CourseArt";
 import { ModeMark } from "./Emblems";
 
 export const HZ30 = "hz30";
@@ -13,6 +14,8 @@ const HOME: Place[] = [
 export const placeOf = (id: string): Place => { const h = HOME.find((x) => x.id === id), c = awayCourse(id); return h ?? (c ? { id, name: c.name, tip: c.like ? `Inspired by ${c.like}` : c.place, c1: c.c1, c2: c.c2, ink: c.ink, mark: id, font: c.font } : HOME[0]); };
 export function PlaceButton({ id, on, go, change }: { id: string; on?: boolean; go: () => void; /** The one already picked, on the setup page. */ change?: boolean }) {
   const p = placeOf(id);
+  if (id !== HZ30) return <button type="button" className={"cp-row art" + (on ? " on" : "")} aria-pressed={change ? undefined : !!on} style={{ "--c1": p.c1, "--c2": p.c2, "--ink": p.ink, "--bf": p.font } as CSSProperties} onClick={go}>
+    <CourseArt id={id || "newport"} name={p.name} /><span><small>{p.tip}</small>{change && <em>Change</em>}</span></button>;
   return <button type="button" className={"cp-row" + (on ? " on" : "")} aria-pressed={change ? undefined : !!on} style={{ "--c1": p.c1, "--c2": p.c2, "--ink": p.ink, "--bf": p.font } as CSSProperties} onClick={go}>
     {p.mark ? <ModeMark id={p.mark} size={34} /> : <img src="./ngc-seal.png" alt="" width={34} height={34} />}<span><b>{p.name}</b><small>{p.tip}</small></span>{change && <em>Change</em>}</button>;
 }

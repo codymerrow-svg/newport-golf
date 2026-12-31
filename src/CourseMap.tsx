@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { AWAY, awayCourse, layoutName, type AwayCourse } from "./away";
 import { boxOf, cluster, FULL, inRegion, milesHome, NEWPORT, mapXY, passport, PATCH, PLACES, REGIONS, spotOf, stateCount, type Box } from "./places";
 import { ModeMark } from "./Emblems";
+import { CourseArt } from "./CourseArt";
 import { fmtToPar } from "./game";
 
 type Look = { title: string; ids: string[]; sel: string | null; box: Box };
@@ -46,7 +47,7 @@ export function CourseMap({ onPlay, go = "Play here" }: { go?: string; onPlay: (
         return <button type="button" key={p.ids.join()} className={"cm-pin" + (one ? "" : " many") + (got === p.ids.length ? " got" : got ? " some" : "") + (p.ids.includes(look.sel ?? "") ? " lit" : "")} style={{ left: p.x, top: p.y, "--pin": one?.c2 } as CSSProperties} aria-label={one ? `${one.name}, ${one.place}${got ? ", played" : ""}` : `${p.ids.length} courses, ${got} played`} onClick={() => one ? pick(one.id) : open(p.ids)}><i>{one ? <ModeMark id={one.id} size={21} /> : p.ids.length}</i></button>; })}
     </div>
     {!whole && <div className="cm-bar"><b>{look.title}</b><button type="button" onClick={() => setLook(ALL)}>Whole map</button></div>}
-    {sel && <div className="cm-card" style={{ "--c1": sel.c1, "--c2": sel.c2, "--hi": sel.hi, "--bf": sel.font } as CSSProperties}><div><span><b>{sel.name}</b>{sel.like && <small>Inspired by {sel.like}</small>}<small>{sel.place}</small><small>{sel.holes} holes · Par {sel.par} · {sel.id === "patchwork" ? "Not on any map" : `${milesHome(sel.id).toLocaleString()} miles from Newport`}{book[sel.id] ? book[sel.id].best === null ? " · Played" : ` · Your best ${fmtToPar(book[sel.id].best!)}` : ""}</small></span><ModeMark id={sel.id} size={42} /></div><button type="button" className="cm-go" onClick={() => onPlay(sel)}>{go}</button></div>}
+    {sel && <div className="cm-card" style={{ "--c1": sel.c1, "--c2": sel.c2, "--hi": sel.hi, "--bf": sel.font } as CSSProperties}><CourseArt key={sel.id} id={sel.id} name={sel.name} /><div><span>{sel.like && <small>Inspired by {sel.like}</small>}<small>{sel.place}</small><small>{sel.holes} holes · Par {sel.par} · {sel.id === "patchwork" ? "Not on any map" : `${milesHome(sel.id).toLocaleString()} miles from Newport`}{book[sel.id] ? book[sel.id].best === null ? " · Played" : ` · Your best ${fmtToPar(book[sel.id].best!)}` : ""}</small></span></div><button type="button" className="cm-go" onClick={() => onPlay(sel)}>{go}</button></div>}
     {!whole ? look.ids.length > 1 && <ul className="cm-list">{look.ids.map((i) => awayCourse(i)!).map((c) => row(c, score(c.id)))}</ul> : <>
       <div className="cm-pass"><div><b>{done.length} of {AWAY.length} played</b><span>{mine} of {states} states</span></div><div className="cm-prog" role="progressbar" aria-label="Courses played" aria-valuemin={0} aria-valuemax={AWAY.length} aria-valuenow={done.length}><i style={{ width: `${done.length / AWAY.length * 100}%` }} /></div><small>{done.length ? "A green ring marks a place you have played on this phone." : "Finish a round anywhere to earn your first green ring."}</small></div>
       <button type="button" className="cm-go" onClick={surprise}>Surprise me</button>
