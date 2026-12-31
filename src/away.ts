@@ -220,3 +220,6 @@ export async function resendAway(skip = ""): Promise<number> {
   } finally { sending = false; }
   return n;
 }
+
+/** The one line under a course's card in a list. The rest is on the course's own page. */
+export const awayCap = (c: AwayCourse) => (c.like ? "Inspired by " + c.like : c.place);

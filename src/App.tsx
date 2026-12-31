@@ -17,7 +17,7 @@ import { FIELD_SIZE, medalKey, METALS, nth, placeOf, standing, type Place, type 
 import {SchoolMark} from "./SchoolMark";
 import { Boards, MainBoard, VersusCard, WaitingNote } from "./Compete";
 import { BadgeWall, EventCard, TourList, TrophyCase, useCareer } from "./CareerTours";
-import { biteOf, loadAway, awayCourse, AWAY, awayId, awayRound, hasBoard, layoutName, nameAway, postAway, saveAway, teeOffAway, type AwayCourse, type AwayGame, type AwayLayout, awayTip, markSent, resendAway, wasSent } from "./away";
+import { biteOf, loadAway, awayCourse, AWAY, awayId, awayRound, hasBoard, layoutName, nameAway, postAway, saveAway, teeOffAway, type AwayCourse, type AwayGame, type AwayLayout, awayCap, awayTip, markSent, resendAway, wasSent } from "./away";
 import { CourseMap, MapIcon } from "./CourseMap";
 import { AwayBoard, AwayPage } from "./AwayPage";
 import { GUESTS, celebRounds, saveCeleb, venueName, currentSeason, guestScore, invite, inviteId, inviteSeed, inviteState, seasonState, shortNames, teamScore, type Invite, type InviteKind } from "./invitational";
@@ -104,7 +104,7 @@ const brief = (t: string): string => (t.match(/[^.!?]+[.!?]+/g) ?? [t]).map((x) 
 const ballLook = (color: string): CSSProperties => { const [a, p, b] = color.split("/"); return { background: p === "split" ? `linear-gradient(${a} 50%, ${b} 50%)` : p === "stripe" ? `linear-gradient(${a} 36%, ${b} 36% 64%, ${a} 64%)` : p === "dots" ? `radial-gradient(circle at 50% 50%, ${b} 14%, transparent 15%), radial-gradient(circle at 18% 24%, ${b} 13%, transparent 14%), radial-gradient(circle at 82% 24%, ${b} 13%, transparent 14%), radial-gradient(circle at 18% 78%, ${b} 13%, transparent 14%), radial-gradient(circle at 82% 78%, ${b} 13%, transparent 14%), ${a}` : p === "ring" ? `radial-gradient(circle, ${a} 30%, ${b} 31% 52%, ${a} 53%)` : a }; };
 const CREDITS = "Map data © OpenStreetMap contributors (ODbL) · Elevation: USGS 3DEP lidar · Weather: National Weather Service";
 /** The update number, for reports and the survey. */
-const UP = 97;
+const UP = 98;
 type Sheet = null | "report" | "heads" | "survey" | "club" | "shot" | "menu" | "caddie" | "bag" | "career" | "scorecard" | "info" | "install" | "boards" | "invite" | "leaders" | "awards" | "ranks" | "away" | "map" | "major" | "friends" | "pass" | "h2h" | "duel" | "join" | "talk" | "band" | "week" | "coin" | "tracer" | "cup" | "cupnew" | "suggest";
 const Info = lazy(() => import("./Info"));
 const FriendsPage = lazy(() => import("./FriendsPage"));
@@ -1687,14 +1687,13 @@ export default function App() {
               <img src="apple-touch-icon.png" alt="" width={34} height={34} /><span><b>Hey!</b> Add to your Home Screen</span></button>}
             {brand ? <div className={"special-title brand-head b-" + brand.id}>
                 {brand.id === "horizon" ? <img className="horizon-logo" src="horizon-golf.png" alt="Horizon Golf" width={200} /> : <div className="brand-top"><ModeMark id={subGame ? homeMenu : brand.id} size={58} /><strong>{subGame ? subGame[0] : brand.name}</strong></div>}
-                <small>{subGame ? subGame[1] : homeMenu === "routes" ? "2028: pick a setup" : brand.tag}</small>
-                {!subGame && <ul>{(homeMenu === "routes" ? ["The same 18 holes, redesigned: new bunkers inspired by classic architects, and faster greens.", "Each setup moves the tees and the pins."] : brand.how).map((x) => <li key={x}>{x}</li>)}</ul>}
+                {homeMenu === "away" ? <button type="button" className="suggest-link" onClick={() => setSheet("suggest")}>Suggest a course</button> : <small>{subGame ? subGame[1] : homeMenu === "routes" ? "2028: pick a setup" : brand.tag}</small>}
+                {!subGame && homeMenu !== "away" && <ul>{(homeMenu === "routes" ? ["The same 18 holes, redesigned: new bunkers inspired by classic architects, and faster greens.", "Each setup moves the tees and the pins."] : brand.how).map((x) => <li key={x}>{x}</li>)}</ul>}
               </div>
               : homeMenu === "bonus"
               ? <div className="home-brand bonus-brand"><img src="ngc-wordmark.png" alt="Newport Golf Club" width={86} height={72} /><small>BONUS MODES</small></div>
               : <div className="home-brand"><small>NEWPORT, NEW HAMPSHIRE</small><h1>Newport<br />Golf Club</h1></div>}
             {homeMenu === "main" && <CupNudge skip={inProgress ? cupIn?.code ?? "" : ""} open={(c) => { setWeekMsg(""); setCupCode(c); setSheet("cup"); }} />}
-            {homeMenu === "away" && <button type="button" className="suggest-link" onClick={() => setSheet("suggest")}>Want your course in here? Suggest it</button>}
             {homeMenu === "main" && plays[0] && <button type="button" className="home-turn" onClick={() => { setFoe(null); setPlayCode(plays[0].code); setSheet("h2h"); }}><b>{plays[0].name}</b><small>Challenged you. Tap to play{plays.length > 1 ? ` · ${plays.length - 1} more` : ""}</small></button>}
             {homeMenu === "main" && !plays[0] && waiting[0] && (() => { const m = waiting.find((x) => x.wants === "turn") ?? waiting.find((x) => x.wants === "result") ?? waiting[0]; return <button type="button" className="home-turn" disabled={opening} onClick={() => void openMatch(m.code)}><b>{m.wants === "turn" ? `Your turn vs ${m.vs}` : m.wants === "result" ? m.line : `Your round vs ${m.vs}`}</b><small>{opening ? "Opening…" : m.wants === "result" ? `Match vs ${m.vs} is over` : m.wants === "play" ? m.line : "Tap to play"}{waiting.length > 1 ? ` · ${waiting.length - 1} more` : ""}</small></button>; })()}
             {homeMenu === "main" && news && !plays[0] && !waiting[0] && wantsNews(roundsDone(save.rounds) > 0) && <div className="home-news"><button type="button" onClick={() => { newsSeen(); setNews(false); setWalk("again"); }}><b>New: swing tempos, TV camera, shot tracer</b><small>See what you can change</small></button><button type="button" aria-label="Not now" onClick={() => { newsSeen(); setNews(false); }}>×</button></div>}
@@ -1707,9 +1706,10 @@ export default function App() {
                   {art ? <CourseArt id={it.mark!} name={it.label} /> : (m || it.mark) && <ModeMark id={m ? m.id : it.mark!} size={m ? 42 : 34} />}
                   {pr >= 0 && <img className="pro-pic" src={PROS[pr].img} alt="" />}
                   {sc >= 0 && <SchoolMark i={sc} />}
-                  <span>{!art && it.label}{it.label === "Multiplayer" && waiting.length + friendAsks + plays.length > 0 && <i className="duel-badge" aria-label={`${waiting.length + friendAsks + plays.length} waiting on you`}>{waiting.length + friendAsks + plays.length}</i>}{more && <small>{it.tip}</small>}</span>
+                  <span>{!art && it.label}{it.label === "Multiplayer" && waiting.length + friendAsks + plays.length > 0 && <i className="duel-badge" aria-label={`${waiting.length + friendAsks + plays.length} waiting on you`}>{waiting.length + friendAsks + plays.length}</i>}{more && <small>{art ? awayCap(aw as AwayCourse) : it.tip}</small>}</span>
                 </button>; })}
             </nav>
+            {homeMenu === "away" && <p className="away-rules">Same clubs and swing as Newport. Each course keeps its own board, so nothing here changes your Newport records.</p>}
             {finishedScore && <button type="button" className="home-recap" onClick={() => setSheet("scorecard")} aria-label="View your last round's scorecard">
               {/Glow|Frozen|Daily|Horizon Golf|PGA Tour|Pro Tour|Sugar River/.test(finishedScore.model.label) && <img className="recap-seal" src="ngc-seal.png" alt="Newport Golf Club seal" width={56} height={56} />}
               <small>Last round · {finishedScore.model.label}</small>
