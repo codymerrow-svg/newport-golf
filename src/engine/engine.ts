@@ -849,7 +849,7 @@ export const PUTT_SPEED_SD = 0.022; // one-sigma speed error of a putt, before d
 export const PUTT_ANG_SD = 0.55; // one-sigma line error in degrees
 export const PUTT_DM: Record<string, number> = { Beginner: 0.5, Amateur: 0.8, Pro: 1.7, Tour: 2.1 };
 export const PUTT_CAP: Record<string, [number, number]> = { Beginner: [.28, 2.6], Amateur: [.22, 2.3], Pro: [.165, 2.05], Tour: [.11, 1.8] }; // the hole: 10, 8, 6 and 4 inches either side of the middle, drawn as the faint ring round a real-size hole; then the fastest ball (yd/s) that still drops over the middle. A real hole takes about 1.7
-export const PUTT_SNAP: Record<string, number> = { Beginner: 0.14, Amateur: 0.1, Pro: 0.06, Tour: 0.03 }; // meter/pad: error inside this share of the putt distance counts as perfect pace
+export const PUTT_SNAP: Record<string, number> = { Beginner: 0.154, Amateur: 0.11, Pro: 0.066, Tour: 0.033 }; // meter/pad: error inside this share of the putt distance counts as perfect pace
 /** How much harder a Play Away course bites back than its holes alone would. On Amateur it holds putts to Pro's numbers and widens full shots; on Pro it widens them a third as much. Home is 0. */
 let bite = 0; export const setBite = (b: number): void => { bite = b; };
 export const fullDm = (diff: string): number => (DIFF_DM[diff] ?? 1) * (diff === "Amateur" ? 1 + bite : diff === "Pro" ? 1 + bite / 3 : 1);

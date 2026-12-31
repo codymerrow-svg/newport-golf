@@ -235,8 +235,8 @@ export function versus(r: Road): [number, number] { const hs = r.results.length 
 /** One number for each skill and one overall, like a player card. Skill points move them most and gear adds a little. */
 export const rating = (rank: number): number => 50 + Math.round(rank * 4.5);
 export const overall = (r: Road): number => Math.min(99, Math.round(r.ranks.reduce((t, x) => t + rating(x), 0) / r.ranks.length + Object.keys(r.gear).length * .4));
-/** A rookie only hits it straight. New shots open as your overall goes up, and the power shot comes last. TO CHANGE ONE: edit its number. */
-export const SHOTS: readonly (readonly [string, number])[] = [["Fade", 60], ["Draw", 65], ["Punch", 70], ["High", 75], ["Power", 80]];
+/** A rookie only hits it straight. The punch comes first: it gets you out of trouble. New shots open as your overall goes up, and the power shot comes last. TO CHANGE ONE: edit its number. */
+export const SHOTS: readonly (readonly [string, number])[] = [["Punch", 55], ["Fade", 60], ["Draw", 65], ["High", 75], ["Power", 80]];
 export const shotNeed = (r: Road | null | undefined, shot: string): number => { const n = SHOTS.find((x) => x[0] === shot)?.[1] ?? 0; return r && overall(r) < n ? n : 0; };
 /** How hard a season is. Harder seasons pay more, count for more in the world ranking, and end with extra boxes. */
 export const LEVEL = [

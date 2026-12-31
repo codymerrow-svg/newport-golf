@@ -27,7 +27,7 @@
 :where(html:not(.classic)) .app.app :is(.dock-side, .nudge) { background: var(--desk) !important; border: 0 !important; border-radius: 0; color: #fff; } :where(html:not(.classic)) .app.app .dock-side small { color: #c7ccd6; }
 :where(html:not(.classic)) .app.app .hit { border-radius: 0; box-shadow: none; background: var(--gold); color: #090a0c; } :where(html:not(.classic)) .app.app .hit:active { transform: none; filter: brightness(.9); }
 :where(html:not(.classic)) .app.app .hit span { font: 400 28px/1.05 var(--tall); letter-spacing: .02em; } :where(html:not(.classic)) .app.app .dock-side b { font: 400 16px/1.25 var(--tall); letter-spacing: .01em; }
-:where(html:not(.classic)) .app.app :is(.dock, .dock-hit) { gap: 0; } :where(html:not(.classic)) .app.app .dock > .dock-side:first-child { border-right: 1px solid rgba(255, 255, 255, .16) !important; } :where(html:not(.classic)) .app.app .dock > .dock-side:last-child { border-left: 1px solid rgba(255, 255, 255, .16) !important; }
+:where(html:not(.classic)) .app.app :is(.dock, .dock-hit) { gap: 0; } :where(html:not(.classic)) .app.app .dock { background: var(--desk); } :where(html:not(.classic)) .app.app .dock > .dock-side:first-child { border-right: 1px solid rgba(255, 255, 255, .16) !important; } :where(html:not(.classic)) .app.app .dock > .dock-side:last-child { border-left: 1px solid rgba(255, 255, 255, .16) !important; }
 @media (orientation: portrait) {
   :where(html:not(.classic)) .app.app .dock { left: 0; right: 0; } :where(html:not(.classic)) .app.app .dock::after { content: ""; position: absolute; top: 100%; left: 0; right: 0; height: 160px; background: var(--desk); pointer-events: none; }
   :where(html:not(.classic)) .app.app .credits { color: #a9afba; }

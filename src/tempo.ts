@@ -5,7 +5,10 @@ export type Shot = "full" | "short" | "putt";
 const FULL: Record<string, number> = { Beginner: 0.4, Amateur: 0.333, Pro: 0.267, Tour: 0.233 }; // downswing, seconds
 const PUTT: Record<string, number> = { Beginner: 0.45, Amateur: 0.4, Pro: 0.35, Tour: 0.3 };
 /** Seconds either side of impact that still count as a pure strike. */
-export const WINDOW: Record<string, number> = { Beginner: 0.112, Amateur: 0.07, Pro: 0.042, Tour: 0.025 };
+export const WINDOW: Record<string, number> = { Beginner: 0.123, Amateur: 0.077, Pro: 0.046, Tour: 0.0275 };
+/** At the top: a stop within this share of the aimed power counts as right on it, and a miss is measured from the edge. */
+export const TOP: Record<string, number> = { Beginner: 0.035, Amateur: 0.025, Pro: 0.018, Tour: 0.012 };
+export const atTop = (p: number, aim: number, diff: string): number => { const e = p - aim, w = aim * (TOP[diff] ?? 0.018); return Math.abs(e) <= w ? aim : p - Math.sign(e) * w; };
 /** The three tempos measured most on tour, by frames of 30-a-second film from the first move to the top and from the top to the ball. Always 3 to 1, and 2 to 1 around the green. */
 export const PACES = { quick: [21, 7], medium: [24, 8], smooth: [27, 9] } as const; export type Pace = keyof typeof PACES | "level";
 export interface Tempo { back: number; down: number; ratio: number; }

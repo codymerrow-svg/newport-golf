@@ -276,7 +276,12 @@ export default function MapCanvas(p: Props) {
     const v = viewFit(), P = propsRef.current, { w, h: H, safeB, safeT } = sizeRef.current;
     if (w > H) return { ...v, cx: v.cx + w * 0.18 / v.s }; // sideways, the dock and meter fill the right half
     // Keep the flag under the top bar and the shot message below it (kept free even after the message fades, so the map never jumps), and the ball above the buttons (and the swing meter): slide first, shrink only if both can't fit.
-    const bar = document.querySelector<HTMLElement>(".hud"), strip = document.querySelector<HTMLElement>(".invite-strip")?.offsetHeight ?? 0, top = (strip ? strip + 6 : 0) + safeT + 8 + (bar?.offsetHeight ? Math.min(150, bar.offsetHeight) : 60) + 38 + (dist(P.ball.pos, P.h.tee) > 1 ? 80 : sizeRef.current.w < 350 ? 68 : 54), bot = H - safeB - (P.meter === "circle" ? (sizeRef.current.w < 375 || H < 620 ? 214 : 240) : P.meter ? 200 : 106);
+    // What stands above the buttons, in the same sizes as the tidy row in styles.css: the wind on the left, the round buttons on the right, the swing meter across the middle or below them.
+    const small = w < 375 || H < 620, base = w <= 345 ? 87 : 94, btn = small ? 44 : 48, edge = small ? 5 : 10, green = dist(P.ball.pos, P.h.cup) < 32, circle = P.meter === "circle", bars = !!P.meter && !circle;
+    const under = bars ? base + 90 : base, wind = green ? circle ? small ? 96 : 112 : small ? 126 : 142 : small ? bars ? 72 : 84 : 96, sides = bars ? btn : 2 * btn + 6, bx = w / 2 + (turn(P.ball.pos, turnOf())[0] - v.cx) * v.s;
+    const beside = bx < edge + wind + 26 ? under + wind : bx > w - edge - (bars ? 3 * btn + 12 : 2 * btn + 6) - 26 ? under + sides : 0, tall = Math.max(beside, circle ? base + (small ? 104 : 122) : bars ? base + 80 : base);
+    const box = Math.max(24, Math.min(56, 14 * v.s)); // room for the rest of the tee box behind the ball
+    const bar = document.querySelector<HTMLElement>(".hud"), strip = document.querySelector<HTMLElement>(".invite-strip")?.offsetHeight ?? 0, hud = bar?.offsetHeight ? Math.min(safeT + 150, bar.getBoundingClientRect().bottom) : safeT + 68, top = (strip ? strip + 6 : 0) + hud + 38 + (dist(P.ball.pos, P.h.tee) > 1 ? 72 : small ? 30 : 40), bot = H - safeB - tall - (green ? 26 : box);
     const at = turn(P.ball.pos, turnOf()), y = (q: Pt) => H / 2 - (q[1] - v.cy) * v.s, by = y(at), cy = y(P.h.cup), span = by - cy;
     if ((by <= bot && cy >= top) || span < 0) return v;
     if (span <= bot - top) { const to = by > bot ? bot : top + span; return { ...v, cy: v.cy - (by - to) / v.s }; }

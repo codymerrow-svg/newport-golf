@@ -882,3 +882,27 @@ html.ios-app :is(.setup, .home) { bottom: calc(-1 * var(--cut)); }
 .report label { display: grid; gap: 6px; font-weight: 700; } .report textarea { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 0; border-radius: 0; background: #fff; color: #14161a; font: 500 17px/1.4 Inter, system-ui, sans-serif; resize: none; } .report .primary { min-height: 58px; }
 .crash { position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: center; gap: 14px; max-width: 420px; margin: 0 auto; color: #fff; background: #0b0d10; } .crash h1 { margin: 0; font: 400 40px/1.1 "Anton TV", Impact, sans-serif; } .crash p { margin: 0 0 8px; font-size: 18px; } .crash button { min-height: 58px; border: 0; background: #26282e; color: #fff; font-size: 18px; font-weight: 700; } .crash .primary { background: #ffc531; color: #14161a; }
 .rp-send { position: sticky; bottom: -16px; margin: 0 -16px -16px; padding: 10px 16px calc(var(--safe-b, 0px) + 14px); background: #0b0d10; } .rp-send .primary { width: 100%; }
+
+/* A small white sweet spot at the top of the bar meter */
+.meter .mz.top { background: rgba(255,255,255,.5); top: -4px; bottom: -4px; } .meter .mk.tgt { width: 2.5px; } .meter .mk.imp { width: 3.3px; }
+
+/* Upright phones: one tidy row above the buttons. Wind on the left, the circle in the middle, the round buttons in a block on the right. MapCanvas keeps the tee box above all of it. */
+@media (orientation: portrait) {
+  .app { --btn: 48px; --edge: 10px; --base: 94px; --wd: 96px; }
+  .side { display: grid; grid-template-columns: var(--btn) var(--btn); gap: 6px; right: calc(var(--safe-r) + var(--edge)); } .app .side, .app.app:has(.shot-btn) .side { bottom: calc(var(--cut) + var(--base)); }
+  .app .side > .round { width: 100%; height: var(--btn); } .side > .round:last-child:nth-child(odd):not(:first-child) { grid-column: 1 / -1; } .round.aim-btn small { font-size: 11px; } .round.aim-btn { font-size: 14px; }
+  .app .wind-dial:not(.green-dial) { width: var(--wd); height: var(--wd); left: calc(var(--safe-l) + var(--edge)); } .app .wind-dial, .circle-on .wind-dial, .circle-on .wind-dial.over-meter { bottom: calc(var(--cut) + var(--base)); }
+  .app .meter.meter-circle { --mc: 122px; bottom: calc(var(--cut) + var(--base)); } .app .meter-circle:not(.taught.swinging-now, .mc-result) { --l: calc(var(--safe-l) + var(--edge) + var(--wd)); --r: calc(var(--safe-r) + var(--edge) + 2 * var(--btn) + 6px); left: calc(var(--l) + (100% - var(--l) - var(--r) - var(--mc)) / 2) !important; right: auto !important; width: var(--mc); padding: 0 !important; border-radius: 50% !important; }
+  .app .meter-circle:is(.taught.swinging-now:not(.coached), .mc-result) { left: calc(var(--safe-l) + var(--edge)) !important; right: calc(var(--safe-r) + var(--edge)) !important; } .app:has(> .taught.swinging-now, > .mc-result) > .side { visibility: hidden; }
+  .circle-on .pacebar, .circle-on .pacebar.pacebar { bottom: calc(var(--cut) + var(--base) + 2 * var(--btn) + 16px) !important; }
+  .bar-on .side { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: var(--btn); } .app.bar-on .side, .app.app.bar-on:has(.shot-btn) .side, .app.bar-on .wind-dial.over-meter { bottom: calc(var(--cut) + var(--base) + 90px); } .bar-on .side > .round:last-child:nth-child(odd):not(:first-child) { grid-column: auto; }
+  .app.bar-on:has(> .side) > .meter { left: calc(var(--safe-l) + var(--edge)); right: calc(var(--safe-r) + var(--edge)) !important; } .bar-on .pacebar { bottom: calc(var(--cut) + var(--base) + 90px + var(--btn) + 10px) !important; }
+  .app.app .dock-side.shot-btn { padding-top: 16px; } .app.app .shot-btn .shot-tab { left: 0; right: 0; top: 0; height: 17px; line-height: 17px; border-radius: 0; } .classic .app.app .shot-btn .shot-tab { border-radius: 15px 15px 0 0; }
+}
+@media (orientation: portrait) and (max-width: 374px), (orientation: portrait) and (max-height: 619px) { .app { --btn: 44px; --edge: 5px; --wd: 84px; } .app .meter.meter-circle { --mc: 104px; } .app.bar-on { --wd: 72px; } .side { gap: 4px; } }
+@media (orientation: portrait) and (max-width: 345px) { .app { --base: 87px; } }
+@media (orientation: portrait) { .classic .side > .round:last-child:nth-child(3) { border-radius: 24px; } }
+@media (orientation: portrait) { .app.circle-on:has(> .green-dial) { --wd: 112px; } }
+@media (orientation: portrait) and (max-width: 374px), (orientation: portrait) and (max-height: 619px) { .app.circle-on:has(> .green-dial) { --wd: 96px; } .app.circle-on .wind-dial.green-dial { width: 96px; height: 96px; left: calc(var(--safe-l) + var(--edge)); } }
+@media (orientation: portrait) { .app.bar-on:has(> .coached) .side { transform: translateY(-64px); } } /* the first-swing coach talks right above the bar */
+@media (orientation: portrait) { .app:has(> .mr-face) > .side { visibility: hidden; } } /* the clubface picture needs the room for those two seconds */

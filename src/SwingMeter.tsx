@@ -1,7 +1,7 @@
 // Classic 3-tap swing meter, timed to a real swing: tap 1 starts the backswing, tap 2 is the top, tap 3 on the yellow strip is impact.
 import { useEffect, useRef, useState } from "react";
 import { METER_TOL, MISS_START, headOf, PUTT_SCALE, strain, type HeadKind } from "./engine/engine";
-import { backPos, downPos, HI, LO, tempo, tempoText, WINDOW, type Shot } from "./tempo";
+import { backPos, downPos, HI, LO, tempo, tempoText, atTop, TOP, WINDOW, type Shot } from "./tempo";
 import { playBeat } from "./audio";
 import { meterLook, tempoPref, useMeterLook } from "./knows";
 import MeterCircle, { armAt, clockOf, puttArc, type Dial } from "./MeterCircle";
@@ -20,10 +20,11 @@ export default function SwingMeter({ taps, tapAt, diff, target, shot, feet, soun
   const look = useMeterLook();
   const slow = coach ? 2 : 1, beatOf = tempo(diff, shot, tempoPref()), back = beatOf.back * slow, down = beatOf.down * slow, win = slow * (WINDOW[diff] ?? 0.042) / (shot === "putt" ? 1 : strain(Math.round(Math.max(target, m.current.pPos) * 100))), tol = METER_TOL[diff] ?? 0.03;
   const tgt = shot === "putt" ? PUTT_SCALE : target;
+  const band = shot === "putt" ? 0 : tgt * (TOP[diff] ?? 0.018); // the sweet spot at the top
   const live = useRef({ onDone, back, down, tgt, win, tol, sound }); live.current = { onDone, back, down, tgt, win, tol, sound };
   const born = useRef(performance.now());
   const beat = (n: number) => { if (live.current.sound) playBeat(n); };
-  const finish = (acc: number, at: number) => { const m1 = Math.max(0, at - m.current.t1), p = m.current.pPos, read = tempoText((m.current.t1 - m.current.t0) / 1000, Math.max(0, (at - m.current.t1) / 1000), { back: live.current.back, down: live.current.down, ratio: 0 }); m.current = { phase: 0, t0: 0, t1: 0, pPos: 0, beat: 0 }; born.current = performance.now(); const L = live.current, t = m1 / 1000; live.current.onDone(p, acc, read, L.tgt, { a: downPos(L.down + L.win, L.down, p), b: downPos(Math.max(0, L.down - L.win), L.down, p), target: L.tgt, top: p, pos: downPos(t, L.down, p), ...(shot === "putt" ? { putt: feet ?? 20, scale: PUTT_SCALE } : {}) }); };
+  const finish = (acc: number, at: number) => { const m1 = Math.max(0, at - m.current.t1), p = m.current.pPos, read = tempoText((m.current.t1 - m.current.t0) / 1000, Math.max(0, (at - m.current.t1) / 1000), { back: live.current.back, down: live.current.down, ratio: 0 }); m.current = { phase: 0, t0: 0, t1: 0, pPos: 0, beat: 0 }; born.current = performance.now(); const L = live.current, t = m1 / 1000; live.current.onDone(shot === "putt" ? p : atTop(p, L.tgt, diff), acc, read, L.tgt, { a: downPos(L.down + L.win, L.down, p), b: downPos(Math.max(0, L.down - L.win), L.down, p), target: L.tgt, band, top: p, pos: downPos(t, L.down, p), ...(shot === "putt" ? { putt: feet ?? 20, scale: PUTT_SCALE } : {}) }); };
 
   const last = useRef(taps);
   useEffect(() => {
@@ -66,7 +67,7 @@ export default function SwingMeter({ taps, tapAt, diff, target, shot, feet, soun
   const at = s.phase === 2 ? 0 : tgt, near = s.phase === 1 ? pos >= tgt - .07 : s.phase === 2 && pos <= b, spot = pct(at);
   if (look === "circle") return <div className={"meter meter-circle" + (coach ? " coached" : "") + (coach && near ? " tap-now" : "") + (s.phase ? " swinging-now" : " resting") + (steps ? " taught" : "")} aria-live="polite">
     {coach && <div className="coach">{s.phase === 0 ? <p>First swing? Tap HIT<button type="button" onClick={onSkip}>Skip</button></p> : <p>{near ? "Tap now!" : s.phase === 1 ? "Wait for the white line…" : "Wait for the yellow…"}</p>}</div>}
-    <MeterCircle {...(shot === "putt" ? { putt: feet ?? 20, scale: PUTT_SCALE } : {})} a={a} b={b} target={tgt} top={s.phase === 2 ? s.pPos : undefined} pos={s.phase ? pos : undefined} ghost={ghost} />
+    <MeterCircle {...(shot === "putt" ? { putt: feet ?? 20, scale: PUTT_SCALE } : {})} a={a} b={b} band={band} target={tgt} top={s.phase === 2 ? s.pPos : undefined} pos={s.phase ? pos : undefined} ghost={ghost} />
     {steps && !coach && s.phase > 0 && <p className="meter-say"><b>{s.phase + 1}</b>{s.phase === 1 ? `Stop at ${clockOf(shot === "putt" ? puttArc(feet ?? 20) : armAt(tgt))}, the white line` : hint}</p>}
   </div>;
   return (
@@ -81,6 +82,7 @@ export default function SwingMeter({ taps, tapAt, diff, target, shot, feet, soun
         <div className="mz" style={{ left: pct(1.1) + "%", width: pct(HI) - pct(1.1) + "%", background: "rgba(235,50,45,.9)" }} />
         <div className="mz acc" style={{ left: pct(a) + "%", width: Math.max(0.6, pct(b) - pct(a)) + "%" }} />
         <div className="mk imp" style={{ left: pct(0) + "%" }} />
+        {band > 0 && <div className="mz top" style={{ left: pct(tgt - band) + "%", width: pct(tgt + band) - pct(tgt - band) + "%" }} />}
         <div className="mk tgt" style={{ left: pct(tgt) + "%" }} />
         {s.phase === 2 && <div className="mk set" style={{ left: pct(s.pPos) + "%" }} />}
         {s.phase > 0 && <div className="mk pos" style={{ left: pct(pos) + "%" }} />}
