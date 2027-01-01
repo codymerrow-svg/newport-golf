@@ -3,7 +3,7 @@
 import { mulberry, type HoleRec } from "../engine/engine";
 import { COLLEGES } from "./colleges";
 import { captain } from "./fifth";
-import { byId, hash, kid, KIDS, nameOf, type Board, type Road, type RoadEvent, type Row } from "./rules";
+import { byId, hash, kid, fieldLevel, nameOf, type Board, type Road, type RoadEvent, type Row } from "./rules";
 
 /** One finished team match. us and them: matches won. me: you won yours. by: how yours ended. */
 export interface NatMatch { yr: 4 | 5; rd: 1 | 2 | 3; foe: number; us: number; them: number; me: 0 | 1; by: string; }
@@ -40,7 +40,7 @@ export function standing(a: number[], b: number[], len: number): { up: number; l
 const say = (up: number): string => up ? `${Math.abs(up)} ${up > 0 ? "up" : "down"}` : "Tied";
 export function natBoard(r: Road, ev: RoadEvent, holes: HoleRec[], pars: number[]): Board {
   const b = natNow(r), rd = ev.nat!, yr = (ev.year ?? 4) as 4 | 5, len = LEN[rd], tie = b?.rounds[b.rd - 1]?.find((t) => t.you), school = meOf(r), foe = tie ? tie.a === school ? tie.b : tie.a : (school + 1) % COLLEGES.length, seed = hash(`${r.seed}${ev.id}`), thru = holes.slice(0, pars.length).findIndex((h) => h?.score == null), done = thru < 0 ? pars.length : thru;
-  const level = (s: number, i: number) => KIDS[ev.id] - (COLLEGES[s].stars - 2) * .05 - (i ? 0 : .1) - (s === school ? captain(r) : 0), shots = (s: number, i: number) => pars.map((p, k) => p + kid(seed, i + (s === school ? 0 : 10), k, level(s, i), p)), used = new Set<string>(), who = (s: number, i: number) => { let k = 0, n = nameOf(r, s, i); while (used.has(n)) n = nameOf(r, s, i, ++k); used.add(n); return n; };
+  const level = (s: number, i: number) => fieldLevel(r, ev) - (COLLEGES[s].stars - 2) * .05 - (i ? 0 : .1) - (s === school ? captain(r) : 0), shots = (s: number, i: number) => pars.map((p, k) => p + kid(seed, i + (s === school ? 0 : 10), k, level(s, i), p)), used = new Set<string>(), who = (s: number, i: number) => { let k = 0, n = nameOf(r, s, i); while (used.has(n)) n = nameOf(r, s, i, ++k); used.add(n); return n; };
   const card = shots(foe, 0), mine = holes.slice(0, done).map((h) => h.score as number), me = standing(mine, card, len), names = [0, 1, 2, 3, 4].map((i) => [i ? who(school, i) : "You", who(foe, i)]);
   const pairs = names.map(([name, other2], i): Pair => { if (!i) return { name, foe: other2, you: true, up: me.up, over: me.over, line: me.over ? me.by : done ? say(me.up) : "" }; const x = shots(school, i), y = shots(foe, i); let m = standing(me.over ? x : x.slice(0, done), me.over ? y : y.slice(0, done), len); if (me.over && !m.over) m = { ...m, over: true, up: kid(seed, i, 99, 0, 4) > 0 ? 1 : -1, by: "in extra holes" }; return { name, foe: other2, you: false, up: m.up, over: m.over, line: m.over ? m.by : done ? say(m.up) : "" }; });
   const us = pairs.filter((p) => p.over && p.up > 0).length, them = pairs.filter((p) => p.over && p.up < 0).length, line = me.over ? `${me.up > 0 ? "Won" : "Lost"} ${me.by}` : !done ? "Tied" : me.left ? say(me.up) : "Extra hole", at = (xs: number[]) => xs.slice(0, done).reduce((t, s, k) => t + s - pars[k], 0);

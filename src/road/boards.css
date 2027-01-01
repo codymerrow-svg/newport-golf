@@ -119,3 +119,4 @@ ol.nat-pairs { list-style: none; margin: 0; padding: 0; } .nat-pairs li, .hole-b
 .hole-board.duo .nat-score { background: none; } .tower.duo b:empty { background: rgba(11, 16, 34, .93); }
 @media (max-height: 640px) { .hole-board.duo .hb-foot { display: none; } .hole-board.duo .nat-pairs li { height: 37px; } .hole-board.duo .nat-score { padding-block: 4px; } }
 @media (max-height: 500px) { .hole-board.duo .nat-score, .hole-board.duo .hb-foot { display: none; } .hole-board.duo h2 { font-size: 46px !important; } .hole-board.duo .nat-pairs li { height: 31px; margin-top: 2px; } .hole-board.duo .nat-pairs li b { padding: 3px 8px; } }
+@media (max-width: 350px) { .nat-pairs li, .hole-board .nat-pairs li { padding: 0 10px; gap: 6px; grid-template-columns: minmax(0, 1fr) minmax(96px, auto) minmax(0, 1fr); } .nat-pairs li span, .hole-board .nat-pairs li span { font-size: 14.5px; letter-spacing: -.4px; } }
