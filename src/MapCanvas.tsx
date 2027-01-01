@@ -207,6 +207,14 @@ function between(a: Pose, b: Pose, m: number): Pose {
 }
 
 /** Does this picture fill the screen from here? Then nothing under it needs drawing. */
+/** Putting zoom steps. The last two are close-ups of the hole: 10 times, and as big as it goes. */
+export const PUTT_ZOOMS = [2.5, 3, 5, 10, 99], MAX_SCALE = 300;
+const closeUp = (s: number, z: number): number => z === 99 ? Math.max(MAX_SCALE, s * 16) : z >= 10 ? s * z : 0;
+/** The next step that looks different from this one: on a long putt the middle steps are all the same size, because the ball and the hole both stay in view. */
+export function nextZoom(z: number, feet: number, w: number, h: number): number {
+  const d = feet / 3, base = Math.min(w, h - 240) / Math.max(d * 1.5 + 14, 36), fit = Math.min((w / 2 - 34) / 3, (h / 2 - 120) / (d / 2 + 3)), size = (q: number) => closeUp(base, q) || Math.max(base, Math.min(base * q, fit));
+  for (let k = 1, i = PUTT_ZOOMS.indexOf(z); k <= PUTT_ZOOMS.length; k++) { const q = PUTT_ZOOMS[(i + k) % PUTT_ZOOMS.length]; if (Math.abs(size(q) / size(z) - 1) > .04) return q; } return PUTT_ZOOMS[0];
+}
 const covers = (l: Layer, v: View, a: number, W: number, H: number): boolean => Math.abs(l.a - a) < 1e-4 && Math.abs(l.v.cx - v.cx) * 2 * v.s <= W * (v.s / l.v.s - 1) + 1 && Math.abs(l.v.cy - v.cy) * 2 * v.s <= H * (v.s / l.v.s - 1) + 1;
 
 export default function MapCanvas(p: Props) {
@@ -283,6 +291,7 @@ export default function MapCanvas(p: Props) {
     const beside = bx < edge + wind + 26 ? under + wind : bx > w - edge - (bars ? 3 * btn + 12 : 2 * btn + 6) - 26 ? under + sides : 0, tall = Math.max(beside, circle ? base + (small ? 104 : 122) : bars ? base + 80 : base);
     const box = Math.max(24, Math.min(56, 14 * v.s)); // room for the rest of the tee box behind the ball
     const bar = document.querySelector<HTMLElement>(".hud"), strip = document.querySelector<HTMLElement>(".invite-strip")?.offsetHeight ?? 0, hud = bar?.offsetHeight ? Math.min(safeT + 150, bar.getBoundingClientRect().bottom) : safeT + 68, top = (strip ? strip + 6 : 0) + hud + 38 + (dist(P.ball.pos, P.h.tee) > 1 ? 72 : small ? 30 : 40), bot = H - safeB - tall - (green ? 26 : box);
+    if (green && v.cx === P.h.cup[0] && v.cy === P.h.cup[1] && closeUp(1, P.zoom ?? 1)) return { ...v, cy: v.cy + (top + (bot - top) * .42 - H / 2) / v.s };
     const at = turn(P.ball.pos, turnOf()), y = (q: Pt) => H / 2 - (q[1] - v.cy) * v.s, by = y(at), cy = y(P.h.cup), span = by - cy;
     if ((by <= bot && cy >= top) || span < 0) return v;
     if (span <= bot - top) { const to = by > bot ? bot : top + span; return { ...v, cy: v.cy - (by - to) / v.s }; }
@@ -300,7 +309,8 @@ export default function MapCanvas(p: Props) {
     const c = ball.pos, m: Pt = [(ball.pos[0] + h.cup[0]) / 2, (ball.pos[1] + h.cup[1]) / 2]; const f = Math.min(1, 0.4 * z); // zoom toward the ball
     // Zoom in, but never so far that the hole leaves the screen: fit ball and cup with a margin (dock + HUD).
     const fx = Math.abs(h.cup[0] - ball.pos[0]) / 2 + 3, fy = Math.abs(h.cup[1] - ball.pos[1]) / 2 + 3; const sFit = Math.min((w / 2 - 34) / fx, (H / 2 - 120) / fy);
-    const sz = Math.max(v.s, Math.min(v.s * z, sFit)); const ff = 0; void f; // centre between ball and cup so both stay on screen
+    const near = closeUp(v.s, z); if (near > sFit) return { cx: h.cup[0], cy: h.cup[1], s: near }; // too close for both: look at the hole (viewBase puts it clear of the bars)
+    const sz = Math.max(v.s, Math.min(near || v.s * z, sFit)); const ff = 0; void f; // centre between ball and cup so both stay on screen
     return { cx: m[0] + (c[0] - m[0]) * ff, cy: m[1] + (c[1] - m[1]) * ff + 36 / sz, s: sz };
   };
 
@@ -379,7 +389,7 @@ export default function MapCanvas(p: Props) {
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     let flowLive = false;
-    if (readMode === "flow") { const still = reduceMotion(); drawFlow(ctx, P.h.g, X, Y, v.s, W, H, still ? null : performance.now(), [P.ball.pos, P.h.cup], !!P.frozen); flowLive = !still && !document.hidden; }
+    if (readMode === "flow") { const still = reduceMotion(); drawFlow(ctx, P.h.g, X, Y, v.s, W, H, still ? null : performance.now(), [P.ball.pos, P.h.cup], !!P.frozen, toWorld(W / 2, H / 2)); flowLive = !still && !document.hidden; }
 
     const club = P.clubs[P.s.clubIdx]; const putt = club.id === "P"; const ball = P.ball;
     // past shots this hole

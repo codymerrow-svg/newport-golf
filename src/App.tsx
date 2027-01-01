@@ -53,7 +53,7 @@ import { SurveyPage } from "./SurveyPage";
 import { AFTER, markSurvey, surveyDone } from "./survey";
 import { previewsLeft, spendPreview } from "./previews";
 import { facePref, habitTip, knowsMeter, lesson, meterHole, missMix, noteTap, roundsDone, setFacePref, setTvPref, tvPref, lookPref, setLookPref, meterLook, useMeterLook, wantsCoach } from "./knows";
-import MapCanvas, { Flight, PuttReadMode } from "./MapCanvas";
+import MapCanvas, { Flight, nextZoom, PuttReadMode } from "./MapCanvas";
 import SwingMeter, { MeterResult, type Read } from "./SwingMeter";
 import { setBite, MAX_POWER, meterOutcome, METER_TOL, LIE_LABEL, styledAim, teeReason, type AimStyle } from "./engine/engine";
 import { ScorecardView, SGStrip } from "./ScorecardView";
@@ -115,7 +115,7 @@ const brief = (t: string): string => (t.match(/[^.!?]+[.!?]+/g) ?? [t]).map((x) 
 const ballLook = (color: string): CSSProperties => { const [a, p, b] = color.split("/"); return { background: p === "split" ? `linear-gradient(${a} 50%, ${b} 50%)` : p === "stripe" ? `linear-gradient(${a} 36%, ${b} 36% 64%, ${a} 64%)` : p === "dots" ? `radial-gradient(circle at 50% 50%, ${b} 14%, transparent 15%), radial-gradient(circle at 18% 24%, ${b} 13%, transparent 14%), radial-gradient(circle at 82% 24%, ${b} 13%, transparent 14%), radial-gradient(circle at 18% 78%, ${b} 13%, transparent 14%), radial-gradient(circle at 82% 78%, ${b} 13%, transparent 14%), ${a}` : p === "ring" ? `radial-gradient(circle, ${a} 30%, ${b} 31% 52%, ${a} 53%)` : a }; };
 const CREDITS = "Map data © OpenStreetMap contributors (ODbL) · Elevation: USGS 3DEP lidar · Weather: National Weather Service";
 /** The update number, for reports and the survey. */
-const UP = 108;
+const UP = 109;
 /** Opened from the Home Screen icon. */
 const isApp = () => typeof window !== "undefined" && (window.matchMedia?.("(display-mode: standalone)").matches || (navigator as unknown as { standalone?: boolean }).standalone === true);
 type Sheet = null | "offline" | "report" | "heads" | "survey" | "club" | "shot" | "menu" | "caddie" | "bag" | "career" | "scorecard" | "info" | "install" | "boards" | "invite" | "leaders" | "awards" | "ranks" | "away" | "map" | "major" | "friends" | "pass" | "h2h" | "duel" | "join" | "talk" | "band" | "week" | "coin" | "tracer" | "cup" | "cupnew" | "leaguenew" | "suggest";
@@ -239,7 +239,7 @@ export default function App() {
   const [cName, setCName] = useState(""); const [cPin, setCPin] = useState(""); const [cMsg, setCMsg] = useState(""); const [cBusy, setCBusy] = useState(false);
   const [dailyShare, setDailyShare] = useState<{ text: string; copied: boolean } | null>(null);
   const [openRound, setOpenRound] = useState<string | null>(null);
-  const [puttZoom, setPuttZoom] = useState(2.5); // putting zoom steps: 2.5x (default), 3x, 5x
+  const [puttZoom, setPuttZoom] = useState(2.5); // putting zoom: see PUTT_ZOOMS
   const [dropArm, setDropArm] = useState<{ hole: ReturnType<typeof holeCtx>; ball: ReturnType<typeof freshBall>; expiresAt: number } | null>(null);
   const [ballColor, setBallColor] = useState<string>(save.prefs.ball ?? "#ffffff");
   const doCareer = async (mode: "create" | "signin", as = cName, code = cPin): Promise<boolean> => {
@@ -326,6 +326,7 @@ export default function App() {
   const [s, setS] = useState<Setup>(() => resume && clubs[resume.setup.clubIdx] ? resume.setup : autoSetup(h, resume?.ball ?? freshBall(h), clubs, wind, diff));
   const [shape, setShape] = useState("Straight");
   const [boost, setBoost] = useState(false);
+  useEffect(() => { setPuttZoom((z) => Math.min(5, z)); }, [ball.pos[0], ball.pos[1], h.holeIdx]); // a close-up lasts for one putt, so the next one starts with the ball in view
   const [flight, setFlight] = useState<Flight | null>(null);
   const pending = useRef<ReturnType<typeof takeShot> | null>(null);
   const mateNext = useRef<ReturnType<typeof takeShot> | null>(null); // scramble: the partner's ball, when the team plays it
@@ -1164,7 +1165,7 @@ export default function App() {
       {flyAsk && !home && !flight && <SkipAsk yes={()=>{flyOff.current=roundId.current;try{localStorage.setItem('newport-fly-off',roundId.current)}catch{/* this visit only */}setFlyAsk(false)}} no={()=>setFlyAsk(false)}/>}
       {fly !== null && !flight && <Heritage hole={fly} tee={teeIdx} cup={dayGeos()[fly].center} geos={dayGeos()} onDone={() => setFly(null)} />}
       <MapCanvas tv={tv} h={h} ball={ball} clubs={clubs} s={s} wind={wind} diff={diff} shape={shape} boost={boost}
-        flight={flight} onImpact={onImpact} onFlightDone={onFlightDone} onAim={onAim} onPuttPreview={setDragPace} onLine={() => { if (haptics && typeof navigator.vibrate === "function") vibrate(14); else if (sfx) playLine(); }} showRead={showRead} peek={peeking} puttReadMode={puttReadMode} ballColor={duel ? DUEL_COLORS[duel.turn] : ballColor} tracer={tracerHex(duel && duel.seat !== undefined && duel.turn !== duel.seat ? duel.players[duel.turn].tr : pickedTracer())} still={locked} others={duel?.players.flatMap((p, i) => duel.by !== "own" && i !== duel.turn && p.ball && !(p.holes[duel.hole].score !== null) ? [{ pos: p.ball.pos, color: DUEL_COLORS[i], name: p.name }] : [])} onSide={roadEv || duel ? (l, slim) => { setTowerLeft(l); setTowerSlim(slim); } : undefined} night={night} frozen={frozen} zoom={putt ? puttZoom : 1} meter={(swingMode === "Meter") && (circle ? "circle" : true)} scenery={!home && !setupOpen} rain={cond.profileId === "light-rain"} gust={cond.gustMph} />
+        flight={flight} onImpact={onImpact} onFlightDone={onFlightDone} onAim={onAim} onPuttPreview={setDragPace} onLine={() => { if (haptics && typeof navigator.vibrate === "function") vibrate(14); else if (sfx) playLine(); }} showRead={showRead} peek={peeking} puttReadMode={puttReadMode} ballColor={duel ? DUEL_COLORS[duel.turn] : ballColor} tracer={tracerHex(duel && duel.seat !== undefined && duel.turn !== duel.seat ? duel.players[duel.turn].tr : pickedTracer())} still={locked} others={duel?.players.flatMap((p, i) => duel.by !== "own" && i !== duel.turn && p.ball && !(p.holes[duel.hole].score !== null) ? [{ pos: p.ball.pos, color: DUEL_COLORS[i], name: p.name }] : [])} onSide={roadEv || duel ? (l, slim) => { setTowerLeft(l); setTowerSlim(slim); } : undefined} night={night} frozen={frozen} zoom={!putt ? 1 : flight || ball.holed ? Math.min(5, puttZoom) : puttZoom} meter={(swingMode === "Meter") && (circle ? "circle" : true)} scenery={!home && !setupOpen} rain={cond.profileId === "light-rain"} gust={cond.gustMph} />
       {bravo && !home && <Celebrate c={bravo} sound={sfx} done={() => setBravo(null)} />}
 
       {crowdOn && !home && (pro >= 0 || maj || inv || roadEv?.big) && <Crowd m={crowdUp} burst={burst} sound={sfx} />}
@@ -1241,7 +1242,7 @@ export default function App() {
             setBall(nb); setS(ns); checkpoint(holeIdx, holes, nb, ns, h, cond); setChip({ text: nb.log[0].text, key: Date.now() }); setFoul({ n: 1, why: "Penalty drop", next: nextShot(nb.strokes + 1), key: Date.now() });
             if (duel) { const d: Duel = { ...duel, n: duel.n + 1, players: duel.players.map((p, i) => i === duel.turn ? { ...p, ball: nb } : p) }; setDuel(d); duelNow.current = d; if (d.code) { net.current.unsent = true; stash(d); void syncNow.current(); } } // the drop counts even if they switch matches now
           }}>{dropArmed ? "+1?" : "Drop"}</button>}
-        {putt && <button className="round zoom-btn" onClick={() => setPuttZoom((z) => z === 2.5 ? 3 : z === 3 ? 5 : 2.5)} aria-label={`Zoom: ${puttZoom}x. Tap to change`}>{puttZoom}×</button>}
+        {putt && <button className="round zoom-btn" onClick={() => setPuttZoom((z) => nextZoom(z, dist(ball.pos, h.cup) * 3, window.innerWidth, window.innerHeight))} aria-label={`Zoom: ${puttZoom === 99 ? "as close as it goes" : puttZoom + "x"}. Tap to change`}>{puttZoom === 99 ? "Max" : puttZoom + "×"}</button>}
       </div>}
 
       {flight && swingMode === "Meter" && meterMiss !== null && meterRead && !home && <MeterResult r={meterRead} face={!!face} />}

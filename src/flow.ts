@@ -2,7 +2,7 @@
 import { greenGrad, inPoly, type Geo, type Pt } from "./engine/engine";
 type F = (p: Pt) => number;
 type Streak = { pts: Pt[]; h: number; k: number; col: string }; // k: 0 almost flat, 1 very steep
-type Field = { gap: number; streaks: Streak[]; flat: Pt[] };
+type Field = { gap: number; at: string; streaks: Streak[]; flat: Pt[] };
 const N = 12, FLAT = .004;
 const STOPS: [number, number[]][] = [[0, [255, 255, 255]], [.01, [205, 240, 255]], [.02, [255, 226, 92]], [.032, [255, 146, 48]], [.048, [240, 52, 52]]];
 /** Streak color for a slope (0.02 is 2 feet of fall in 100). */
@@ -13,9 +13,9 @@ export function flowColor(m: number): number[] {
 const hash = (a: number, b: number) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
 const cache = new WeakMap<Geo, Field>();
 /** Where the streaks run. Worked out once per green and zoom level, then only moved. */
-export function flowField(g: Geo, gap: number): Field {
-  const had = cache.get(g); if (had && Math.abs(had.gap - gap) < .01) return had;
-  const unit = g.hole.src === undefined || g.hole.ice ? 1 : 1 / 3, bb = g.green.bb, streaks: Streak[] = [], flat: Pt[] = []; // night holes measure slope in feet per yard
+export function flowField(g: Geo, gap: number, box?: [number, number, number, number]): Field {
+  const at = box?.join() ?? "", had = cache.get(g); if (had && Math.abs(had.gap - gap) < .01 && had.at === at) return had;
+  const unit = g.hole.src === undefined || g.hole.ice ? 1 : 1 / 3, bb = box ? [Math.max(box[0], g.green.bb[0]), Math.max(box[1], g.green.bb[1]), Math.min(box[2], g.green.bb[2]), Math.min(box[3], g.green.bb[3])] : g.green.bb, streaks: Streak[] = [], flat: Pt[] = []; // night holes measure slope in feet per yard
   for (let i = Math.floor(bb[0] / gap); i <= bb[2] / gap; i++) for (let j = Math.floor(bb[1] / gap); j <= bb[3] / gap; j++) {
     const h = hash(i, j), p0: Pt = [(i + (j & 1 ? .5 : 0) + (h - .5) * .35) * gap, (j + (hash(j, i) - .5) * .35) * gap]; if (!inPoly(p0, g.green)) continue;
     const [a0, b0] = greenGrad(g, p0), m = Math.hypot(a0, b0) * unit; if (m < FLAT) { flat.push(p0); continue; }
@@ -23,11 +23,12 @@ export function flowField(g: Geo, gap: number): Field {
     for (let q = 0; q < N; q++) { const [a, b] = greenGrad(g, p), l = Math.hypot(a, b) || 1; p = [p[0] - a / l * run / N, p[1] - b / l * run / N]; pts.push(p); }
     streaks.push({ pts, h, k, col: flowColor(Math.round(m * 250) / 250).join(",") });
   }
-  const f = { gap, streaks, flat }; cache.set(g, f); return f;
+  const f = { gap, at, streaks, flat }; cache.set(g, f); return f;
 }
 /** Draws one frame. `now` in ms; null holds the streaks still (reduced motion). */
-export function drawFlow(c: CanvasRenderingContext2D, g: Geo, X: F, Y: F, vs: number, W: number, H: number, now: number | null, clear: Pt[], ice = false) {
-  const f = flowField(g, Math.max(.9, Math.round(330 / vs) / 10)), edge = ice ? "16,42,84" : "18,56,20", keep = clear.map((p) => [X(p), Y(p)]);
+export function drawFlow(c: CanvasRenderingContext2D, g: Geo, X: F, Y: F, vs: number, W: number, H: number, now: number | null, clear: Pt[], ice = false, mid?: Pt) {
+  const R0 = Math.ceil(Math.hypot(W, H) / 2 / vs + 2), close = vs > 75 && mid, mx = Math.round(mid?.[0] ?? 0), my = Math.round(mid?.[1] ?? 0); // a close-up only works out the ground in view
+  const f = close ? flowField(g, Math.round(5600 / vs) / 100, [mx - R0, my - R0, mx + R0, my + R0]) : flowField(g, Math.max(.9, Math.round(330 / vs) / 10)), edge = ice ? "16,42,84" : "18,56,20", keep = clear.map((p) => [X(p), Y(p)]);
   c.save(); c.beginPath(); for (const r of g.green.rings) r.forEach((p, i) => (i ? c.lineTo(X(p), Y(p)) : c.moveTo(X(p), Y(p)))); c.clip("evenodd");
   for (const p of f.flat) { const x = X(p), y = Y(p); c.fillStyle = `rgba(${edge},.35)`; c.beginPath(); c.arc(x, y, 3, 0, 6.283); c.fill(); c.fillStyle = "rgba(255,255,255,.9)"; c.beginPath(); c.arc(x, y, 1.9, 0, 6.283); c.fill(); }
   const inks = new Map<string, Path2D>(), ink = (k: string) => { let q = inks.get(k); if (!q) inks.set(k, q = new Path2D()); return q; }, step = (v: number) => (Math.round(v * 8) / 8).toFixed(3); // same-looking pieces are painted together, which keeps old phones quick
