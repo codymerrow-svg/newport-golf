@@ -119,7 +119,7 @@ const brief = (t: string): string => (t.match(/[^.!?]+[.!?]+/g) ?? [t]).map((x) 
 const ballLook = (color: string): CSSProperties => { const [a, p, b] = color.split("/"); return { background: p === "split" ? `linear-gradient(${a} 50%, ${b} 50%)` : p === "stripe" ? `linear-gradient(${a} 36%, ${b} 36% 64%, ${a} 64%)` : p === "dots" ? `radial-gradient(circle at 50% 50%, ${b} 14%, transparent 15%), radial-gradient(circle at 18% 24%, ${b} 13%, transparent 14%), radial-gradient(circle at 82% 24%, ${b} 13%, transparent 14%), radial-gradient(circle at 18% 78%, ${b} 13%, transparent 14%), radial-gradient(circle at 82% 78%, ${b} 13%, transparent 14%), ${a}` : p === "ring" ? `radial-gradient(circle, ${a} 30%, ${b} 31% 52%, ${a} 53%)` : a }; };
 const CREDITS = "Map data © OpenStreetMap contributors (ODbL) · Elevation: USGS 3DEP lidar · Weather: National Weather Service";
 /** The update number, for reports and the survey. */
-const UP = 120;
+const UP = 121;
 /** Opened from the Home Screen icon. */
 const isApp = () => typeof window !== "undefined" && (window.matchMedia?.("(display-mode: standalone)").matches || (navigator as unknown as { standalone?: boolean }).standalone === true);
 type Sheet = null | "offline" | "report" | "heads" | "survey" | "club" | "shot" | "menu" | "caddie" | "bag" | "career" | "scorecard" | "info" | "install" | "boards" | "invite" | "leaders" | "awards" | "ranks" | "away" | "map" | "major" | "friends" | "pass" | "h2h" | "duel" | "join" | "talk" | "band" | "week" | "coin" | "tracer" | "cup" | "cupnew" | "leaguenew" | "suggest";
@@ -246,7 +246,7 @@ export default function App() {
   const [cName, setCName] = useState(""); const [cPin, setCPin] = useState(""); const [cMsg, setCMsg] = useState(""); const [cBusy, setCBusy] = useState(false);
   const [dailyShare, setDailyShare] = useState<{ text: string; copied: boolean } | null>(null);
   const [openRound, setOpenRound] = useState<string | null>(null);
-  const [puttZoom, setPuttZoom] = useState(2.5); // putting zoom: see PUTT_ZOOMS
+  const [puttZoom, setPuttZoom] = useState(3); // putting zoom: see PUTT_ZOOMS
   const [dropArm, setDropArm] = useState<{ hole: ReturnType<typeof holeCtx>; ball: ReturnType<typeof freshBall>; expiresAt: number } | null>(null);
   const [ballColor, setBallColor] = useState<string>(save.prefs.ball ?? "#ffffff");
   const doCareer = async (mode: "create" | "signin", as = cName, code = cPin): Promise<boolean> => {
