@@ -55,7 +55,7 @@ function grain(kind: string): HTMLCanvasElement {
 }
 
 /** True when it drew the map; false for a course with no measured data. */
-export function drawLandscape(ctx: CanvasRenderingContext2D, g: Geo, X: Fn, Y: Fn, vs: number, W: number, H: number, ready: () => void): boolean {
+export function drawLandscape(ctx: CanvasRenderingContext2D, g: Geo, X: Fn, Y: Fn, vs: number, W: number, H: number, ready: () => void, /** Cutscenes stand the trees up themselves: leave them out here, and stretch the shadows this much for a low sun. */ low = 0): boolean {
   const L = land(g.w), T = landTrees(g.w); if (!L || !T) return false;
   if (L.patch) { drawPatch(ctx, g, X, Y, vs, W, H, groundImage(ready, L.img)); return true; }
   // one straight-line transform takes course yards to screen pixels
@@ -111,8 +111,9 @@ export function drawLandscape(ctx: CanvasRenderingContext2D, g: Geo, X: Fn, Y: F
   const S = getSprites(), FS = L.look ? fallSprites() : [], seen: number[] = [], sx: number[] = [], sy: number[] = [], m = 14 * vs;
   for (let i = 0; i < T.n; i++) { if (T.r[i] <= 0) continue; const x = o[0] + T.x[i] * a + T.y[i] * c, y = o[1] + T.x[i] * b + T.y[i] * d; if (x < -m || y < -m || x > W + m || y > H + m) continue; seen.push(i); sx[i] = x; sy[i] = y; }
   ctx.fillStyle = "rgba(14,30,14,.3)"; ctx.beginPath();
-  for (const i of seen) { const r = T.r[i] * vs, k = Math.min(9, T.h[i] * 0.34) * vs; ctx.moveTo(sx[i] + k + r, sy[i] + k * 0.75); ctx.arc(sx[i] + k, sy[i] + k * 0.75, r * 0.95, 0, 6.2832); }
+  for (const i of seen) { const r = T.r[i] * vs, k = Math.min(9, T.h[i] * 0.34) * vs * (low || 1); ctx.moveTo(sx[i] + k + r, sy[i] + k * 0.75); ctx.arc(sx[i] + k, sy[i] + k * 0.75, r * 0.95, 0, 6.2832); }
   ctx.fill("nonzero");
+  if (low) return true;
   seen.sort((p, q) => T.h[p] - T.h[q]);
   for (const i of seen) { const r = T.r[i] * vs * 1.08, v = (i * 7 + Math.round(T.x[i])) & 3; ctx.drawImage((L.look && (!T.pine[i] || i % 3) ? FS : T.pine[i] ? S.pine : L.bloom && T.h[i] < 8 && i % 4 ? S.bloom : S.leaf)[L.look && (!T.pine[i] || i % 3) ? (i * 5 + Math.floor(T.x[i] / 26) + Math.floor(T.y[i] / 31)) % 6 : v], sx[i] - r, sy[i] - r, r * 2, r * 2); }
   // white out-of-bounds stakes

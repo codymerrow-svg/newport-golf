@@ -195,6 +195,17 @@ export function playReaction(kind: "roar" | "cheer" | "groan", big: number) {
   });
 }
 
+/** The sound under a cutscene: wind and birds at dawn, or a crowd. Returns how to stop it. */
+export function playFilm(kind: "dawn" | "crowd" | "dusk"): () => void {
+  let stop = () => {}; play((ctx) => {
+    const t = ctx.currentTime, v = voices(ctx, kind === "crowd" ? 520 : 260, kind === "crowd" ? 0.6 : 0.35), loud = kind === "crowd" ? 0.05 : 0.028; v.g.gain.setValueAtTime(0.0001, t); v.g.gain.linearRampToValueAtTime(loud, t + 1.1); v.src.start(t, Math.random() * 2);
+    const bird = () => { if (ctx.state !== "running") return; const f = 2600 + Math.random() * 1500, n = 2 + Math.floor(Math.random() * 3); for (let i = 0; i < n; i++) tone(ctx, ctx.currentTime + i * .13, .08, f * (1 + (i % 2) * .16), f * .86, .012 + Math.random() * .01); }, timer = kind === "dawn" ? window.setInterval(bird, 900) : 0;
+    stop = () => { window.clearInterval(timer); try { const n = ctx.currentTime; v.g.gain.cancelScheduledValues(n); v.g.gain.setValueAtTime(loud, n); v.g.gain.linearRampToValueAtTime(0.0001, n + 0.5); v.src.stop(n + 0.55); } catch { /* already gone */ } };
+  }, true); return () => stop();
+}
+/** One low hit, as the title lands. */
+export function playHit() { play((ctx) => { const t = ctx.currentTime; tone(ctx, t, 1.5, 74, 36, 0.24); tone(ctx, t, .7, 148, 60, 0.09, "triangle"); texture(ctx, t, .3, 420, 0.07); }, true); }
+
 /** A soft tick when the aim line finds the hole, for phones that can't buzz. */
 export function playLine() { play((ctx) => { tone(ctx, ctx.currentTime, .03, 1250, 900, .05, "triangle"); }, true); }
 

@@ -6,6 +6,8 @@ import {bonus, routes, schools, schoolBag, standings} from "./bonus28";
 import {PROS, proBag, tourPro} from "./tour";
 import { tourBoard, tourEvent, tourLine, type TourBoard } from "./tourfield";
 import { TourStrip, TourTable } from "./TourBoard";
+import Film, { type FilmSpec } from "./road/Film";
+import { cutAt, filmsOn, lastPage as filmFinish, isMajor, keepFilms, liveBoard, opening as filmOpening, roarAt, walkLine } from "./road/sunday";
 import { backLine, HoleBoard, Tower, wordFor, type Between } from "./road/Boards";
 import { worldName, worldSky } from "./patch-draw";
 import { ShotFace, ShotPick } from "./ShotPick";
@@ -117,7 +119,7 @@ const brief = (t: string): string => (t.match(/[^.!?]+[.!?]+/g) ?? [t]).map((x) 
 const ballLook = (color: string): CSSProperties => { const [a, p, b] = color.split("/"); return { background: p === "split" ? `linear-gradient(${a} 50%, ${b} 50%)` : p === "stripe" ? `linear-gradient(${a} 36%, ${b} 36% 64%, ${a} 64%)` : p === "dots" ? `radial-gradient(circle at 50% 50%, ${b} 14%, transparent 15%), radial-gradient(circle at 18% 24%, ${b} 13%, transparent 14%), radial-gradient(circle at 82% 24%, ${b} 13%, transparent 14%), radial-gradient(circle at 18% 78%, ${b} 13%, transparent 14%), radial-gradient(circle at 82% 78%, ${b} 13%, transparent 14%), ${a}` : p === "ring" ? `radial-gradient(circle, ${a} 30%, ${b} 31% 52%, ${a} 53%)` : a }; };
 const CREDITS = "Map data © OpenStreetMap contributors (ODbL) · Elevation: USGS 3DEP lidar · Weather: National Weather Service";
 /** The update number, for reports and the survey. */
-const UP = 115;
+const UP = 116;
 /** Opened from the Home Screen icon. */
 const isApp = () => typeof window !== "undefined" && (window.matchMedia?.("(display-mode: standalone)").matches || (navigator as unknown as { standalone?: boolean }).standalone === true);
 type Sheet = null | "offline" | "report" | "heads" | "survey" | "club" | "shot" | "menu" | "caddie" | "bag" | "career" | "scorecard" | "info" | "install" | "boards" | "invite" | "leaders" | "awards" | "ranks" | "away" | "map" | "major" | "friends" | "pass" | "h2h" | "duel" | "join" | "talk" | "band" | "week" | "coin" | "tracer" | "cup" | "cupnew" | "leaguenew" | "suggest";
@@ -198,6 +200,7 @@ export default function App() {
   const pickCaddie = (id: CaddieId) => { setCaddie(id); try { localStorage.setItem("newport-caddie", id); } catch { /* optional */ } };
   const [calls, setCalls] = useState<boolean>(() => { try { return localStorage.getItem("newport-announcer") !== "off"; } catch { return true; } });
   useEffect(() => { if (calls) warmBooth(); }, [calls]);
+  const [film, setFilm] = useState<(FilmSpec & { then: () => void }) | null>(null), [films, setFilms] = useState(filmsOn), cutSeen = useRef<{ k: number; who: string } | null>(null), walked = useRef(""), hushed = useRef(false);
   const [crowdOn, setCrowdOn] = useState<boolean>(() => { try { return localStorage.getItem("newport-crowd") !== "off"; } catch { return true; } });
   const pickCrowd = (on: boolean) => { setCrowdOn(on); try { localStorage.setItem("newport-crowd", on ? "on" : "off"); } catch { /* optional */ } };
   const roared = useRef(0);
@@ -471,7 +474,7 @@ export default function App() {
     if (mate && !useMate) out.note += ` ${shortNames(inv!.ids)[0]}'s wasn't better.`;
   };
   const shotInput = (setup: Setup, bag = clubs) => ({ h, ball, clubs: bag, s: setup, shape, boost: false, wind, diff, gimme, golfer, awardHoleXp: !daily && !away && !duel, puttSkill: roadMe?.putt });
-  const flightOf = (r: ReturnType<typeof takeShot>["r"]) => { const d1 = r.putt ? 0 : 0.9 + r.carry / 170; const rollYd = r.roll ? r.roll.reduce((a, q, i, arr) => a + (i ? dist(arr[i - 1], q) : 0), 0) : dist(r.land, r.end); return { r, t0: performance.now(), d1, d2: r.putt ? rollTime(rollLine(r.path ?? [], r.holed)) : 0.65 + rollYd / 35 }; };
+  const flightOf = (r: ReturnType<typeof takeShot>["r"]) => { const d1 = r.putt ? 0 : 0.9 + r.carry / 170; const rollYd = r.roll ? r.roll.reduce((a, q, i, arr) => a + (i ? dist(arr[i - 1], q) : 0), 0) : dist(r.land, r.end); return { r, t0: performance.now(), d1, d2: r.putt ? rollTime(rollLine(r.path ?? [], r.holed)) * (hushed.current ? 1.5 : 1) : 0.65 + rollYd / 35 }; };
   useEffect(() => { countOld(completedRounds(save.rounds).map((c) => ({ holes: c.r.holes, pars: c.model.holes.map((x) => x.par), nos: c.model.holes.map((x) => x.n) }))); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- once, for rounds from before call signs
   /** What was on screen, for a bug report. */
   const reportWhere = () => ({ up: UP, home: home ? homeMenu : "", round: roundId.current, seed: String(seed), hole: h.g.hole.n, at: holeIdx, tee: teeIdx, diff, swing: swingMode, meter: meterLook(), strokes: ball.strokes, lie: ball.lie, pos: ball.pos.map((x) => Math.round(x * 10) / 10), aim: s.aim.map((x) => Math.round(x * 10) / 10), club: club.id, power: s.power, feet: Math.round(s.puttFt), wind: Math.round(wind.mph), card: holes.slice(0, 18).map((x) => x.score) });
@@ -650,7 +653,7 @@ export default function App() {
   const goal = challenge ? progress(gameId,holes,roundLayout().map(g=>g.par)) : "";
   const vsState = vs ? versusState(vs, seed, holes, roundLayout()) : null;
   const coursePar = (venue = inv?.venue ?? "") => venue ? awayCourse(venue)!.par : dayGeos().reduce((t, g) => t + g.hole.par, 0);
-  const tourNow = useMemo(() => roadEv && road && !finishedScore ? asTour(roadBoard(road, roadEv, holes, getGeos().map((g) => g.hole.par))) : pro >= 0 && !finishedScore ? tourBoard(roundId.current, pro, DIFFS.indexOf(diff), holes, getGeos().map((g) => g.hole.par)) : null, [holes, finishedScore, diff, pro, road, roundId.current]); // eslint-disable-line react-hooks/exhaustive-deps
+  const tourNow = useMemo(() => roadEv && road && !finishedScore ? liveBoard(road, roadEv, holes, getGeos().map((g) => g.hole.par), ball.holed ? 9 : ball.strokes, cutSeen.current?.k === holeIdx ? cutSeen.current.who : "") : pro >= 0 && !finishedScore ? tourBoard(roundId.current, pro, DIFFS.indexOf(diff), holes, getGeos().map((g) => g.hole.par)) : null, [holes, finishedScore, diff, pro, road, roundId.current, ball.strokes, ball.holed, film]); // eslint-disable-line react-hooks/exhaustive-deps
   const majNow = useMemo(() => { const st = maj ? loadMajor() : null; return maj && st?.tag === maj.tag ? majorBoard(st, finishedScore ? undefined : { round: maj.round, holes }) : null; }, [holes, finishedScore, roundId.current]); // eslint-disable-line react-hooks/exhaustive-deps
   const invState = inv ? inviteState(inv, seed, holes, roundLayout(), coursePar()) : null;
   // The stadium pulse: only in PGA Tour rounds, the Rosinwood Invitational and the Celebrity Invitational.
@@ -767,7 +770,7 @@ export default function App() {
         setFinishedScore({ id: roundId.current, date, tee: teeIdx, diff, mixed: (full18 || awayPost) && mixed, eligible: (full18 || awayPost) && !mixed, again: roundId.current, ev: event && !daily ? event as Event : null, model: scorecard(nh, roundLayout(), roundLabel) });
         postingRound.current = null;
         setScoreName(myName.trim()); setPosting("idle");
-        if (roadEv) { const id = roundId.current; setTimeout(() => { if (roundId.current === id) roadHome(); }, roared.current > Date.now() - 2500 ? 2300 : 1300); }
+        if (roadEv) { const id = roundId.current, wait = roared.current > Date.now() - 2500 ? 2300 : 1300, pars = getGeos().map((g) => g.hole.par), last = films && isMajor(roadEv) && road ? { kind: "end" as const, g: h.g, cup: h.cup, course: roadEv.course, event: roadEv.name, x: filmFinish(road, roadEv, nh, pars), then: roadHome } : null; setTimeout(() => { if (roundId.current === id) { if (last) setFilm(last); else roadHome(); } }, wait); }
         else if (roared.current > Date.now() - 2500) { const id = roundId.current; setTimeout(() => { if (roundId.current === id) setSheet((c) => c ?? "scorecard"); }, 1900); } // let the crowd have its moment
         else setSheet("scorecard");
         const tp = toRoundPar(nh); let place = 0, stand: Standing | null = null, said = "", openedNow = "";
@@ -928,7 +931,8 @@ export default function App() {
     if (ev.course !== "newport") { setRoadBusy("Getting the course ready"); try { await loadAway(ev.course); } catch { setRoadBusy(""); setChip({ text: "That course didn't load. Check your signal and try again.", key: Date.now() }); return; } setRoadBusy(""); }
     startQuick(18, false); if (!teeOffAway(r)) return; setRoadOpen(false); setRoadLast(null); setHome(false);
     setIntro(false); setHoles(emptyHoles().slice(0, r.order.length)); roundId.current = id + Math.random().toString(36).slice(2); setSeed(Math.floor(Math.random() * 1e9)); setBall(freshBall(holeCtx(0, ev.tee)));
-    setChip({ text: ev.nat ? `${ev.name}. Take fewer strokes than ${roadBoard(road, ev, [], []).mate.name} to win a hole.` : `${ev.name}. ${ev.field} players, ${TEES[ev.tee]} tees. Every shot uses the swing meter.`, key: Date.now() });
+    cutSeen.current = null; walked.current = ""; const tell = () => setChip({ text: ev.nat ? `${ev.name}. Take fewer strokes than ${roadBoard(road, ev, [], []).mate.name} to win a hole.` : `${ev.name}. ${ev.field} players, ${TEES[ev.tee]} tees. Every shot uses the swing meter.`, key: Date.now() });
+    if (ev.big && !ev.nat && films) { const gs = getGeos(), k = cIdx(r.order.length - 1), q = holeCtx(k, ev.tee); setFilm({ kind: "open", g: gs[k], cup: q.cup, course: ev.course, x: filmOpening(road, ev, ev.course === "newport" ? "Newport Golf Club" : awayCourse(ev.course)?.name ?? ev.name), then: tell }); } else tell();
   };
   const nextMajor = () => { const st = loadMajor(), b = st && majorBoard(st); if (st && b && b.next !== null) { setHome(false); setHomeMenu("main"); startMajor(st.tag, b.next); } else { setHome(true); setSheet("major"); } };
   const seasonOf = (v: Invite) => { const far = v.venue ? celebRounds() : [], card = far.find((r) => invite(r.id)?.season?.tag === v.season?.tag); return seasonState(v, v.venue ? far : save.rounds, v.venue ? (card?.pars ?? []).map((par, k) => ({ n: k + 1, par })) : dayGeos().map((g) => ({ n: g.hole.n, par: g.hole.par })), coursePar(v.venue)); };
@@ -1154,6 +1158,10 @@ export default function App() {
   const begun = !home && !setupOpen && !theirs && (ball.strokes > 0 || holes.some((x) => x.score !== null)), allDone = duel ? duel.done || imIn(duel) : !!finishedScore;
   useEffect(() => { const id = duel?.id ?? roundId.current, mode = modeOf(id, { week: !!duel?.week && !cupIn, cup: !!cupIn }); if (allDone && !home) countRound("f", id, mode, false); else if (begun) countRound("s", id, mode, golfer.xp === 0 && roundsDone(save.rounds) === 0); }, [begun, allDone, home]); // eslint-disable-line react-hooks/exhaustive-deps
   const quiet: Moment = { level: 0, why: "" }, nat = roadEv?.nat && tourNow?.m && !ball.holed && !finishedScore ? tourNow.m : null, crowd = nat && crowdOn && !setupOpen && !home ? matchMoment(nat, holeIdx, look.putt, look.feet, look.strokes) : stakes && crowdOn && !setupOpen && !home && !intro ? crowdMoment(stakes, look) : quiet, crowdUp = sheet || hudOpen ? quiet : crowd;
+  // The majors on television: a putt to win goes quiet and rolls in slow motion, roars come from the hole ahead, and there's a walk up the last.
+  const bigDay = films && isMajor(roadEv) && !home && !setupOpen && !finishedScore && !!road, hush = bigDay && crowd.level === 3 && look.putt; hushed.current = hush;
+  useEffect(() => { if (!bigDay || film || flight || ball.holed || holeIdx !== holesInRound - 1 || ball.lie !== "green" || walked.current === roundId.current) return; walked.current = roundId.current; const t = setTimeout(() => setFilm({ kind: "walk", g: h.g, cup: h.cup, course: roadEv!.course, line: walkLine(roadBoard(road!, roadEv!, holes, getGeos().map((g) => g.hole.par))), then: () => {} }), 500); return () => clearTimeout(t); }, [bigDay, ball, flight, holeIdx]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!bigDay || film || !crowdOn || ball.strokes || cutSeen.current?.k === holeIdx) return; const n = roarAt(road!, roadEv!, holes, getGeos().map((g) => g.hole.par)); if (!n) return; const t = setTimeout(() => { if (sfx) playReaction(n, 2); setChip({ text: n === "roar" ? "A roar from the hole ahead. Somebody did something big." : "Cheers from the hole ahead.", key: Date.now() }); }, 2600); return () => clearTimeout(t); }, [bigDay, holeIdx, !!film]); // eslint-disable-line react-hooks/exhaustive-deps
   const cheer = (out: ReturnType<typeof takeShot>) => {
     if (!(stakes || nat) || !crowdOn) return; const toPar = out.ball.strokes - h.par, end = !!stakes && stakes.left === 1 && stakes.last;
     const x = reaction(crowd.level, { holed: out.holed, toPar, score: out.ball.strokes, putt: !!out.r.putt, lie: out.r.lie, feet: dist(out.r.final, h.cup) * 3, penalty: out.r.penalty, won: nat ? out.holed && crowd.why === "Putt to win the match" : end && stakes!.even + toPar <= 0 });
@@ -1166,7 +1174,7 @@ export default function App() {
   useEffect(() => { if (!chip || inCard) return; const t = setTimeout(() => setChip(null), chip.why || chip.call ? 6500 : 4500); return () => clearTimeout(t); }, [chip, inCard]);
   if (islandOpen) return <Suspense fallback={<div className="app" role="status" />}><IslandGreen clubs={bagToClubs(prof.bag)} tee={teeIdx} diff={diff} swingMode={swingMode} sfx={sfx} haptics={haptics} golfer={golfer} name={myName} ballColor={ballColor} steps={!knows} close={() => setIslandOpen(false)} /></Suspense>;
   return (
-    <div className={(home && !setupOpen ? "app is-home" : "app") + (towerSlim ? " tower-slim" : "") + (duel && !home && sheet === "duel" ? " is-done" : "") + (away && !home ? " away-on" : "") + (roadEv && !home && !setupOpen ? " road-on" : "") + (hudOpen ? " hud-open" : "") + (meterActive ? " map-lock" : "") + (swingMode === "Meter" && !circle ? " bar-on" : "") + (circle && swingMode === "Meter" ? " circle-on" : "") + (crowdUp.level ? ` crowd-${crowdUp.level}` : "") + (burst && burst.kind === "roar" && !home ? ` roar-${burst.key % 2}` : "") + (finishedScore && (sheet === "scorecard" || sheet === "awards") ? " is-done" : "")} style={away && !home ? { "--c1": roadHue?.c1 ?? away.course.c1, "--c2": roadHue ? shade(roadHue.c1, 1.45) : away.course.c2, "--ink": roadHue ? "#ffffff" : away.course.ink, "--hi": away.course.hi, "--bf": away.course.font } as CSSProperties : undefined}>
+    <div className={(home && !setupOpen ? "app is-home" : "app") + (towerSlim ? " tower-slim" : "") + (duel && !home && sheet === "duel" ? " is-done" : "") + (away && !home ? " away-on" : "") + (roadEv && !home && !setupOpen ? " road-on" : "") + (hudOpen ? " hud-open" : "") + (meterActive ? " map-lock" : "") + (swingMode === "Meter" && !circle ? " bar-on" : "") + (circle && swingMode === "Meter" ? " circle-on" : "") + (crowdUp.level ? ` crowd-${crowdUp.level}` : "") + (hush && !sheet ? " hush" : "") + (burst && burst.kind === "roar" && !home ? ` roar-${burst.key % 2}` : "") + (finishedScore && (sheet === "scorecard" || sheet === "awards") ? " is-done" : "")} style={away && !home ? { "--c1": roadHue?.c1 ?? away.course.c1, "--c2": roadHue ? shade(roadHue.c1, 1.45) : away.course.c2, "--ink": roadHue ? "#ffffff" : away.course.ink, "--hi": away.course.hi, "--bf": away.course.font } as CSSProperties : undefined}>
       {teeSheet && <iframe className="tee-sheet" src="./teesheet.html" title="Newport Tee Sheet Simulator"/>}
       {rangeOpen && <Suspense fallback={<div role="status">Loading range…</div>}><SmashRange close={()=>setRangeOpen(false)}/></Suspense>}
       {intro && !flight && !night && !away && <Heritage hole={courseHoleIdx} tee={teeIdx} cup={h.cup} onDone={(ended)=>{setIntro(false);if(!ended && holeIdx<holesInRound-1)setFlyAsk(true)}}/>}
@@ -1306,7 +1314,8 @@ export default function App() {
       {home && !sheet && !roadOpen && signsOn() && freshCards().length > 1 && <CardsWon ids={freshCards()} see={() => { sawAll(); setSheet("band"); }} close={() => { sawAll(); setSigns((n) => n + 1); }} />}
       {home && !sheet && !roadOpen && signsOn() && freshCards().length === 1 && <CardWin key={freshCards()[0]} n={freshCards()[0]} use={() => { setMySign({ ...mySign(), c: freshCards()[0] }); sawCard(); setSigns((n) => n + 1); }} close={() => { sawCard(); setSigns((n) => n + 1); }} />}
       {duel && cover && !home && !setupOpen && (duel.week && meKey ? <WeekCover picked={pickedUp.current} cup={cupIn && { name: cupIn.name, course: duel.course, shut: over(cupIn) }} rows={weekRows ?? []} me={meKey} week={duel.week} hole={roundLayout()[cover.prev ?? 0]} made={duel.players[0].holes[cover.prev ?? 0].score ?? 0} next={roundLayout()[duel.hole].n} ready={() => { setCover(null); setChip(null); }} /> : cover.lobby ? <DuelLobby d={duel} ready={() => setCover(null)} /> : <DuelCover picked={pickedUp.current} d={duel} layout={roundLayout()} prev={cover.prev} dist={fmtDist(toPin, onGreen)} ready={() => { setCover(null); setChip(null); }} />)}
-      {between && !home && <HoleBoard x={between} done={() => { setBetween(null); const go = betweenGo.current; betweenGo.current = null; go?.(); }} />}
+      {film && <Film s={film} sound={sfx} done={() => { const f = film; setFilm(null); f.then(); }} />}
+      {between && !home && <HoleBoard x={between} done={() => { setBetween(null); const go = betweenGo.current; betweenGo.current = null; const c = films && road && roadEv ? cutAt(road, roadEv, holes, getGeos().map((g) => g.hole.par)) : null; if (c) { cutSeen.current = { k: c.k, who: c.who }; const k = cIdx(c.k), q = holeCtx(k, roadEv!.tee); setFilm({ kind: "cut", g: getGeos()[k], cup: q.cup, course: roadEv!.course, x: c, n: getGeos()[k].hole.n, then: () => go?.() }); } else go?.(); }} />}
 
       {/* one sheet at a time */}
       {sheet && <div className="scrim" onClick={() => { if (sheet !== "duel") setSheet(null); }} />}
@@ -1505,6 +1514,7 @@ export default function App() {
           <Sec title="Sound and vibration" color="#ff7eb6">
             <Tile icon="sound" name="Sound" say="Swings, landings and the cup" on={sfx} set={(x) => { if (x) unlockSound(); setSfx(x); }} />
             <Tile icon="music" name="Menu music" say="Plays in the menus, never on a hole" on={tunes && sfx} off={!sfx} set={(x) => { unlockSound(); setTunes(x); setMusicPref(x); }} />
+            <Tile icon="film" name="Cutscenes" say="The opening before big Road to the Tour events, and live coverage of the majors" on={films} set={(x) => { setFilms(x); keepFilms(x); }} />
             <Tile icon="crowd" name="Stadium crowd" say="Noise builds on big shots in Pro Tour rounds and the invitationals" on={crowdOn} set={pickCrowd} />
             {typeof navigator.vibrate === "function" ? <Tile icon="buzz" name="Vibration" say="A buzz on impact" on={haptics} set={setHaptics} /> : <Tile icon="buzz" name="Vibration" say="iPhones don't allow it on websites" on={false} off set={() => {}} />}
             {sfx && <><button type="button" className="sound-test" onClick={() => { unlockSound(); playTest(); setTimeout(() => setSoundSay(soundRunning() ? "Playing now. If you hear nothing, turn off silent mode and turn the volume up." : "Your phone is holding the sound back. Close the game fully and open it again."), 500); }}>Play a test sound</button>{soundSay && <p className="muted small" role="status">{soundSay}</p>}</>}</Sec>
