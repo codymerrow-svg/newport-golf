@@ -33,6 +33,8 @@ import { CADDIES, caddieLine, moment, type CaddieId } from "./caddie";
 import { claim, sync, LD_HOLES } from "./feats";
 import { countRound, modeOf } from "./tally";
 import { PlayerCard } from "./PlayerCard";
+import StylePage from "./StylePage";
+import { bigOn, keepBig, styleOf, STYLES, type Kit } from "./styles";
 import SlopeView, { keepSlopeView, slopeViewOn } from "./SlopeView";
 import { LevelTable, LookPick, NeedlePick, SkyPick, Tile } from "./OptionPics";
 import { useCallOff, useHit } from "./swingGuard";
@@ -55,7 +57,7 @@ import { HeadsRow, HeadsSheet } from "./heads";
 import { SurveyPage } from "./SurveyPage";
 import { AFTER, markSurvey, surveyDone } from "./survey";
 import { previewsLeft, spendPreview } from "./previews";
-import { facePref, habitTip, knowsMeter, lesson, meterHole, missMix, noteTap, roundsDone, setFacePref, setTvPref, tvPref, lookPref, setLookPref, meterLook, useMeterLook, wantsCoach } from "./knows";
+import { facePref, habitTip, knowsMeter, lesson, meterHole, missMix, noteTap, roundsDone, setFacePref, setTvPref, tvPref, tempoPref, setTempoPref, meterEnd, setMeterEnd, setMeterLook, lookPref, setLookPref, meterLook, useMeterLook, wantsCoach } from "./knows";
 import MapCanvas, { Flight, nextZoom, PuttReadMode } from "./MapCanvas";
 import SwingMeter, { MeterResult, type Read } from "./SwingMeter";
 import { setBite, MAX_POWER, meterOutcome, METER_TOL, LIE_LABEL, styledAim, teeReason, type AimStyle } from "./engine/engine";
@@ -98,7 +100,8 @@ import { hasCourse, pack, refresh } from "./offline";
 import { ReportPage } from "./ReportPage";
 import { SuggestPage } from "./SuggestPage";
 import { MatchCenter } from "./MatchCenter";
-import { TracerRow, TracerSheet, pickedTracer, tracerHex } from "./tracer";
+import { TracerRow, TracerSheet, pickedTracer, setTracer, tracerHex } from "./tracer";
+import { needle, setNeedle } from "./needle";
 import { CoinRow, CoinSheet, keepCoins } from "./coin";
 import { withSay, differs, afterShot, DUEL_COLORS, duelPin, imIn, lapsed, mergeOwn, othersOf, newDuel, newPlayer, shareLine, tally, type Duel, type DuelShot } from "./duel";
 import { WeekCover, WeekPage, WeekStrip } from "./WeekPage";
@@ -119,10 +122,10 @@ const brief = (t: string): string => (t.match(/[^.!?]+[.!?]+/g) ?? [t]).map((x) 
 const ballLook = (color: string): CSSProperties => { const [a, p, b] = color.split("/"); return { background: p === "split" ? `linear-gradient(${a} 50%, ${b} 50%)` : p === "stripe" ? `linear-gradient(${a} 36%, ${b} 36% 64%, ${a} 64%)` : p === "dots" ? `radial-gradient(circle at 50% 50%, ${b} 14%, transparent 15%), radial-gradient(circle at 18% 24%, ${b} 13%, transparent 14%), radial-gradient(circle at 82% 24%, ${b} 13%, transparent 14%), radial-gradient(circle at 18% 78%, ${b} 13%, transparent 14%), radial-gradient(circle at 82% 78%, ${b} 13%, transparent 14%), ${a}` : p === "ring" ? `radial-gradient(circle, ${a} 30%, ${b} 31% 52%, ${a} 53%)` : a }; };
 const CREDITS = "Map data © OpenStreetMap contributors (ODbL) · Elevation: USGS 3DEP lidar · Weather: National Weather Service";
 /** The update number, for reports and the survey. */
-const UP = 121;
+const UP = 122;
 /** Opened from the Home Screen icon. */
 const isApp = () => typeof window !== "undefined" && (window.matchMedia?.("(display-mode: standalone)").matches || (navigator as unknown as { standalone?: boolean }).standalone === true);
-type Sheet = null | "offline" | "report" | "heads" | "survey" | "club" | "shot" | "menu" | "caddie" | "bag" | "career" | "scorecard" | "info" | "install" | "boards" | "invite" | "leaders" | "awards" | "ranks" | "away" | "map" | "major" | "friends" | "pass" | "h2h" | "duel" | "join" | "talk" | "band" | "week" | "coin" | "tracer" | "cup" | "cupnew" | "leaguenew" | "suggest";
+type Sheet = null | "offline" | "report" | "heads" | "survey" | "club" | "shot" | "menu" | "caddie" | "bag" | "career" | "scorecard" | "info" | "install" | "boards" | "invite" | "leaders" | "awards" | "ranks" | "away" | "map" | "major" | "friends" | "pass" | "h2h" | "duel" | "join" | "talk" | "band" | "week" | "coin" | "tracer" | "cup" | "cupnew" | "leaguenew" | "suggest" | "style";
 const Info = lazy(() => import("./Info"));
 const FriendsPage = lazy(() => import("./FriendsPage"));
 const RoadPage = lazy(() => import("./road/Career"));
@@ -448,6 +451,7 @@ export default function App() {
   const circle = useMeterLook() === "circle";
   const [screenLook, setScreenLook] = useState(lookPref), green = !roadEv && (screenLook === "classic" || (screenLook === "auto" && !(swingMode === "Meter" && circle))); // Road to the Tour is always the broadcast look
   useLayoutEffect(() => { document.documentElement.classList.toggle("classic", green); }, [green]);
+  const [big, setBig] = useState(bigOn), pickBig = (on: boolean) => { setBig(on); keepBig(on); }; useLayoutEffect(() => { document.documentElement.classList.toggle("big", big); }, [big]);
   const [tv, setTv] = useState(tvPref), pickTv = (on: boolean) => { setTv(on); setTvPref(on); };
   const [face, setFace] = useState(facePref), [faceAsk, setFaceAsk] = useState(false), pickFace = (on: boolean) => { setFace(on); setFacePref(on); setFaceAsk(false); };
   const onMeter = (pPos: number, acc: number, tempo: string, aimed: number, dial: Read["dial"]) => {
@@ -1151,6 +1155,8 @@ export default function App() {
   // Music plays in the menus and while setting up a bag, never on a hole, in a side game or in the tee sheet.
   const [soundSay, setSoundSay] = useState(""), [tunes, setTunes] = useState(musicPref), inMenus = (home || setupOpen) && !flight && !islandOpen && !rangeOpen && !teeSheet;
   useEffect(() => { keepSound(sfx); }, [sfx]);
+  const kit = (): Kit => ({ swing: swingPref, circle, look: screenLook, tempo: tempoPref(), needle: needle(), end: meterEnd(), tracer: pickedTracer() ?? 0, face: !!face, tv, slope: slopeView, calls, quip, crowd: crowdOn, music: tunes, films, buzz: haptics, big, sound: sfx });
+  const useKit = (k: Kit) => { setSwingMode(k.swing); setMeterLook(k.circle ? "circle" : "bar"); setScreenLook(k.look); setLookPref(k.look); setTempoPref(k.tempo); setNeedle(k.needle); setMeterEnd(k.end); setTracer(k.tracer); pickFace(k.face); pickTv(k.tv); setSlopeView(k.slope); keepSlopeView(k.slope); pickCalls(k.calls); pickQuip(k.quip); pickCrowd(k.crowd); if (k.sound !== undefined) { if (k.sound) unlockSound(); setSfx(k.sound); } setTunes(k.music); setMusicPref(k.music); setFilms(k.films); keepFilms(k.films); setHaptics(k.buzz); pickBig(k.big); setPuttReadMode("flow"); };
   useEffect(() => { menuMusic(inMenus && sfx && tunes); }, [inMenus, sfx, tunes]); useEffect(() => () => menuMusic(false), []);
   // While the player reads the Quick round menu, work out the 10th tee's best line, so Back 9 opens without a wait.
   useEffect(() => { if (!home || homeMenu !== "quick" || away || !getGeos()[9]) return; const t = setTimeout(() => { const x = holeCtx(9, teeIdx); autoSetup(x, freshBall(x), clubs, wind, diff); }, 350); return () => clearTimeout(t); }, [home, homeMenu]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1496,6 +1502,7 @@ export default function App() {
             </div>
           </Sec>}
           {mapsFirst && holeMaps}
+          <Sec title="Your style" color="#2fbf71" note={(() => { const id = styleOf(kit()); return `${id ? `You have ${STYLES.find((x) => x.id === id)!.name}` : "You have your own mix"}. Classic puts everything back to how the game came.`; })()}><button type="button" className="walk-btn style-btn" onClick={() => setSheet("style")}>Pick a ready-made style</button></Sec>
           <button type="button" className="report-btn" onClick={() => setSheet("report")}><b>Something's wrong</b><small>Send a quick report</small></button>
           <Sec title="How to play" color="#ffe63c" note="Swings, aiming, wind, putting and zooming, with the switches for each."><button type="button" className="walk-btn" onClick={() => { setSheet(null); setWalk("again"); }}>Play the walkthrough</button><button type="button" className="walk-btn lite" onClick={() => setSheet("survey")}>Tell us what to fix</button></Sec>
           <Sec title="Info" color="#ff9d2e"><div className="tiles info-tiles">{([["modes", "What each mode is", "compete", "#a3391f"], ["holes", "Tee maps", "pinhunt", "#1c7fb8"], ["greens", "3D greens", "river", "#26884d"], ["2028", "Horizon 2028 changes", "horizon", "#7a4bb0"], ["2030", "Horizon 2030 changes", "maple", "#a3521a"]] as const).map(([k, l, m, c]) => <button key={k} type="button" className="info-btn" style={{ "--tile": c } as CSSProperties} onClick={() => openInfo(k)}><ModeMark id={m} size={26} /><span>{l}</span></button>)}</div></Sec>
@@ -1506,7 +1513,7 @@ export default function App() {
             <label className="toggle"><input type="checkbox" checked={gimme} disabled={!!event || !!roadEv || !!duel || diff === "Tour"} onChange={(e) => setGimme(e.target.checked)} /> Gimmes inside 3 ft{diff === "Tour" ? " (not on Tour)" : ""}</label></Sec>
           <Sec title="Call sign, coin and tracer" color="#ffc531"><SignRow open={() => setSheet("band")} /><CoinRow open={() => setSheet("coin")} /><TracerRow open={() => setSheet("tracer")} /><HeadsRow open={() => setSheet("heads")} /></Sec>
           <Sec title="Swing" color="#b98bff">{roadEv && <p className="small">Road to the Tour always uses the swing meter.</p>}<SwingPick value={swingMode} set={setSwingMode} only={!!roadEv} /><label className="toggle"><input type="checkbox" checked={!!face} disabled={!roadEv && swingMode !== "Meter"} onChange={(e) => pickFace(e.target.checked)} /> Show the clubface after each swing</label>{(roadEv || swingMode === "Meter") && <>{circle && <EndPick />}<NeedlePick /><TempoPick /></>}</Sec>
-          <Sec title="Screen colors" color="#ffc531">{roadEv && <p className="small">Road to the Tour always uses the TV look.</p>}<LookPick value={screenLook} now={swingMode === "Meter" && circle ? "TV" : "Green"} set={(k) => { setScreenLook(k); setLookPref(k); }} /></Sec>
+          <Sec title="Screen colors" color="#ffc531">{roadEv && <p className="small">Road to the Tour always uses the TV look.</p>}<LookPick value={screenLook} now={swingMode === "Meter" && circle ? "TV" : "Green"} set={(k) => { setScreenLook(k); setLookPref(k); }} /><div className="tile-gap"><Tile icon="big" name="Bigger words and buttons" say="On the playing screen and the main menu" on={big} set={pickBig} /></div></Sec>
           <Sec title="Camera" color="#5ad1c0"><Tile icon="tv" name="TV camera" say="On longer shots, the picture moves in where the ball comes down" on={tv} set={pickTv} /></Sec>
           <Sec title="Weather" color="#6fd3ff"><SkyPick value={weatherMode} set={setWeatherMode} off={!!event || !!duel} /></Sec>
           <Sec title="Putting" color="#7fd66b" note={diff === "Tour" ? "Tour gives no help on the greens, so this stays off there." : undefined}><Tile icon="slope" name="Putt side view" say="See the hill from the side, uphill or downhill, above the green" on={slopeView} set={(x) => { setSlopeView(x); keepSlopeView(x); }} /></Sec>
@@ -1535,6 +1542,7 @@ export default function App() {
       {sheet === "h2h" && !needGolfer && !checking && <div className="sheet tall"><SheetHeader title="Head to head" onClose={() => { setSheet(null); setPlayCode(""); setFoe(null); setPalTo(""); setDuelMsg(""); }} /><H2HSetup to={palTo === "a friend" ? "" : palTo} cup={(c) => { setPlayCode(""); setCupCode(c); setSheet("cup"); }} account={login?.name} key={playCode + joinTab + palTo + (foe?.key ?? "")} foe={foe?.name} code={playCode} join={joinTab} guest={!login && !myName} me={login?.name || myName || guestName()} tee={teePref} diff={DIFFS.indexOf(diffPref)} msg={duelMsg} open={(x, fresh) => { const to = foe; setPalTo(""); findable(); setFoe(null); void openDuel(x.d, x.ver, fresh).then(() => { if (!to || !fresh || !login) return; void import("./friends").then(({ Friends }) => Friends.start(login, myCard())).then((f) => f.challenge(to.key, x.d.code!)).then(() => setChip({ text: `${to.name} has your invite.`, key: Date.now() })).catch(() => setChip({ text: `The invite to ${to.name} didn't go through. Send them the link instead.`, key: Date.now() })); }); }} /></div>}
       {sheet === "survey" && <div className="sheet tall"><SheetHeader title="How is it going?" onClose={() => { if (!surveyDone()) markSurvey("later"); setSheet(null); }} /><SurveyPage game={surveyGame} close={() => setSheet(null)} /></div>}
       {sheet === "heads" && <div className="sheet tall"><SheetHeader title="Driver and putter looks" onClose={() => setSheet(null)} /><HeadsSheet face={!!face} show={() => pickFace(true)} /></div>}
+      {sheet === "style" && <div className="sheet tall"><SheetHeader title="Pick a style" onClose={() => setSheet(null)} /><StylePage now={kit()} use={useKit} road={!!roadEv} done={() => setSheet(null)} more={() => { setSheet("menu"); requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector(".sheet .swing-pick")?.closest(".sec")?.scrollIntoView({ block: "start" }))); }} /></div>}
       {sheet === "report" && <div className="sheet"><SheetHeader title="Something's wrong" onClose={() => setSheet(null)} /><ReportPage done={() => setSheet(null)} where={reportWhere} /></div>}
       {sheet === "offline" && <div className="sheet tall"><SheetHeader title="Airplane mode" onClose={() => setSheet(null)} /><OfflinePage iconFirst={/iP(hone|ad|od)/.test(navigator.userAgent) && !isApp()} /></div>}
       {sheet === "suggest" && <div className="sheet tall"><SheetHeader title="Suggest a course" onClose={() => setSheet(null)} /><SuggestPage name={login?.name || myName} /></div>}

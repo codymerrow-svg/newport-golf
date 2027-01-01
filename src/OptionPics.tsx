@@ -9,6 +9,7 @@ import { useMeterLook } from "./knows";
 
 const line = { fill: "none", stroke: "currentColor", strokeWidth: 2.2, strokeLinecap: "round", strokeLinejoin: "round" } as const;
 const ICONS: Record<string, ReactNode> = {
+  big: <><path d="M2.500 26L10.500 6l8 20M5.500 19.500h10" /><path d="M21 26l4-10 4.500 10M22.500 22.500h5.500" /></>,
   tv: <><rect x="3" y="8" width="17" height="15" rx="2.5" /><path d="M20 13l8-4.500v14L20 18" /><circle cx="11.500" cy="15.500" r="3.500" /></>,
   film: <><rect x="4" y="12" width="24" height="15" rx="2" /><path d="M4 12L26 5l1.500 4.500L9 12M10 8l3 3M17 6l3 3M14 17v5.500l5-2.700z" /></>,
   slope: <><path d="M2.500 26L29 17.500V26z" /><circle cx="7" cy="20" r="2.200" /><path d="M24 18.500V5l6 3-6 3" /></>,

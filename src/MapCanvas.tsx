@@ -286,7 +286,7 @@ export default function MapCanvas(p: Props) {
     if (w > H) return { ...v, cx: v.cx + w * 0.18 / v.s }; // sideways, the dock and meter fill the right half
     // Keep the flag under the top bar and the shot message below it (kept free even after the message fades, so the map never jumps), and the ball above the buttons (and the swing meter): slide first, shrink only if both can't fit.
     // What stands above the buttons, in the same sizes as the tidy row in styles.css: the wind on the left, the round buttons on the right, the swing meter across the middle or below them.
-    const small = w < 375 || H < 620, base = w <= 345 ? 87 : 94, btn = small ? 44 : 48, edge = small ? 5 : 10, green = dist(P.ball.pos, P.h.cup) < 32, circle = P.meter === "circle", bars = !!P.meter && !circle;
+    const small = w < 375 || H < 620, base = (w <= 345 ? 87 : 94) + (document.documentElement.classList.contains("big") ? 8 : 0) /* bigger buttons, see .big in styles.css */, btn = small ? 44 : 48, edge = small ? 5 : 10, green = dist(P.ball.pos, P.h.cup) < 32, circle = P.meter === "circle", bars = !!P.meter && !circle;
     const under = bars ? base + 90 : base, wind = green ? circle ? small ? 96 : 112 : small ? 126 : 142 : small ? bars ? 72 : 84 : 96, sides = bars ? btn : 2 * btn + 6, bx = w / 2 + (turn(P.ball.pos, turnOf())[0] - v.cx) * v.s;
     const beside = bx < edge + wind + 26 ? under + wind : bx > w - edge - (bars ? 3 * btn + 12 : 2 * btn + 6) - 26 ? under + sides : 0, tall = Math.max(beside, circle ? base + (small ? 104 : 122) : bars ? base + 80 : base);
     const box = Math.max(24, Math.min(56, 14 * v.s)); // room for the rest of the tee box behind the ball

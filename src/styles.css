@@ -993,3 +993,21 @@ html.ios-app :is(.setup, .home) { bottom: calc(-1 * var(--cut)); }
 .slope-view svg { display: block; flex: 0 1 200px; min-width: 0; width: 50%; height: auto; }
 @media (max-width: 350px) { .slope-view b { font-size: 17px; line-height: 21px; } .slope-view small { font-size: 13px; line-height: 16px; } .slope-view .sv-words { flex-basis: 132px; flex-grow: 0; flex-shrink: 0; padding-left: 8px; } }
 @media (max-width: 350px) { .home .home-btn.away-item.art small, .away-item.art small { white-space: normal; } }
+/* Ready-made styles */
+.walk-btn.style-btn { background: #2fbf71; color: #06210f; } .tile-gap { margin-top: 12px; }
+.style-lead { margin: 0 0 12px; font-size: 16px; line-height: 1.4; } .style-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 11px; }
+.style-grid button { display: flex; flex-direction: column; align-items: stretch; min-width: 0; padding: 6px 6px 10px; border: 0; border-radius: 15px; background: #26352c; color: #eef4ef; text-align: left; font-family: Inter, system-ui, sans-serif; transition: transform var(--t-press) ease; } .style-grid button:active { transform: scale(.98); }
+.style-grid svg { display: block; width: 100%; height: auto; border-radius: 10px; } .style-grid b { margin: 9px 5px 0; font-size: 18px; line-height: 1.2; } .style-grid small { margin: 3px 5px 0; font-size: 14px; line-height: 1.32; color: #c3d0c7; }
+.style-grid em { align-self: flex-start; margin: 8px 5px 0; padding: 3px 8px; border-radius: 8px; background: rgba(255, 255, 255, .16); font: 700 13px/1.3 Inter, system-ui, sans-serif; }
+.style-grid button.on { background: #2fbf71; color: #06210f; } .style-grid button.on small { color: #06210f; } .style-grid button.on em { background: rgba(0, 0, 0, .16); }
+.style-more, .style-undo { background: #2b3c32; color: #eef4ef; font-family: Inter, system-ui, sans-serif; border: 0; } .style-more { width: 100%; min-height: 52px; margin-top: 12px; padding: 8px 12px; border-radius: 13px; font-size: 16px; font-weight: 700; }
+.style-bar { display: grid; gap: 9px; } .style-bar.two { grid-template-columns: 1fr 1.7fr; } .style-bar p { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); } .style-bar > button { width: 100%; min-height: 54px; border-radius: 13px; font-size: 17px; font-weight: 800; }
+.sheet .sec { scroll-margin-top: 78px; }
+/* Bigger words and buttons. Narrow and zoomed phones are already showing everything large, so there the sizes grow less. */
+.big .hud-dist b { font-size: 36px; } .big .hud-dist small { font-size: 16px; } .big .hud-hole { width: 54px; height: 56px; } .big .hud-hole b { font-size: 26px; } .big .hud .hud-hole small { font-size: 13px; } .big .hud-score { font-size: 22px; } .big .hud-foot { font-size: 14px; }
+.big .hit span { font-size: 29px; } .big .hit small { font-size: 17px; } .big .dock-side b { font-size: 16px; } .big .dock-side small { font-size: 13px; }
+@media (orientation: portrait) { .big .dock { --row: 76px; } .big .meter, .big .side, .big .wind-dial, .big .pacebar { margin-bottom: 8px; } }
+@media (min-width: 380px) and (orientation: portrait) { .big .home-btn span { font-size: 23px; } .big .home-btn small { font-size: 15px; } }
+@media (max-width: 350px), (orientation: landscape) and (max-height: 500px) { .big .hud-dist b { font-size: 29px; } .big .hud-dist small { font-size: 14px; } .big .hud-hole { width: 44px; height: 48px; } .big .hud-hole b { font-size: 22px; } .big .hud .hud-hole small { font-size: 11px; } .big .hud-score { font-size: 19px; } .big .hud-foot { font-size: 13px; } .big .hit span { font-size: 23px; } .big .hit small { font-size: 14px; } .big .dock-side b { font-size: 13px; } .big .dock-side small { font-size: 11px; } }
+@media (orientation: landscape) and (max-height: 500px) { .big .dock { --row: auto; } .big .hud-hole { height: auto; } }
+html:not(.classic) .style-undo, html:not(.classic) .style-more { border-radius: 0; } @media (orientation: landscape) and (max-height: 500px) { .style-grid { grid-template-columns: repeat(4, 1fr); } }
