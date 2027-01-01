@@ -12,10 +12,11 @@ def get(u,n=8):
     raise er
 def merc(lo,la): return lo*20037508.342789244/180, math.log(math.tan((90+la)*math.pi/360))/math.pi*20037508.342789244
 id=sys.argv[1]; s=json.load(open(f'{HERE}/specs/{id}.json')); L=lambda k:[int(x) for x in s[k]]
-par,si,b_,w_,g_=[L(k) for k in('par','si','blue','white','gold')]; H=s['holes']; assert all(len(q)==18 for q in(par,si,b_,w_,g_,H)),'18 of everything'; assert sorted(si)==list(range(1,19)),'handicaps are 1 to 18 once each'; assert len(set(H))==18,'18 different hole lines'
+par,si,b_,w_,g_=[L(k) for k in('par','si','blue','white','gold')]; LN=s.get('lines',{}); H=[9000000000000+i+1 if str(i+1) in LN else x for i,x in enumerate(s.get('holes') or [0]*18)]; assert all(len(q)==18 for q in(par,si,b_,w_,g_,H)),'18 of everything'; assert sorted(si)==list(range(1,19)),'handicaps are 1 to 18 once each'; assert len(set(H))==18,'18 different hole lines'
 bad=[i+1 for i in range(18) if not b_[i]>=w_[i]>=g_[i]]; assert not bad,('a forward tee is longer than the one behind on',bad); print('par',sum(par),'yards',sum(b_),sum(w_),sum(g_),flush=True); t0=time.time()
-R=op('[out:json][timeout:80];way(id:'+','.join(map(str,H))+');out geom;')['elements']; W={e['id']:e['geometry'] for e in R}; assert all(h in W for h in H),[h for h in H if h not in W]
+q=[h for h in H if h<9e12]; R=op('[out:json][timeout:80];way(id:'+','.join(map(str,q))+');out geom;')['elements'] if q else []; W={e['id']:e['geometry'] for e in R}; W.update({9000000000000+int(k):[dict(lat=a,lon=b) for a,b in v] for k,v in LN.items()}); assert all(h in W for h in H),[h for h in H if h not in W]
 p=[(q['lon'],q['lat']) for h in H for q in W[h]]; la=p[0][1]; dx=250/(math.cos(math.radians(la))*121739.9); dy=250/121510.9; lon0,lat0,lon1,lat1=B=[round(v,5) for v in (min(x for x,_ in p)-dx,min(y for _,y in p)-dy,max(x for x,_ in p)+dx,max(y for _,y in p)+dy)]
+lon0,lat0,lon1,lat1=B=s.get('box',B) # keep the first box when hole lines are redrawn, the photo and lidar are cut to it
 w=round((lon1-lon0)*math.cos(math.radians(lat0))*121739.9*1.1); h=round((lat1-lat0)*121510.9*1.1); print('box',B,'yards',round(w/1.1),round(h/1.1),flush=True)
 for i in range(18):
     d=sum(math.hypot((b['lon']-a['lon'])*math.cos(math.radians(la))*121739.9,(b['lat']-a['lat'])*121510.9) for a,b in zip(W[H[i]],W[H[i]][1:]))
@@ -27,6 +28,15 @@ if not os.path.exists(f):
         k=(e['type'],e['id'])
         if k not in D or 'tags' in e: D[k]=e
     json.dump(dict(elements=list(D.values())),open(f,'w')); print('osm',len(D),flush=True)
+# hole lines and fairways the map is missing, drawn in the spec as [lat, lon] lists
+D=[e for e in json.load(open(f))['elements'] if e['id']<9e12]; nn=9100000000000
+for tg,wid,P in [(dict(golf='hole',ref=k,par=str(par[int(k)-1]),handicap=str(si[int(k)-1])),9000000000000+int(k),v) for k,v in LN.items()]+[(dict(golf='fairway'),9050000000000+i,v+[v[0]]) for i,v in enumerate(s.get('fairways',[]))]:
+    ns=[]
+    for a,b in P: nn+=1; ns.append(nn); D.append(dict(type='node',id=nn,lat=a,lon=b))
+    if tg['golf']=='fairway': ns[-1]=ns[0]
+    D.append(dict(type='way',id=wid,nodes=ns,tags=tg))
+for e in D: e.get('tags',{}).update(s.get('retag',{}).get(str(e['id']),{}) if e['type']=='way' else {}) # a tee the map calls a bunker, and so on
+json.dump(dict(elements=D),open(f,'w'))
 m=dict(bands='rgbn',lnir=3,lred=0,live=.06,summer=1,out=id,teew=30,con=-150,holes=[dict(par=par[i],si=si[i],yd=[b_[i],w_[i],g_[i]]) for i in range(18)]); m.update(s.get('meta',{})); cf=dict(extend=1,maxw=3072,maxh=4096,margin=220); cf.update(s.get('cf',{}))
 json.dump(dict(id=id,box=B,holes=[dict(n=i+1,way=x) for i,x in enumerate(H)],tees=dict(blue=dict(yards=b_)),map=dict(outline=dict(type=s['outline'][0],id=int(s['outline'][1]))),meta=m,cf=cf),open(f'{ROOT}/card_{id}.json','w'))
 f=O+id+'_photo.tif'

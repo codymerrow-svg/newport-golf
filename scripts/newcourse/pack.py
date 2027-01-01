@@ -191,6 +191,8 @@ for n in sorted(holes):
     Hs_.append(dict(n=n,par=mh['par'],si=mh['si'],yd=yd,line=[[round(v,1) for v in p] for p in line],o=[round(v,1) for v in a0],a=round(a,5),g=gi,pin=[round(C.x,1),round(C.y,1)],f=[],len=round(L0),fr=[round(min(xsn)-160),round(c0[1]+90),round(max(xsn)-min(xsn)+320),round(c0[1]+180)],tm='',tw=0,th=0,gc=[round(v,2) for v in c0],gk=[round(float(v),3) for v in k],pins=pins,graw=round(raw*100,1),tf=tf))
     print(n,'par',mh['par'],'yd',yd,'path',round(L0),'boxes',[b[0] for b in box_],'green',round(W_),'x',round(D_),'slope% raw',round(raw*100,1),'x',round(f,2),'pins',len(pins),'rise ft',round(el(C.x,C.y)-el(*a0)))
 # ---------------------------------------------------------------- ground colour
+for k_ in ('pb','ph1','nir','red','grn','blu','ndv','H','lap','rough','A'): globals().pop(k_,None) # a big course runs out of memory otherwise
+f4=lambda *q:np.array(q,np.float32)
 gm=cv2.resize(mask.astype(np.uint8),(ph.shape[1],ph.shape[0]),interpolation=cv2.INTER_NEAREST)>0
 a=ph[...,:3].astype(np.float32); 
 if META['bands']!='rgbn': a=np.stack([a[...,1],a[...,2],a[...,2]],-1)
@@ -205,15 +207,16 @@ out=np.zeros_like(a); ws=np.zeros(v.shape,np.float32)
 for s in(3,8,20,60,160):
     f=max(1,int(s/3)); sm=lambda im:cv2.resize(cv2.GaussianBlur(cv2.resize(im,None,fx=1/f,fy=1/f,interpolation=cv2.INTER_AREA),(0,0),s/f),(v.shape[1],v.shape[0]))
     kk=sm(ok); mm=np.stack([sm(a[...,i]*ok) for i in range(3)],-1)/(kk[...,None]+1e-4); u=(1-ws)*np.clip(kk*2.2,0,1); out+=mm*u[...,None]; ws+=u
-out/=ws[...,None]+1e-4; nearm=cv2.resize((dn<100).astype(np.uint8),(v.shape[1],v.shape[0]))>0; mean=out[nearm].mean(0)
+out/=ws[...,None]+1e-4; del a,mm,kk,u,hard,ok; nearm=cv2.resize((dn<100).astype(np.uint8),(v.shape[1],v.shape[0]))>0; mean=out[nearm].mean(0)
 dd=out[...,0]-out[...,1]; dry=np.clip((dd-np.median(dd[nearm]))/14,-1,1); lum=np.clip((out.mean(-1)-mean.mean())/45,-1,1)
-g=np.array(META.get('turf',[80,124,58]),np.float32)+lum[...,None]*np.array([20,17,14])+np.clip(dry,0,1)[...,None]*np.array([46,14,18])
+g=np.array(META.get('turf',[80,124,58]),np.float32)+lum[...,None]*f4(20,17,14)+np.clip(dry,0,1)[...,None]*f4(46,14,18)
 if SEA is not None and not META.get('norock'): # cliffs and rock between the turf and the water
     sm=np.zeros(v.shape,np.uint8)
     for p in getattr(SEA,'geoms',[SEA]): cv2.fillPoly(sm,[px(p.exterior.coords).round().astype(np.int32)],1)
-    dsea=nd.distance_transform_edt(sm==0)/2; rk=((cv2.GaussianBlur(v,(0,0),2)<150)&(dsea<45)&(cv2.resize(dem.astype(np.float32),(v.shape[1],v.shape[0]))<62)).astype(np.float32); rk=cv2.GaussianBlur(rk,(0,0),2.5)[...,None]; g=g*(1-rk)+np.array([136,122,98])*rk
-wood=cv2.GaussianBlur(gm.astype(np.float32),(0,0),5)[...,None]; g=g*(1-wood)+np.array([44,70,36])*wood
-rng=np.random.default_rng(4); g+=(cv2.GaussianBlur(rng.normal(size=v.shape).astype(np.float32),(0,0),3)*18)[...,None]*np.array([1,1,.8])
+    dsea=nd.distance_transform_edt(sm==0)/2; rk=((cv2.GaussianBlur(v,(0,0),2)<150)&(dsea<45)&(cv2.resize(dem.astype(np.float32),(v.shape[1],v.shape[0]))<62)).astype(np.float32); rk=cv2.GaussianBlur(rk,(0,0),2.5)[...,None]; g=g*(1-rk)+f4(136,122,98)*rk
+out=dd=dry=lum=None
+wood=cv2.GaussianBlur(gm.astype(np.float32),(0,0),5)[...,None]; g*=1-wood; g+=f4(44,70,36)*wood
+rng=np.random.default_rng(4); g+=(cv2.GaussianBlur(rng.standard_normal(v.shape,np.float32),(0,0),3)*18)[...,None]*f4(1,1,.8)
 G_=cv2.resize(np.clip(g,0,255).astype(np.float32),None,fx=.25,fy=.25,interpolation=cv2.INTER_AREA).astype(np.uint8); OUT=META.get('out',id); O=GAME+'/public/away/'; os.makedirs(O,exist_ok=True); cv2.imwrite(O+OUT+'.webp',G_[...,::-1],[cv2.IMWRITE_WEBP_QUALITY,68])
 J=dict(id=OUT,F=F,R=R,H=Hs_,B=OB,E=Eo,land=dict(x0=X0,y0=Y0,w=Wd,h=Ht,img='away/'+OUT+'.webp',trees=trees,cart=cart,roads=roads,bld=bld,park=park,streams=streams,ob=OB,stakes=st,**(dict(tv=NV) if NV>1 else {}),**(dict(bog=1) if CF.get('wet') else {})))
 s=json.dumps(J,separators=(',',':')); open(O+OUT+'.json','w').write(s); import gzip; print('json',len(s),'gz',len(gzip.compress(s.encode())),'webp',os.path.getsize(O+OUT+'.webp'),G_.shape)
