@@ -5,7 +5,7 @@ import { backPos, downPos, HI, LO, tempo, tempoText, atTop, TOP, WINDOW, type Sh
 import { playBeat } from "./audio";
 import { NEEDLES, needleEdge, useNeedle } from "./needle";
 import { meterLook, tempoPref, useMeterLook } from "./knows";
-import MeterCircle, { armAt, clockOf, puttArc, type Dial } from "./MeterCircle";
+import MeterCircle, { armAt, clockOf, type Dial } from "./MeterCircle";
 import { myDriver, myPutter } from "./heads";
 import { HEADS, socket, WoodHead } from "./woods";
 
@@ -70,7 +70,7 @@ export default function SwingMeter({ taps, tapAt, diff, target, shot, feet, soun
   if (look === "circle") return <div className={"meter meter-circle" + (coach ? " coached" : "") + (coach && near ? " tap-now" : "") + (s.phase ? " swinging-now" : " resting") + (steps ? " taught" : "")} aria-live="polite">
     {coach && <div className="coach">{s.phase === 0 ? <p>First swing? Tap HIT<button type="button" onClick={onSkip}>Skip</button></p> : <p>{near ? "Tap now!" : s.phase === 1 ? "Wait for the white line…" : "Wait for the yellow…"}</p>}</div>}
     <MeterCircle {...(shot === "putt" ? { putt: feet ?? 20, scale: PUTT_SCALE } : {})} a={a} b={b} band={band} target={tgt} top={s.phase === 2 ? s.pPos : undefined} pos={s.phase ? pos : undefined} ghost={ghost} />
-    {steps && !coach && s.phase > 0 && <p className="meter-say"><b>{s.phase + 1}</b>{s.phase === 1 ? `Stop at ${clockOf(shot === "putt" ? puttArc(feet ?? 20) : armAt(tgt))}, the white line` : hint}</p>}
+    {steps && !coach && s.phase > 0 && <p className="meter-say"><b>{s.phase + 1}</b>{s.phase === 1 ? shot === "putt" ? hint : `Stop at ${clockOf(armAt(tgt))}, the white line` : hint}</p>}
   </div>;
   return (
     <div className={"meter" + (coach ? " coached" : "") + (coach && near ? " tap-now" : "") + (s.phase ? "" : " resting")} aria-live="polite">

@@ -127,7 +127,7 @@ export class Friends {
     await put("social/" + old, { data: str("") }); const now = await this.myCard(); for (const x of b.friends) await this.send(x.key, "move", now).catch(() => {}); for (const x of b.sent) await this.send(x.key, "ask", now).catch(() => {}); await this.send(key, "bye").catch(() => {});
   }
   async cards(): Promise<Record<string, { card: Card; at: number }>> {
-    const fs = this.box.friends; if (!fs.length) return {};
+    const fs = [...this.box.friends, ...this.box.asks.filter((a) => /^[0-9a-f]{64}$/.test(a.card))]; if (!fs.length) return {}; // whoever asks sends their own card along
     const r = await fetch(BASE + ":batchGet", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ documents: fs.map((f) => `${ROOT}/social/${f.card}`) }) }); if (!r.ok) throw new Error("friends " + r.status);
     const out: Record<string, { card: Card; at: number }> = {};
     for (const x of (await r.json()) as { found?: { name: string; fields: Fields } }[]) { const f = x.found && fs.find((k) => x.found!.name.endsWith(k.card)); if (!f) continue; try { const c = JSON.parse(x.found!.fields.data?.stringValue ?? "") as Card; if (nameKey(c.name) === f.key) out[f.key] = { card: c, at: Date.parse(x.found!.fields.at?.timestampValue ?? "") || 0 }; } catch { /* blank or damaged: show the name alone */ } }

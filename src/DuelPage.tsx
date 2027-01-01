@@ -8,7 +8,8 @@ import { clocks, imIn, DUEL_COLORS, DUEL_GAMES, freeSeat, holeLine, isIn, MAX_OW
 import { quitMatch, serverNow, settleLate, claimPin, cleanCode, dropMatch, findPin, flushOut, matches, newCode, noteMatch, noteResult, okCode, okPin, patchMatch, pull, push, records, type Seen } from "./duelnet";
 import { GAME_URL } from "./Share";
 import { CoursePick, HZ30, PlaceButton } from "./CoursePick";
-import { loadCup } from "./cup";
+import { groupAt } from "./league";
+import { MatchStory } from "./MatchStory";
 import { pickedTracer } from "./tracer";
 import { BandPick, BANDS, bandsOf, myBand, okBand, setMyBand, type Band } from "./bands";
 import { countMatch, sentSign, stripsOf, WinnerCard } from "./sign";
@@ -171,7 +172,7 @@ export function H2HSetup({ cup, account, foe, me, tee, diff, open, code: first, 
   const look = (typed: string) => act(async () => { let c = typed;
     if (okPin(c)) { const k = await findPin(c); if (!k) { setNote("No match with that code. Check it with your friend."); return; } c = k; }
     if (!okCode(c)) { setNote("Codes are three digits."); return; }
-    await flushOut().catch(() => {}); const s = await pull(c); if (!s) { if (await loadCup(c)) { cup(c); return; } setNote("No match with that code. Check it with your friend."); return; }
+    await flushOut().catch(() => {}); const s = await pull(c); if (!s) { if (await groupAt(c)) { cup(c); return; } setNote("No match with that code. Check it with your friend."); return; }
     const had = matches().find((m) => m.code === c); if (had) { open({ ...s, d: seated(s.d, had.seat) }, false); return; }
     if (freeSeat(s.d) < 0 && typed === first) { setClaim(s); return; }
     if (freeSeat(s.d) < 0) { setNote(s.d.done ? "That match has finished." : "Someone has already joined that match."); return; } setFound(s);
@@ -303,5 +304,5 @@ export function AddFriends({ d, account, friends, ask }: { d: Duel; account?: st
 export function DuelResult({ d, layout, asked }: { d: Duel; layout: { n: number; par: number }[]; /** A friend has already set up the rematch. */ asked: boolean }) {
   const t = tally(d, layout.map((l) => l.par)), one = t.winners.length === 1 ? t.winners[0] : -1;
   const [tabs, setTabs] = useState<Tab[]>([]); useEffect(() => { if (!d.code) return; patchMatch(d.code, { line: t.line }); noteResult(d.code, resultsFor(d, layout.map((l) => l.par))); noteCards(d); const names = d.players.filter((_, i) => i !== d.seat).map((p) => p.name.toLowerCase()); setTabs(records().filter((r) => names.includes(r.name.toLowerCase()))); }, [d.code]); // eslint-disable-line react-hooks/exhaustive-deps
-  return <>{one >= 0 && !!d.code && <WinnerCard d={d} i={one} />}<section className="podium plain duel-win"><small>{DUEL_GAMES.find((g) => g.id === d.game)!.name} · {duelPlace(d)}</small><strong style={{ color: one >= 0 ? DUEL_COLORS[one] : undefined }}>{t.line}</strong>{tabs.map((r) => <small key={r.name}>{recordLine(r)}</small>)}</section>{asked && <p className="duel-asked" role="status">{othersOf(d)} wants a rematch</p>}<DuelCard d={d} layout={layout} bare /></>;
+  return <>{one >= 0 && !!d.code && <WinnerCard d={d} i={one} />}<section className="podium plain duel-win"><small>{DUEL_GAMES.find((g) => g.id === d.game)!.name} · {duelPlace(d)}</small><strong style={{ color: one >= 0 ? DUEL_COLORS[one] : undefined }}>{t.line}</strong>{tabs.map((r) => <small key={r.name}>{recordLine(r)}</small>)}</section>{asked && <p className="duel-asked" role="status">{othersOf(d)} wants a rematch</p>}<MatchStory d={d} layout={layout} /><DuelCard d={d} layout={layout} bare /></>;
 }

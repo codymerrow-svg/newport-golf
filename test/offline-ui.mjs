@@ -1,4 +1,5 @@
 // Airplane mode: pick, download, lose all signal (the server is switched off), and open and play from the phone alone. Then a new version comes out.
+import fs from 'node:fs'
 import {chromium} from 'playwright-core';import {preview} from 'vite';import assert from 'node:assert/strict';import {readFileSync,writeFileSync} from 'node:fs'
 const U='http://127.0.0.1:4391/',up=()=>preview({preview:{host:'127.0.0.1',port:4391,strictPort:true,open:false}}),errs=[]
 let s=await up();const b=await chromium.launch({channel:'chrome',args:['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']}),LIST='dist/offline.json',keep=readFileSync(LIST,'utf8')
@@ -13,7 +14,7 @@ try{
  await p.goto(U);await p.evaluate(async()=>{await navigator.serviceWorker.register('sw.js');await navigator.serviceWorker.ready});await p.reload();assert(await p.evaluate(()=>!!navigator.serviceWorker.controller))
  // nothing is kept until it's asked for
  assert.deepEqual(await kept(),[]);await page();await p.locator('.off-top.none').waitFor();for(const [w,h] of [[320,568],[844,390],[440,956]]){await p.setViewportSize({width:w,height:h});await fits(w+'');await shot('pick'+w)}
- await row('Claremont').or(row('Windsor')).first().waitFor();const names=await p.locator('.off-row b').allInnerTexts();assert.equal(names.length,1+4+61)
+ await row('Claremont').or(row('Windsor')).first().waitFor();const names=await p.locator('.off-row b').allInnerTexts();assert.equal(names.length,1+4+(fs.readFileSync('src/away.ts','utf8').match(/^  \{ id: "[^\n]*place: "/gm)||[]).length)
  // the major brings its own course, locked on
  await row('Rosinwood Invitational').tap();assert.equal(await p.locator('.off-row:disabled').count(),1);
  const pick=names[6];await row(pick).tap();const label=await p.locator('.next-btn').innerText();assert.match(label,/^Download \d+(\.\d)? MB$/)

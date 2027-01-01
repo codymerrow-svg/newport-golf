@@ -114,6 +114,8 @@ export function CallCard({ s, base, name, right }: { s: SignSent; base: string; 
 }
 /** Someone on an older version of the game gets one of the free cards. */
 export const signOf = (p: DuelPlayer, i: number): SignSent => okSent(p.sg) ? p.sg : { c: i % FREE, p: 0, a: 4, k: { c: [0, 7, 3, 9][i] ?? 0, r: 0, d: 1 + i } };
+/** The same free card every time for a name whose own card isn't known yet. */
+export const starterSign = (key: string): SignSent => { let h = 0; for (const c of key) h = (h * 31 + c.charCodeAt(0)) >>> 0; return { c: h % FREE, p: 0, a: 4, k: { c: [0, 7, 3, 9][h % 4], r: 0, d: 1 + h % 6 } }; };
 /** The two sides, before the first shot. */
 export function MatchIntro({ d, wins, go }: { d: Duel; /** Matches won against each other: this player's, then theirs. */ wins: (name: string) => [number, number]; go: () => void }) {
   const won = (n: number) => `${n} ${n === 1 ? "win" : "wins"}`, c = bandsOf(d), on = d.players.map((p, i) => ({ p, i })).filter((x) => x.p.name).sort((a, b) => Number(b.i === d.seat) - Number(a.i === d.seat)), tab = on.length === 2 ? wins(on[1].p.name) : null;

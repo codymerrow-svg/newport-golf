@@ -88,7 +88,7 @@ export function drawLandscape(ctx: CanvasRenderingContext2D, g: Geo, X: Fn, Y: F
       for (const [w, al, c] of [[70, .2, "96,190,186"], [40, .26, "120,206,196"], [22, .3, "236,248,246"], [9, .55, "250,254,252"]] as [number, number, string][]) { ring(); ctx.strokeStyle = `rgba(${c},${al})`; ctx.lineWidth = w * vs; ctx.stroke(); }
       ctx.setLineDash([26 * vs, 9 * vs, 44 * vs, 14 * vs]); for (const [w, al] of [[34, .5], [58, .34]] as [number, number][]) { ring(); ctx.strokeStyle = `rgba(255,255,255,${al})`; ctx.lineWidth = w * vs; ctx.stroke(); ring(); ctx.setLineDash([]); ctx.strokeStyle = "rgba(70,150,160,.55)"; ctx.lineWidth = (w - 4) * vs; ctx.stroke(); ctx.setLineDash([31 * vs, 12 * vs, 50 * vs, 10 * vs]); } ctx.setLineDash([]);
       ring(); ctx.strokeStyle = "rgba(250,254,252,.8)"; ctx.lineWidth = 7 * vs; ctx.stroke(); ctx.restore(); } }
-  else poly("w", "#3b77ab", "rgba(84,78,50,.7)", Math.max(2, 3.2 * vs));
+  else poly("w", L.bog ? "rgba(40,92,116,.5)" : "#3b77ab", "rgba(84,78,50,.7)", Math.max(2, 3.2 * vs));
   poly("g", null, "rgba(120,178,86,.95)", Math.max(2, 4.5 * vs)); poly("g", "#9ad676", "#9ad676", 1); stripes("g", 0.07, 2.5);
   if (sea) { const big = (q: { bb: number[] }) => q.bb[2] - q.bb[0] > 170 || q.bb[3] - q.bb[1] > 170, all = g.polys; for (const q of all) if (q.k === "b") { ctx.beginPath(); for (const r of q.rings) { r.forEach((p, i) => (i ? ctx.lineTo(X(p), Y(p)) : ctx.moveTo(X(p), Y(p)))); ctx.closePath(); } if (big(q)) { ctx.fillStyle = "rgba(238,220,176,.5)"; ctx.fill("evenodd"); } else { ctx.strokeStyle = "rgba(74,92,44,.8)"; ctx.lineWidth = Math.max(1.2, 1.6 * vs); ctx.stroke(); ctx.fillStyle = "#ecdfb6"; ctx.fill("evenodd"); } } } else
   poly("b", "#ecdfb6", "rgba(74,92,44,.8)", Math.max(1.2, 1.6 * vs));

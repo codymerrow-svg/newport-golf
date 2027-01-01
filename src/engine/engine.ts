@@ -153,7 +153,7 @@ export function mulberry(seed: number): () => number { let a = seed >>> 0; retur
 // Every tree on and around the course, measured: where it stands, how wide its crown is and how tall it is. The map
 // draws these and the ball hits these, so what you see is what you get. A made-up test course has none (`landed` false)
 // and falls back to its own tree squares.
-export interface Land { x0: number; y0: number; w?: number; h?: number; img?: string; bloom?: number; tv?: number; trees: string[]; cart: Pt[][]; roads: [number, Pt[]][]; bld: Pt[][]; park: Pt[][]; streams: Pt[][]; ob: Pt[]; stakes: Pt[]; look?: Look30; patch?: Patch; }
+export interface Land { x0: number; y0: number; w?: number; h?: number; img?: string; bloom?: number; /** wetlands play as water: tint them so the photo's reeds show through */ bog?: number; tv?: number; trees: string[]; cart: Pt[][]; roads: [number, Pt[]][]; bld: Pt[][]; park: Pt[][]; streams: Pt[][]; ob: Pt[]; stakes: Pt[]; look?: Look30; patch?: Patch; }
 /** Patchwork Planet: a grid of invented worlds, one hole in each. Colors: fairway, green, sand, water, its edge, path. */
 export interface PatchWorld { name: string; f: string; g: string; b: string; w: string; e: string; p: string; /** Its weather: kind, name, wind, degrees and ground. */ wx: { k: string; n: string; mph: [number, number]; t: number; s: "Soft" | "Normal" | "Firm" }; }
 export interface Patch { cw: number; ch: number; cols: number; rows: number; seams: Pt[][]; paths: Pt[][]; worlds: PatchWorld[]; }
@@ -766,7 +766,7 @@ export function shotSG(startLie: Lie, startYd: number, endLie: Lie, endYd: numbe
 export interface Prefs { teeIdx?: number; swingMode?: string; diff?: string; autoFly?: boolean; gimme?: boolean; format?: string; }
 
 export interface BallState { pos: Pt; lie: Lie; strokes: number; putts: number; holed: boolean; log: LogEntry[]; trails: [Pt, Pt, Pt, number?, ShotResult["impact"]?][]; fir: boolean | null; gir: boolean; sg: SGTotals; }
-export interface HoleRec { playedOrder?: number; score: number | null; putts: number | null; fir: boolean | null; gir: boolean | null; sg?: SGTotals; }
+export interface HoleRec { playedOrder?: number; score: number | null; putts: number | null; fir: boolean | null; gir: boolean | null; sg?: SGTotals; /** Matches with friends: length of the putt that finished it, in feet. */ pf?: number; }
 export interface Player { name: string; color: string; clubs: Club[]; holes: HoleRec[]; ball: BallState; }
 export interface Anim { t0: number; r: ShotResult; d1: number; d2: number; args?: SimArgs; spun?: boolean; }
 export function scoreName(diff: number): string { const n: Record<string, string> = { "-3": "Albatross", "-2": "Eagle", "-1": "Birdie", "0": "Par", "1": "Bogey", "2": "Double bogey", "3": "Triple bogey" }; return n[String(diff)] || (diff > 0 ? "+" + diff : String(diff)); }

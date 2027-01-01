@@ -7,7 +7,7 @@ import type { SignSent } from "./sign";
 import { okBall, okResult } from "./resume";
 
 export type DuelGame = "stroke" | "match" | "skins";
-export interface DuelPlayer { name: string; tee: number; diff: number; /** Driver carry, or 0 for the bag on this phone. */ carry: number; holes: HoleRec[]; ball: BallState | null; /** Shot tracer color, by number. */ tr?: number; /** The last quick line they sent: which one, and how many they have sent. */ say?: { i: number; t: number }; /** First and second choice of scoreboard color. */ band?: Band; /** Their call sign, by number. */ sg?: SignSent; /** The name they are signed in with, so a friend can be added afterwards. */ who?: string; /** When they last joined or hit a shot, by the server's clock. */ at?: number; /** Out of the match: they quit, or let seven days go by. */ out?: "quit" | "late"; }
+export interface DuelPlayer { name: string; tee: number; diff: number; /** Driver carry, or 0 for the bag on this phone. */ carry: number; holes: HoleRec[]; ball: BallState | null; /** Longest drive in this match, in yards. */ dr?: number; /** Shot tracer color, by number. */ tr?: number; /** The last quick line they sent: which one, and how many they have sent. */ say?: { i: number; t: number }; /** First and second choice of scoreboard color. */ band?: Band; /** Their call sign, by number. */ sg?: SignSent; /** The name they are signed in with, so a friend can be added afterwards. */ who?: string; /** When they last joined or hit a shot, by the server's clock. */ at?: number; /** Out of the match: they quit, or let seven days go by. */ out?: "quit" | "late"; }
 export interface DuelShot { n: number; by: number; hole: number; strokes: number; text: string; r: ShotResult; }
 export interface Duel {
   v: 1; id: string; game: DuelGame; seed: number; /** "" is Newport. */ course: string; /** Newport after the 2030 makeover. */ map?: 2030; back: boolean;
@@ -169,6 +169,7 @@ export function readDuel(x: unknown): Duel | null {
     const n = d.players[0].holes?.length; if (n !== 3 && n !== 9 && n !== 18) return null;
     for (const p of d.players) {
       if (p.sg !== undefined && !(p.sg && int(p.sg.c, 0, 999) && int(p.sg.p, 0, 99) && int(p.sg.a, 0, 99) && p.sg.k && typeof p.sg.k === "object")) delete p.sg; // a damaged call sign never stops a match
+      if (p.dr !== undefined && !int(p.dr, 1, 600)) delete p.dr; if (Array.isArray(p.holes)) for (const h of p.holes) if (h && h.pf !== undefined && !int(h.pf, 1, 300)) delete h.pf; // extras for the match story never stop a match
       if (typeof p.name !== "string" || p.name.length > 14 || !int(p.tee, 0, TEES.length - 1) || !int(p.diff, 0, DIFFS.length - 1) || !int(p.carry, 0, 340) || !Array.isArray(p.holes) || p.holes.length !== n) return null;
       if (!p.holes.every((h) => h && (h.score === null || int(h.score, 1, 20)) && (h.putts === null || int(h.putts, 0, 20)) && flag(h.fir) && flag(h.gir)) || (p.ball !== null && !okBall(p.ball)) || (p.say !== undefined && !(p.say && int(p.say.i, 0, 39) && int(p.say.t, 1, 1e6))) || (p.band !== undefined && !okBand(p.band)) || (p.tr !== undefined && !int(p.tr, 0, 99)) || (p.who !== undefined && (typeof p.who !== "string" || p.who.length > 20)) || (p.at !== undefined && !int(p.at, 0, 1e14)) || (p.out !== undefined && p.out !== "quit" && p.out !== "late")) return null;
     }

@@ -23,6 +23,8 @@ try{
  await p.evaluate(K=>{const c=JSON.parse(localStorage.getItem(K)),g=[5,4,4,3,4,4,3,4,4];c.holes=c.holes.map((h,i)=>i===8?{score:null,putts:null,fir:null,gir:null}:{score:g[i]-1,putts:1,fir:null,gir:true,playedOrder:i,sg:{ott:0,app:0,arg:0,putt:0,total:0}});c.holeIdx=8;c.pin=99;delete c.shot;c.ball={...c.ball,strokes:3};localStorage.setItem(K,JSON.stringify(c))},K);await p.reload();await p.locator('.home').waitFor();await home('resume');await tap('Resume round');await p.waitForTimeout(500)
  for(let i=0;i<14&&!await p.locator('.next-btn').count();i++){await p.locator('.hit').tap().catch(()=>{});await p.waitForTimeout(3200)}
  await p.locator('.next-btn').tap();await p.locator('.awards .share-btn').tap();s=await p.evaluate(()=>window.sent.at(-1));assert.match(s.text,/^I shot \d+ \((E|[+-]\d+)\) at Newport Golf Club, .+\. Think you can beat it\?$/);console.log(s.text);await p.screenshot({path:`/tmp/share-awards-${w}.png`})
- await p.locator('.next-btn').tap();await p.locator('.home-recap').waitFor();await home('recap');assert.deepEqual(errors,[]);await c.close()}
+ await p.locator('.next-btn').tap();await p.locator('.home-recap').waitFor();await home('recap');
+ for(const [vw,vh] of [[w,0],[440,956],[440,780],[320,568]]){if(vh)await p.setViewportSize({width:vw,height:vh});await p.evaluate(()=>{document.querySelector('.home-recap em').textContent='Road to the Tour · National Championship'});await p.waitForTimeout(250);assert.deepEqual(await p.evaluate(()=>[...document.querySelectorAll('.home > *')].filter(e=>e.clientHeight&&e.scrollHeight>e.clientHeight+3).map(e=>e.className)),[],'squeezed at '+vw);console.log(vw,vh,await p.evaluate(()=>{const h=document.querySelector('.home');return h.scrollHeight-h.clientHeight}));await home('recap '+vw+'x'+vh);await p.screenshot({path:`/tmp/recap-${vw}-${vh}.png`})}
+assert.deepEqual(errors,[]);await c.close()}
  console.log('share ok')
 }finally{await browser.close();await server.close()}

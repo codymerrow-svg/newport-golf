@@ -12,7 +12,7 @@ export interface Cup { name: string; /** Who set it up. */ by: string; course: s
 export interface CupRow extends WeekRow { tee: number; diff: number; /** The round is finished. */ f?: true; }
 export interface CupBoard { cup: Cup; rows: CupRow[]; ver: string; }
 /** A tournament this phone is in. The id opens this player's round, so it never leaves the phone except in their own profile. */
-export interface Entry { code: string; id: string; k: string; name: string; at: number; ends: number; /** This player's round is in. */ done?: boolean; /** They've seen who won. */ seen?: boolean; }
+export interface Entry { code: string; id: string; k: string; name: string; at: number; ends: number; /** This player's round is in. */ done?: boolean; /** They've seen who won. */ seen?: boolean; /** The friends league this week belongs to. */ league?: string; }
 
 const int = (x: unknown, a: number, b: number): x is number => typeof x === "number" && Number.isInteger(x) && x >= a && x <= b;
 const okRow = (r: CupRow): boolean => !!r && typeof r.n === "string" && r.n.length > 0 && r.n.length <= 14 && typeof r.k === "string" && /^[0-9a-f]{12}$/.test(r.k) && int(r.p, -54, 360) && int(r.t, 0, 18) && int(r.tee, 0, 2) && int(r.diff, 0, 3);
@@ -45,15 +45,17 @@ export async function makeCup(cup: Cup, pinFor: (code: string) => Promise<string
   const pin = await pinFor(code).catch(() => ""); // the link is enough without a number
   return { code, b: pin ? await edit(code, (b) => ({ ...b, cup: { ...b.cup, pin } })) : { cup, rows: [], ver: r.ver } };
 }
+/** The same, at an address worked out beforehand. If someone else got there first, theirs stands. */
+export async function makeCupAt(code: string, cup: Cup): Promise<void> { if (!await loadCup(code)) await writeDoc(where(code), text({ cup, rows: [] }), null); }
 /** Takes a line on the board. Someone already on it keeps theirs. */
-export async function enterCup(code: string, me: { id: string; name: string; tee: number; diff: number; band?: Band }): Promise<{ b: CupBoard; e: Entry } | "full" | "over"> {
+export async function enterCup(code: string, me: { id: string; name: string; tee: number; diff: number; band?: Band; league?: string }): Promise<{ b: CupBoard; e: Entry } | "full" | "over"> {
   const k = await keyOf(me.id, code); let no: "" | "full" | "over" = "";
   const b = await edit(code, (x) => {
     no = ""; if (x.rows.some((r) => r.k === k)) return null; if (over(x.cup)) { no = "over"; return null; } if (x.rows.length >= MAX_CUP) { no = "full"; return null; }
     const taken = new Set(x.rows.map((r) => r.n.toLowerCase())); let n = me.name; for (let i = 2; taken.has(n.toLowerCase()); i++) n = `${me.name.slice(0, 11)} ${i}`;
     return { cup: x.cup, rows: [...x.rows, { k, n, p: 0, t: 0, tee: x.cup.lock?.[0] ?? me.tee, diff: x.cup.lock?.[1] ?? me.diff, ...(me.band ? { b: me.band } : {}) }] };
   });
-  if (no) return no; const e: Entry = { code, id: me.id, k, name: b.cup.name, at: Date.now(), ends: b.cup.ends }; noteCup(e); return { b, e };
+  if (no) return no; const e: Entry = { code, id: me.id, k, name: b.cup.name, at: Date.now(), ends: b.cup.ends, ...(me.league ? { league: me.league } : {}) }; noteCup(e); return { b, e };
 }
 /** This player's line after a hole. It only moves forward, and only while the tournament is open. */
 export async function postCup(code: string, me: CupRow): Promise<CupBoard> {
@@ -72,10 +74,10 @@ export async function openCup(e: Entry, b: CupBoard, idOf: (c: Cup, tag: string)
 export const cupRow = (d: Duel, k: string, pars: number[]): CupRow => { const p = d.players[0], t = p.holes.filter((h) => h.score !== null).length; return { k, n: p.name, p: toParOf(p, pars), t, tee: p.tee, diff: p.diff, ...(t === p.holes.length ? { f: true as const } : {}), ...(p.band ? { b: p.band } : {}) }; };
 
 const KEY = "newport-cups", ID = "newport-guest-id";
-const okEntry = (e: Entry): boolean => !!e && typeof e.code === "string" && CUP_RE.test(e.code) && typeof e.id === "string" && e.id.length > 0 && e.id.length <= 80 && typeof e.k === "string" && typeof e.name === "string" && Number.isFinite(e.at) && Number.isFinite(e.ends);
+const okEntry = (e: Entry): boolean => !!e && typeof e.code === "string" && CUP_RE.test(e.code) && typeof e.id === "string" && e.id.length > 0 && e.id.length <= 80 && typeof e.k === "string" && typeof e.name === "string" && Number.isFinite(e.at) && Number.isFinite(e.ends) && (e.league === undefined || isCup(e.league));
 /** Tournaments this phone is in, newest first. */
 export function myCups(): Entry[] { try { const x = JSON.parse(localStorage.getItem(KEY) || "[]") as Entry[]; return Array.isArray(x) ? x.filter(okEntry) : []; } catch { return []; } }
-const save = (l: Entry[]) => { try { localStorage.setItem(KEY, JSON.stringify(l.sort((a, b) => b.at - a.at).slice(0, 12))); } catch { /* the link still opens it */ } };
+const save = (l: Entry[]) => { try { localStorage.setItem(KEY, JSON.stringify(l.sort((a, b) => b.at - a.at).slice(0, 24))); } catch { /* the link still opens it */ } };
 export function noteCup(e: Entry): void { const had = myCups().find((x) => x.code === e.code); save([{ ...e, ...(had ? { at: had.at } : {}), ...(had?.done ? { done: true } : {}), ...(had?.seen ? { seen: true } : {}) }, ...myCups().filter((x) => x.code !== e.code)]); }
 export const patchCup = (code: string, x: Partial<Entry>): void => save(myCups().map((e) => e.code === code ? { ...e, ...x } : e));
 export const dropCup = (code: string): void => save(myCups().filter((e) => e.code !== code));

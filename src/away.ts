@@ -129,6 +129,8 @@ export const AWAY: AwayCourse[] = [
     about: "Tee boxes on the canyon rim, fairways far below. The 2nd drops 85 feet, the 8th is a par 3 that falls 74, and the 17th is a par 5 that drops 160 from tee to green.", credit: `Holes ${OSM}. Trees and ground: USGS 3DEP lidar. Photo: USDA NAIP.`, short: "© OpenStreetMap contributors · USGS 3DEP · USDA NAIP" },
   { id: "patchwork", name: "Patchwork Planet", place: "A stitched-together world", line: "Eighteen worlds, eighteen kinds of weather, one brutal course", holes: 18, par: 72, yards: [7060, 6694, 5958], c1: "#2a1263", c2: "#e8308c", ink: "#fff7d6", hi: "#ffd23f", font: "Impact, 'Arial Narrow Bold', 'Arial Black', sans-serif",
     about: "Every hole sits on a scrap of a different world. Carry a lava river on 3, a moat on 9 and a canyon creek on 12, then hop between floating islands on 18.", credit: "Every world, hole and name here is invented for this game.", short: "An invented course" },
+  { id: "kestrelledge", name: "Kestrel Ledge", like: "The Shattuck Golf Club", place: "Jaffrey, New Hampshire", line: "Granite ledge, wetland carries and island greens under a bare summit", holes: 18, par: 71, yards: [6165,5614,5081], c1: "#1f2a38", c2: "#b4552f", ink: "#fff8ee", hi: "#ffc36b", font: "'Gill Sans', 'Gill Sans MT', 'Avenir Next', sans-serif",
+    about: "Kestrel Ledge climbs and drops through thick woods at the foot of a bare granite mountain. Narrow fairways end at wetlands you have to carry, so the right club off the tee matters more than a long one. The fifth is the hardest hole on the card, and a run of short par 4s on the back gives shots away or gives them back.", credit: "Holes © OpenStreetMap contributors (ODbL). Elevation: USGS 3DEP. Trees: estimated from USDA NAIP canopy. Some tee positions, estimated tee pads, and all daily pin positions are estimated. Photo: USDA NAIP.", short: "© OpenStreetMap contributors · USGS 3DEP · USDA NAIP" },
 ];
 /** Which course a scorecard belongs to, from its title. */
 export const brandOf = (label: string): AwayCourse | undefined => AWAY.find((c) => label.includes(c.name));
@@ -136,7 +138,7 @@ export const brandOf = (label: string): AwayCourse | undefined => AWAY.find((c) 
 export const HOME: AwayCourse = { id: "newport", name: "Newport", place: "Newport, New Hampshire", line: "The home course", holes: 18, par: 71, yards: [6543, 6005, 4816], c1: "#10291b", c2: "#2f6b46", ink: "#f3f7ec", hi: "#ffd23f", font: "Georgia, serif", about: "", credit: "", short: "© OpenStreetMap contributors · USGS 3DEP" };
 export const awayCourse = (id: string): AwayCourse | undefined => id === "newport" ? HOME : AWAY.find((c) => c.id === id);
 /** The one-line description under a course's name in the menu. */
-export const awayTip = (c: AwayCourse): string => `${c.like ? `Inspired by ${c.like}` : c.place}. ${c.line}`;
+export const awayTip = (c: AwayCourse): string => `${c.like ? `Inspired by ${c.like}, ${c.place}` : c.place}. ${c.line}`;
 export const AWAY_NOTE = "Built from public maps and survey data. Not affiliated with or endorsed by any club.";
 
 export type AwayGame = "road" | "major" | "celeb" | "stroke" | "match" | "nassau" | "skins" | "points";
@@ -175,7 +177,7 @@ export function loadAway(id: string): Promise<void> {
   loading.set(id, p); return p;
 }
 /** Courses my test player went too low on, and how much each one pushes back (see setBite). Set so a clean Amateur round from the white tees lands a few shots under par. */
-const BITE: Record<string, number> = { steelfurrow: .6, cogvalley: .35, longfescue: .6, gravelworks: .6, coliseumsands: .05, tradewindridge: .35, slotcanyon: .25, glidercliffs: .15, bluegrassfalls: .05, driftlesslido: .6, burlcoast: .6, centralmeadow: .6, longleafno2: .6, burrmeadow: .6, greyfriar: .6, gullbreak: .6, kettlecrown: .6, rockybend: .5, goldenmesatrace: .6, coosridge: .45, hobesoundpines: .45, redplainstrace: .25, copperbackridge: .35, suncook: .35, blastrock: .35, juniperbench: .35, blackthorn: .25, heronbell: .25, cedarshoal: .25, pautipaugridge: .25, aurorameadow: .35, redstonemonolith: .25, milehighpark: .25, claremont: .25, windsor: .2, granitewake: .2, kahalashore: .2, larkspurpines: .2, cathedral: .2, stoningtonpines: .15, brinecrest: .15, oneidavalley: .15, montgomeryoaks: .15, sprucenotch: .1, lynncommon: .1, grantham: .1, sundial: .1, lakebluffstraits: .1, mojaveoasis: .03, mossveil: .05, foxhollowridge: .05, emberhollow: .05, marchwind: .05, barrierisland: .05 };
+const BITE: Record<string, number> = { kestrelledge: 0.35, steelfurrow: .6, cogvalley: .35, longfescue: .6, gravelworks: .6, coliseumsands: .05, tradewindridge: .35, slotcanyon: .25, glidercliffs: .15, bluegrassfalls: .05, driftlesslido: .6, burlcoast: .6, centralmeadow: .6, longleafno2: .6, burrmeadow: .6, greyfriar: .6, gullbreak: .6, kettlecrown: .6, rockybend: .5, goldenmesatrace: .6, coosridge: .45, hobesoundpines: .45, redplainstrace: .25, copperbackridge: .35, suncook: .35, blastrock: .35, juniperbench: .35, blackthorn: .25, heronbell: .25, cedarshoal: .25, pautipaugridge: .25, aurorameadow: .35, redstonemonolith: .25, milehighpark: .25, claremont: .25, windsor: .2, granitewake: .2, kahalashore: .2, larkspurpines: .2, cathedral: .2, stoningtonpines: .15, brinecrest: .15, oneidavalley: .15, montgomeryoaks: .15, sprucenotch: .1, lynncommon: .1, grantham: .1, sundial: .1, lakebluffstraits: .1, mojaveoasis: .03, mossveil: .05, foxhollowridge: .05, emberhollow: .05, marchwind: .05, barrierisland: .05 };
 export const biteOf = (id: string): number => BITE[id] ?? 0;
 export const teeOffAway = (r: AwayRound): boolean => setAwayCourse(r.course.id, r.order);
 
@@ -223,3 +225,5 @@ export async function resendAway(skip = ""): Promise<number> {
 
 /** The one line under a course's card in a list. The rest is on the course's own page. */
 export const awayCap = (c: AwayCourse) => (c.like ? "Inspired by " + c.like : c.place);
+/** The real course's town, when the line above it names the course. */
+export const awayTown = (c: AwayCourse) => (c.like ? c.place : "");

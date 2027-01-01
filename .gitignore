@@ -4,3 +4,5 @@ build-test/
 shot_*.png
 test/fix*.py
 test/e2e_0[2-46]*.png
+__pycache__/
+public/course.json
