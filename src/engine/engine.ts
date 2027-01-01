@@ -803,6 +803,17 @@ export function expStrokes(lie: Lie, d: number): number {
   return base + add2[lie];
 }
 export interface Advice { aim: Pt; idx: number; power: number; text: string; }
+/** How far a side wind carries this shot, in yards. Plus is to the right of the aim. */
+export function windDrift(g: Geo, from: Pt, aim: Pt, lie: Lie, c: Club, power: number, w: Wind): number {
+  if (c.id === "P" || !(w.mph > 0)) return 0; const d = norm(from, aim), right: Pt = [d[1], -d[0]], tail = w.v[0] * d[0] + w.v[1] * d[1];
+  const a = dispersionInfo(g, from, aim, lie, c, power, w, "Straight", "Amateur", false).center, b = dispersionInfo(g, from, aim, lie, c, power, { ...w, v: [d[0] * tail, d[1] * tail] }, "Straight", "Amateur", false).center;
+  return (a[0] - b[0]) * right[0] + (a[1] - b[1]) * right[1];
+}
+/** Hold the aim into a side wind so the ball drifts back to the target. Never out over water or out of bounds: there it holds less. */
+export function holdWind(g: Geo, from: Pt, aim: Pt, lie: Lie, c: Club, power: number, w: Wind): Pt {
+  const o = windDrift(g, from, aim, lie, c, power, w); if (Math.abs(o) < 1) return aim; const d = norm(from, aim), right: Pt = [d[1], -d[0]];
+  for (const k of [1, .66, .33]) { const p = add(aim, right, -o * k), l = lieAt(g, p); if (l !== "water" && l !== "ob") return p; } return aim;
+}
 export function caddieAdvice(g: Geo, b: BallState, lie: Lie, clubs: Club[], wind: Wind, cup: Pt, shape: string): Advice {
   const P = clubs.length - 1; const dp = dist(b.pos, cup);
   if (lie === "green" || (lie === "fringe" && dp < 22)) {
@@ -819,15 +830,16 @@ export function caddieAdvice(g: Geo, b: BallState, lie: Lie, clubs: Club[], wind
   };
   const toCup = norm(b.pos, cup); const rot = (v: Pt, deg: number): Pt => { const a = deg * Math.PI / 180; return [v[0] * Math.cos(a) + v[1] * Math.sin(a), -v[0] * Math.sin(a) + v[1] * Math.cos(a)]; };
   const dists: number[] = [];
-  clubs.forEach((c: Club) => { if (c.id === "P" || (c.id === "D" && lie !== "tee")) return; const e = expCarry(c, lie) * 1.03; if (e < dp - 8) dists.push(e); });
-  dists.push(dp);
+  let reach = 0; clubs.forEach((c: Club) => { if (c.id === "P" || (c.id === "D" && lie !== "tee")) return; const e = expCarry(c, lie) * 1.03; reach = Math.max(reach, e); if (e < dp - 8) dists.push(e); });
+  if (dp - 8 <= reach) dists.push(dp); // never point past the longest club
   let best: { aim: Pt; idx: number; pw: number; r: number; th: number; s: { E: number; haz: number; sand: number; trees: number; green: number } } | null = null;
   let aggr: { r: number; idx: number; s: { E: number; haz: number; sand: number; trees: number; green: number } } | null = null;
   const lineAim = defaultAim(g, b.pos, lie, clubs, cup); const bearings: Pt[] = [toCup, rot(toCup, -7), rot(toCup, 7), rot(toCup, -14), rot(toCup, 14)];
   if (dp > 260) bearings.push(norm(b.pos, lineAim), rot(norm(b.pos, lineAim), -7), rot(norm(b.pos, lineAim), 7));
   for (const r of dists) bearings.forEach((dir: Pt, bi: number) => {
-    const aim = r >= dp - 0.5 && bi === 0 ? cup : add(b.pos, dir, r); const info = playsLikeInfo(g, b.pos, aim, wind); const pk = pickClub(clubs, info.pl, lie);
+    const raw = r >= dp - 0.5 && bi === 0 ? cup : add(b.pos, dir, r), at = lieAt(g, raw); const info = playsLikeInfo(g, b.pos, raw, wind); const pk = pickClub(clubs, info.pl, lie), aim = holdWind(g, b.pos, raw, lie, clubs[pk.idx], pk.power, wind);
     const s2 = sims(aim, pk.idx, pk.power);
+    if (raw !== cup && (at === "water" || at === "ob")) s2.E += .75; // never the plan when there is dry land to aim at
     if (!best || s2.E < best.s.E) best = { aim, idx: pk.idx, pw: pk.power, r, th: bi, s: s2 };
     if (bi === 0 && (!aggr || r > aggr.r)) aggr = { r, idx: pk.idx, s: s2 };
   });
@@ -836,13 +848,14 @@ export function caddieAdvice(g: Geo, b: BallState, lie: Lie, clubs: Club[], wind
   const info = playsLikeInfo(g, b.pos, bb.aim, wind); const c = clubs[bb.idx];
   const dz = Math.round(info.dzFt); const tail = wind.v[0] * toCup[0] + wind.v[1] * toCup[1];
   const plays = "Plays " + Math.round(info.pl) + (Math.abs(dz) >= 3 ? (dz > 0 ? ", up " + dz + " ft" : ", down " + (-dz) + " ft") : "") + (wind.mph >= 4 ? (tail > 2 ? ", wind helping" : tail < -2 ? ", into the wind" : ", crosswind") : "") + ".";
+  const hold = Math.round(windDrift(g, b.pos, bb.aim, lie, c, bb.pw, wind)), held = Math.abs(hold) >= 3 ? ` That allows ${Math.abs(hold)} yds for the wind.` : "";
   let why = "";
   if (ag && bb.r < ag.r - 15 && ag.s.haz + ag.s.trees * 0.6 > bb.s.haz + bb.s.trees * 0.6 + 0.08) why = "Lay up: going for it with the " + clubs[ag.idx].name + " finds trouble " + Math.round((ag.s.haz + ag.s.trees) * 100) + "% of the time.";
   else if (bb.th > 0) { const side = bb.th % 2 === 1 ? "left" : "right"; why = "Favor the " + side + " side: it keeps " + (bb.s.haz < 0.05 ? "the hazards" : "most misses") + " out of play."; }
   else if (bb.r >= dp - 0.5) why = "Go at the flag: you find the green about " + Math.round(bb.s.green * 100) + "% of the time from here.";
   else why = "Straight down the middle leaves the best next shot.";
   const un = unevenText(uneven(g, b.pos, norm(b.pos, bb.aim), lie));
-  return { aim: bb.aim, idx: bb.idx, power: bb.pw, text: c.name + (bb.pw < 100 ? " at " + bb.pw + "%" : "") + (dist(b.pos, bb.aim) > expCarry(c, lie) + 40 ? ", as far as it goes. " : " to " + Math.round(dist(b.pos, bb.aim)) + " yds. ") + why + " " + plays + (un ? " Watch the " + un + "." : "") };
+  return { aim: bb.aim, idx: bb.idx, power: bb.pw, text: c.name + (bb.pw < 100 ? " at " + bb.pw + "%" : "") + (dist(b.pos, bb.aim) > expCarry(c, lie) + 40 ? ", as far as it goes. " : " to " + Math.round(dist(b.pos, bb.aim)) + " yds. ") + why + " " + plays + held + (un ? " Watch the " + un + "." : "") };
 }
 export interface RoundRec { id: string; date: string; player: string; tee: number; holes: HoleRec[]; }
 export interface Stats { holes: number; score: number; par: number; firHit: number; firOpp: number; gir: number; putts: number; byPar: Record<number, [number, number]>; }

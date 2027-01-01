@@ -7,6 +7,8 @@ export const VOICES = ["pro", "celebrate", "excited", "dry", "mean"] as const;
 const BANK = data.bank as unknown as Record<string, string[][]>, RARE = data.rare as string[][], WEEKLY = weekly as Record<string, string[][]>, ONCE = "ngc.booth.once.v1";
 
 /** What kind of call this is, or null when the regular announcer should take it. */
+/** A putt that still has 8 to 20 feet left. */
+const MID = ["That leaves a fair bit still to do.", "Still a proper putt left.", "That one got away. Not a gimme from there.", "More left than anyone wanted.", "Another real putt to come.", "That needed to finish closer.", "Work left on this green.", "That leaves a putt you have to read again."];
 export function eventFor(c: Call): string | null {
   if (c.holed) {
     if (c.picked) return "pickup";
@@ -19,7 +21,7 @@ export function eventFor(c: Call): string | null {
   }
   if (c.penalty) return c.ob ? "ob" : "water";
   if (c.clipped) return "branch";
-  if (c.lie === "green") return c.putt ? (c.toCupFt < 1.5 ? "lip" : c.toCupFt > 6 ? "longputt" : "tester") : c.toCupFt < 6 ? "tight" : c.toCupFt < 20 ? "look" : "lag";
+  if (c.lie === "green") return c.putt ? (c.toCupFt < 1.5 ? "lip" : c.toCupFt >= 20 ? "longputt" : c.toCupFt > 8 ? "midputt" : "tester") : c.toCupFt < 6 ? "tight" : c.toCupFt < 20 ? "look" : "lag";
   if (c.lie === "fairway") return c.tee ? (c.total >= 260 ? "bomb" : "drive") : "lay";
   if (c.lie === "rough" || c.lie === "tall") return c.tee ? "roughtee" : "rough";
   return c.lie === "trees" ? "woods" : c.lie === "sand" ? "sand" : c.lie === "fringe" ? "fringe" : null;
@@ -36,7 +38,7 @@ export function createBooth(random: () => number = Math.random, storage?: Pick<S
   };
   const keep = (s: string) => { said.push(s); if (said.length > 40) said.shift(); return s; };
   return (c: Call): string => {
-    const e = eventFor(c); if (!e || !BANK[e]) return "";
+    const e = eventFor(c); if (!e) return ""; if (e === "midputt") return MID[draw("midputt", MID.length, 6)]; if (!BANK[e]) return "";
     const v = draw("voice", VOICES.length, 1), key = `${e}/${VOICES[v]}`, [heads, ...voices] = BANK[e], tails = voices[v];
     const rare = !c.at && !used.has(key) ? RARE.find((x) => x[0] === e && x[1] === VOICES[v]) : undefined; // Newport only, once each
     if (rare && random() < .12) { used.add(key); try { storage?.setItem(ONCE, JSON.stringify([...used])); } catch { /* optional */ } return keep(rare[2]); }

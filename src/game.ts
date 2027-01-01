@@ -2,7 +2,7 @@
 // Shot bookkeeping mirrors v9's finishShot: penalties, pick-up at 10, gimmes, FIR/GIR, strokes gained, XP.
 import {
   Geo, Club, BallState, HoleRec, ShotResult, Wind, Pt, Lie, SGTotals, Golfer, SwingMods,
-  getGeos, teeSpot, fairwayDrop, lieAt, defaultAim, pickClub, playsLikeInfo, simulate, puttSetup, puttAimPoint, attrMods,
+  getGeos, teeSpot, fairwayDrop, lieAt, defaultAim, holdWind, pickClub, playsLikeInfo, simulate, puttSetup, puttAimPoint, attrMods,
   puttDm, fullDm, puttCap, PUTT_GIMME, scoreName, fmtDist, newBall, shotSG, sgExpected, dist,
   holeXp, addXp, msXp, dailyPin, LIE_LABEL,
 } from "./engine/engine";
@@ -30,7 +30,7 @@ export function autoSetup(h: HoleCtx, b: BallState, clubs: Club[], wind: Wind, d
   const aim = defaultAim(h.g, b.pos, lie, clubs, h.cup);
   const pk = pickClub(clubs, playsLikeInfo(h.g, b.pos, aim, wind).pl, lie);
   if (clubs[pk.idx].id === "P") { const read = puttSetup(h.g, b.pos, h.cup, diff, wind.greenFrictionMult ?? 1), ps = scramble ? handOver(b.pos, scramblePutt(b.pos, read), h.cup, diff) : read; return { clubIdx: pk.idx, power: 100, aim: ps.aim, puttFt: Math.max(1, Math.round(ps.ft)), manualClub: false }; }
-  return { clubIdx: pk.idx, power: pk.power, aim, puttFt: 15, manualClub: false };
+  return { clubIdx: pk.idx, power: pk.power, aim: ownPace(diff) ? aim : holdWind(h.g, b.pos, aim, lie, clubs[pk.idx], pk.power, wind), puttFt: 15, manualClub: false }; // on Pro and Tour the side wind is yours to read
 }
 
 /** On Pro and Tour nobody works out the hill for you: the power starts at the plain distance to the hole. */
