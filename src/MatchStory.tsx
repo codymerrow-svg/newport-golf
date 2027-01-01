@@ -14,17 +14,19 @@ export function storyOf(d: Duel, layout: { n: number; par: number }[]): Story | 
   const tie = t.winners.length !== 1, a = tie ? d.seat ?? 0 : t.winners[0], lead = Array.from({ length: n }, (_, h) => val(a, h) - Math.max(...d.players.flatMap((_, i) => i === a ? [] : [val(i, h)])));
   const nm = (i: number) => d.players[i].name, rival = d.players.length === 2 ? 1 - a : -1; let turn = -1;
   if (tie) { for (let h = 1; h < n; h++) if (lead[h] === 0 && lead[h - 1] !== 0) turn = h; } else { for (let h = n - 1; h >= 0 && lead[h] > 0; h--) turn = h; }
+  const wire = !tie && turn === 0; if (wire) for (let h = 1, top = lead[0]; h < n; h++) if (lead[h] - lead[h - 1] > top) { top = lead[h] - lead[h - 1]; turn = h; } // never behind: point at the biggest swing instead
   // the hole itself, told from the scores: whoever gained on it
   let say = ""; if (turn >= 0) {
     const up = lead[turn] >= (turn ? lead[turn - 1] : 0), who = up ? a : rival >= 0 ? rival : a, h = d.players[who].holes[turn], par = pars[turn], ft = h.pf && h.pf >= 6 ? `, with a ${h.pf}-foot putt` : "", others = d.players.flatMap((p, i) => i === who ? [] : [`${p.name} made ${made(p.holes[turn].score ?? par, par)}`]);
     say = `${nm(who)} made ${made(h.score ?? par, par)}${ft}. ${others.length > 2 ? "" : others.join(". ") + "."}`.trim();
   }
-  const best = Math.max(...lead), worst = Math.min(...lead), unit = (x: number) => d.game === "match" ? `${x} up` : d.game === "skins" ? `${x} skin${x === 1 ? "" : "s"}` : `${x} shot${x === 1 ? "" : "s"}`, most = best >= -worst ? best > 0 ? `Biggest lead: ${unit(best)}` : "Level all the way" : rival >= 0 ? `${nm(rival)} led by ${unit(-worst).replace(" up", "")}` : `Was ${unit(-worst).replace(" up", "")} back`;
-  const head = turn < 0 ? "Level all the way" : !tie && turn === 0 ? `In front from hole ${layout[0].n}` : !tie ? `Turning point: hole ${layout[turn].n}` : `Level again on hole ${layout[turn].n}`;
+  const best = Math.max(...lead), worst = Math.min(...lead), unit = (x: number) => d.game === "match" ? `${x} up` : d.game === "skins" ? `${x} skin${x === 1 ? "" : "s"}` : `${x} shot${x === 1 ? "" : "s"}`, most = best >= -worst ? best > 0 ? wire && best === lead[n - 1] ? "Never behind" : `Biggest lead: ${unit(best)}` : "Level all the way" : rival >= 0 ? `${nm(rival)} led by ${unit(-worst).replace(" up", "")}` : `Was ${unit(-worst).replace(" up", "")} back`;
+  const head = turn < 0 ? "Level all the way" : wire ? `Led from start to finish. Biggest swing: hole ${layout[turn].n}` : !tie ? `Turning point: hole ${layout[turn].n}` : `Level again on hole ${layout[turn].n}`;
   const stats: [string, string][] = [], top = (v: (i: number) => number, low = false): number[] => { const x = d.players.map((_, i) => v(i)), m = low ? Math.min(...x) : Math.max(...x); return x.flatMap((y, i) => y === m ? [i] : []); }, one = (l: number[]) => l.length === 1;
   const dr = top((i) => d.players[i].dr ?? 0), pf = (i: number) => Math.max(0, ...d.players[i].holes.map((h) => h.pf ?? 0)), long = top(pf), played = (i: number) => d.players[i].holes.slice(0, n);
-  if (d.players[dr[0]].dr && one(dr)) stats.push([`${d.players[dr[0]].dr} yd`, `Longest drive, ${nm(dr[0])}`]);
-  if (pf(long[0]) >= 4 && one(long)) stats.push([`${pf(long[0])} ft`, `Longest putt, ${nm(long[0])}`]);
+  // only when every phone kept count: a friend on an older copy of the game has no numbers, and blank is not short
+  if (d.players.every((p) => p.dr) && one(dr)) stats.push([`${d.players[dr[0]].dr} yd`, `Longest drive, ${nm(dr[0])}`]);
+  if (d.players.every((_, i) => pf(i) > 0) && pf(long[0]) >= 4 && one(long)) stats.push([`${pf(long[0])} ft`, `Longest putt, ${nm(long[0])}`]);
   if (rival >= 0) { const w = (i: number) => t.holes.slice(0, n).filter((x) => x === i).length, f = w(a) >= w(rival) ? a : rival; stats.push([`${w(f)} to ${w(f === a ? rival : a)}`, w(a) === w(rival) ? "Holes won" : `Holes won, ${nm(f)}`]); }
   const putts = (i: number) => played(i).reduce((s, h) => s + (h.putts ?? 0), 0), few = top(putts, true); if (d.players.every((_, i) => played(i).every((h) => h.putts !== null)) && one(few)) stats.push([String(putts(few[0])), `Fewest putts, ${nm(few[0])}`]);
   const birds = (i: number) => played(i).filter((h, k) => h.score !== null && h.score < pars[k]).length, bl = top(birds); if (birds(bl[0]) > 0 && one(bl)) stats.push([String(birds(bl[0])), `Birdies or better, ${nm(bl[0])}`]);

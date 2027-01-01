@@ -2,7 +2,7 @@
 // The league itself is one small shared page (its rules and who is in it), at the same kind of address as a group tournament, so the same
 // link, number and invite screens work. Each week is an ordinary group tournament (see cup.ts) at an address worked out from the league's
 // code, set up by whoever tees off first. The table is worked out from those weeks, so there is nothing to keep in step.
-import { AWAY } from "./away";
+import { ROTATION } from "./away";
 import { okBand, type Band } from "./bands";
 import { enterCup, isCup, keyOf, loadCup, makeCupAt, MAX_CUP, myCups, over, readCup, type Cup, type CupBoard, type CupRow, type Entry } from "./cup";
 import { newCode, readDoc, serverNow, writeDoc } from "./duelnet";
@@ -41,7 +41,7 @@ export function firstMonday(now = new Date()): string { const m = dayAfter(thisW
 const hash = (s: string): number => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
 /** Where a week is played: Newport, or a different course every time. The championship is all 18 at Newport. */
 export function weekCupOf(l: League, i: number): Cup {
-  const last = i >= l.wk, away = !last && (l.kind === "away" || l.kind === "mix" && i % 2 === 1), list = AWAY.filter((c) => c.holes === 18 && c.id !== "patchwork"), k = l.kind === "mix" ? (i - 1) / 2 : i, course = away ? list[(l.seed + k * 7) % list.length].id : "";
+  const last = i >= l.wk, away = !last && (l.kind === "away" || l.kind === "mix" && i % 2 === 1), list = ROTATION, k = l.kind === "mix" ? (i - 1) / 2 : i, course = away ? list[(l.seed + k * 7) % list.length].id : "";
   const n = last ? 18 : l.n, nth = l.kind === "mix" ? i / 2 : i, back = !away && n === 9 && nth % 2 === 1;
   return { name: `${l.name} ${last ? "final" : "wk " + (i + 1)}`, by: l.by, course, layout: n === 18 ? "all" : away ? (hash(`${l.seed}|nine|${i}`) % 2 ? "back" : "front") : back ? "back" : "front", back, n, seed: hash(`${l.seed}|league-week|${i}`) % 1e9, ends: endOf(l, i), lock: l.lock };
 }

@@ -1,7 +1,7 @@
 // Newport Weekly: one tournament a week, open to every signed-in player. The Monday date decides the course, pins and wind, so every phone
 // gets the same setup. Each player's own round is saved like a head to head match (see duelnet), which is what allows one try and finishing
 // later on any phone. The leaderboard is one shared page per week: every phone changes only its own line, over the exact version it last saw.
-import { AWAY } from "./away";
+import { ROTATION } from "./away";
 import { bandHex, okBand, type Band } from "./bands";
 import { nameKey } from "./career";
 import { newDuel, newPlayer, toParOf, type Duel } from "./duel";
@@ -16,7 +16,7 @@ export const thisWeek = (now = new Date()): string => weekKey(new Date(now.toLoc
 export const weekBefore = (w: string): string => new Date(Date.parse(w + "T12:00:00Z") - 7 * 864e5).toISOString().slice(0, 10);
 const index = (w: string): number => Math.floor(Date.parse(w + "T12:00:00Z") / 6048e5);
 /** Newport every other week, and a different Play Away course in between. "" is Newport. */
-export function weekCourse(w: string): string { const i = index(w) - index("2026-12-28"); if (i % 2 === 0) return ""; const l = AWAY.filter((c) => c.holes === 18 && c.id !== "patchwork"), k = (i - 1) / 2; return l[((k * 7) % l.length + l.length) % l.length].id; }
+export function weekCourse(w: string): string { const i = index(w) - index("2026-12-28"); if (i % 2 === 0) return ""; const l = ROTATION, k = (i - 1) / 2; return l[((k * 7) % l.length + l.length) % l.length].id; }
 const hash = (s: string): number => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
 export const weekSeed = (w: string): number => hash("newport-open-week|" + w) % 1e9;
 /** This player's own round for the week. The same sign-in always leads to the same one, so there is only ever one try. */

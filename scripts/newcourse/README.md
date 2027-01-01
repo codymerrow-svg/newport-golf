@@ -14,4 +14,6 @@ One real 18-hole course, built only from public data, in about an hour. `specs/k
 9. **Check.** `bash scripts/newcourse/check.sh <id>` must end with `ALL GOOD`. Look at `/tmp/shots-<id>.jpg`, all 18 holes: tee and green in the right place, nothing cut off, no tee shot aimed into water when there is dry ground. Average scores in the test should sit between 8 and 2 under par from Blue; raise `bite` if it is far easier. Open or links courses with few mapped trees need a line in `OPEN` in `test/away.mjs`.
 10. **Ship** with `bash scripts/newcourse/ship.sh`.
 
+New courses always go at the end of the list in `src/away.ts` (`add.mjs` does this). `ROTATION` stays as it is.
+
 Never: change Newport or any other course, change Firestore rules, use data that is not public, drop the OpenStreetMap, USGS or USDA credit, or ship with a failing check. No course that night is fine.
