@@ -16,11 +16,14 @@ export function dropAt(d: Drop, t: number): { along: number; off: number; deep: 
   const k = cl(t / .74), a = Math.atan2(s, x0) - Math.sign(s) * k * 4.4, r = 1 - .2 * cl(t / .08) - .56 * k * k, b = t - .74, q = b > 0 ? Math.max(0, 1 - b / .4) : 1; return { along: Math.cos(a) * r * q, off: sin(a) * r * q, deep: k * k * k * (4 - 3 * k) };
 }
 
-/** Turf edge, soil, white liner, then the dark bottom. */
+/** The hole, looking down into it: a thin rim of soil, the white cup, then the dark. Every edge is round, like the hole. */
 export function drawCup(ctx: CanvasRenderingContext2D, x: number, y: number, R: number): void {
+  const disc = (cy: number, r: number, f: string | CanvasGradient) => { ctx.fillStyle = f; ctx.beginPath(); ctx.arc(x, cy, r, 0, Math.PI * 2); ctx.fill(); };
   ctx.save(); ctx.beginPath(); ctx.arc(x, y, R, 0, Math.PI * 2); ctx.clip();
-  let g = ctx.createLinearGradient(0, y - R, 0, y + R); g.addColorStop(0, "#5d4a33"); g.addColorStop(.13, "#6e5a3f"); g.addColorStop(.15, "#eef0ec"); g.addColorStop(.42, "#a9aea8"); g.addColorStop(1, "#4a4f4b"); ctx.fillStyle = g; ctx.fillRect(x - R, y - R, 2 * R, 2 * R);
-  g = ctx.createRadialGradient(x, y + R * .25, R * .42, x, y + R * .25, R * .82); g.addColorStop(0, "#121a15"); g.addColorStop(.7, "#18221c"); g.addColorStop(1, "rgba(24,34,28,0)"); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y + R * .25, R * .82, 0, Math.PI * 2); ctx.fill();
+  disc(y, R, R > 12 ? "#5f4a31" : "#a9aea6"); // too small to see the soil from further back
+  let g = ctx.createLinearGradient(x - R, 0, x + R, 0); g.addColorStop(0, "#9aa19b"); g.addColorStop(.25, "#dde1dc"); g.addColorStop(.5, "#fbfcfa"); g.addColorStop(.75, "#d5dad4"); g.addColorStop(1, "#8b928c"); disc(y + R * .12, R * .99, g);
+  g = ctx.createLinearGradient(0, y - R * .85, 0, y + R * .45); g.addColorStop(0, "rgba(8,14,10,0)"); g.addColorStop(.35, "rgba(8,14,10,.14)"); g.addColorStop(1, "rgba(8,14,10,.92)"); disc(y + R * .12, R, g);
+  g = ctx.createRadialGradient(x, y + R * .42, R * .2, x, y + R * .42, R * .82); g.addColorStop(0, "#080d0a"); g.addColorStop(.75, "#0f1712"); g.addColorStop(1, "rgba(15,23,18,0)"); disc(y + R * .42, R * .82, g);
   ctx.restore();
 }
 /** Drawn over the ball once it is below the grass. */
