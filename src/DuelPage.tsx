@@ -4,8 +4,8 @@ import { ModeMark } from "./Emblems";
 import { awayGeos, dayGeos, TEES } from "./engine/engine";
 import { awayCourse, awayId, awayRound, loadAway, type AwayLayout } from "./away";
 import { DIFFS, fmtToPar } from "./game";
-import { clocks, imIn, DUEL_COLORS, DUEL_GAMES, freeSeat, holeLine, isIn, MAX_OWN, othersOf, place, visible, type Tab, newDuel, newPlayer, recordLine, resultsFor, standingOf, tally, toParOf, totalOf, type Duel, type DuelGame } from "./duel";
-import { quitMatch, serverNow, settleLate, claimPin, cleanCode, dropMatch, findPin, flushOut, matches, newCode, noteMatch, noteResult, okCode, okPin, patchMatch, pull, push, records, type Seen } from "./duelnet";
+import { clocks, neverBegan, imIn, DUEL_COLORS, DUEL_GAMES, freeSeat, holeLine, isIn, MAX_OWN, othersOf, place, visible, type Tab, newDuel, newPlayer, recordLine, resultsFor, standingOf, tally, toParOf, totalOf, type Duel, type DuelGame } from "./duel";
+import { inviteNow, quitMatch, serverNow, settleLate, claimPin, cleanCode, dropMatch, findPin, flushOut, matches, newCode, noteMatch, noteResult, okCode, okPin, patchMatch, pull, push, records, type Seen } from "./duelnet";
 import { GAME_URL } from "./Share";
 import { CoursePick, HZ30, PlaceButton } from "./CoursePick";
 import { groupAt } from "./league";
@@ -121,7 +121,7 @@ export async function giveUp(code: string, seat: number): Promise<void> {
   const q = await quitMatch(code, seat); if (!q) { dropMatch(code); return; } const d = seated(q, seat); if (d.course) await loadAway(d.course);
   noteResult(code, resultsFor(d, pars0(d))); patchMatch(code, { done: true, seen: true, line: matchLine(d) });
 }
-export const quitAsk = (d: { players: { name: string; out?: string }[]; seat?: number }): string => { const l = d.players.filter((p, i) => i !== d.seat && p.name && !p.out); return `Quit this match for good? ${l.length === 1 ? `${l[0].name} gets the win.` : "It counts as a loss, and the others play on."} To finish later, use Main menu instead.`; };
+export const quitAsk = (d: { players: { name: string; out?: string }[]; seat?: number }, free = false): string => { if (free) return "Turn down this rematch? Nobody has played it, so it won't count."; const l = d.players.filter((p, i) => i !== d.seat && p.name && !p.out); return `Quit this match for good? ${l.length === 1 ? `${l[0].name} gets the win.` : "It counts as a loss, and the others play on."} To finish later, use Main menu instead.`; };
 function matchLine(d: Duel): string {
   if (d.done) return tally(d, pars0(d)).line; const others = d.players.map((p, i) => ({ p, i })).filter(({ p, i }) => i !== d.seat && p.name); if (!others.length) return "Nobody has joined yet";
   if (d.by !== "own") return d.turn === d.seat ? "Your turn" : `${others[0].p.name}'s turn`;
@@ -132,40 +132,44 @@ const pars0 = (d: Duel): number[] => { const g = (d.course ? awayGeos(d.course) 
 
 /** Calling cards earned from a finished match. Safe to run twice. */
 function noteCards(d: Duel): void {
+  if (neverBegan(d)) return;
   if (!d.code || !d.done || d.seat === undefined || d.players[d.seat].out) return; const pars = pars0(d), me = d.players[d.seat], full = (p: Duel["players"][number]) => !!p.name && !p.out && p.holes.every((h) => h.score !== null);
   const by = d.game === "stroke" && full(me) ? Math.max(0, ...d.players.filter((p) => p !== me && full(p)).map((p) => toParOf(p, pars) - toParOf(me, pars))) : 0; const t = tally(d, pars), won = t.winners.length === 1 && t.winners[0] === d.seat, close = won && !d.players.some((p) => p.out) && (d.game === "match" ? Math.abs(t.up) === 1 : d.game === "stroke" && d.players.some((p) => p !== me && full(p) && toParOf(p, pars) - toParOf(me, pars) === 1));
   countMatch(d.code, by, d.game === "skins" ? t.skins[d.seat] : 0, close, records());
 }
 /** One line of a match's scoreboard. */
 export interface MatchRow { n: string; c: string; me: boolean; info: string; s: string; }
-export interface MatchState { /** Days left, if it's getting close. */ note: string; about: string; rows: MatchRow[]; code: string; vs: string; line: string; own: boolean; at: number; done: boolean; joined: boolean; /** What it wants from this player, if anything. */ wants: "" | "turn" | "play" | "result"; }
+export interface MatchState { /** Days left, if it's getting close. */ note: string; about: string; rows: MatchRow[]; code: string; vs: string; line: string; own: boolean; at: number; done: boolean; joined: boolean; /** Leaving costs nobody anything: a rematch that hasn't started. */ free?: boolean; /** It ran out before anyone played. */ gone?: boolean; /** What it wants from this player, if anything. */ wants: "" | "turn" | "play" | "result"; }
 function rowsOf(d: Duel): MatchRow[] {
   const own = d.by === "own", pars = pars0(d), v = visible(d), t = tally(v, pars), me = d.seat ?? 0, secret = !!d.hide && !d.done, col = stripsOf(d);
   return (secret ? d.players.map((_, i) => i) : ranked(v, t, pars)).filter((i) => d.players[i].name).map((i) => { const p = d.players[i], h = holeNow(d, i); return { n: p.name, c: col[i], me: i === me, info: d.done || p.out ? "" : own ? h ? `on ${h}` : "Done" : i === d.turn ? "up next" : "", s: secret && i !== me ? "–" : secret ? fmtToPar(toParOf(p, pars)) : standingOf(v, t, i, pars) }; });
 }
 const aboutOf = (d: Duel): string => `${DUEL_GAMES.find((g) => g.id === d.game)?.name ?? "Match"}, ${duelPlace(d)}`;
 /** Looks up every open match, and recent finished ones in case a friend wants a rematch. */
+const fresh = async (code: string): Promise<boolean> => { const s = await pull(code); return !!s && !(await inviteNow(s)).gone; };
 export async function matchStates(skip = ""): Promise<MatchState[]> {
   await flushOut(skip).catch(() => {}); const out: MatchState[] = [], day = 864e5;
   for (const m of matches().filter((x) => !x.done || !x.seen || !x.next && Date.now() - x.at < 3 * day).slice(0, 16)) try {
-    const s0 = await pull(m.code); if (!s0) continue; const since = Date.parse(s0.ver), s = await settleLate(s0), d = seated(s.d, m.seat), gone = d.done || !!d.players[m.seat].out; if (d.course) await loadAway(d.course); const vs = othersOf(d) || m.vs;
-    if (d.done) { noteResult(m.code, resultsFor(d, pars0(d))); noteCards(d); patchMatch(m.code, { vs, done: true, next: d.next, line: matchLine(d) }); if (d.next && !matches().some((x) => x.code === d.next)) noteMatch({ code: d.next, seat: m.seat, vs, at: Date.now(), done: false }); }
+    const s0 = await pull(m.code); if (!s0) continue; const inv = await inviteNow(s0); if (inv.gone) { // nobody took it up in a day: no winner, nothing on the record
+      const vs = m.vs || othersOf(seated(inv.s.d, m.seat)), line = vs ? "The rematch expired. It doesn't count." : "Nobody joined in 24 hours, so it doesn't count. Tap to send a new one."; patchMatch(m.code, { vs, done: true, seen: true, line }); out.push({ code: m.code, vs, own: inv.s.d.by === "own", at: m.at, done: true, joined: !!vs, free: true, gone: true, line, note: "", about: "", rows: [], wants: "" }); continue; }
+    const since = Date.parse(s0.ver), s = await settleLate(inv.s), d = seated(s.d, m.seat), gone = d.done || !!d.players[m.seat].out; if (d.course) await loadAway(d.course); const vs = othersOf(d) || m.vs;
+    if (d.done) { noteResult(m.code, resultsFor(d, pars0(d))); noteCards(d); patchMatch(m.code, { vs, done: true, next: d.next, line: matchLine(d) }); if (d.next && !matches().some((x) => x.code === d.next) && await fresh(d.next)) noteMatch({ code: d.next, seat: m.seat, vs, at: Date.now(), done: false }); }
     else if (vs !== m.vs) patchMatch(m.code, { vs });
-    out.push({ code: m.code, vs, own: d.by === "own", at: m.at, done: gone, joined: !!othersOf(d), line: matchLine(d) + (gone ? "" : daysLeft(d, since)), note: gone ? "" : daysLeft(d, since).slice(2), about: aboutOf(d), rows: rowsOf(d), wants: d.done ? (m.seen ? "" : "result") : !othersOf(d) ? "" : d.by === "own" ? (imIn(d) ? "" : "play") : d.turn === m.seat ? "turn" : "" });
-    if (d.next && !out.some((x) => x.code === d.next)) { const r = await pull(d.next); if (r && !r.d.done) { const x = seated(r.d, m.seat); out.push({ code: d.next, vs, own: x.by === "own", at: Date.now(), done: false, joined: true, line: matchLine(x), note: "", about: aboutOf(x), rows: rowsOf(x), wants: x.by === "own" ? (isIn(x.players[m.seat]) ? "" : "play") : x.turn === m.seat ? "turn" : "" }); } }
+    out.push({ code: m.code, vs, own: d.by === "own", at: m.at, done: gone, free: neverBegan(d), joined: !!othersOf(d), line: matchLine(d) + (gone ? "" : daysLeft(d, since)), note: gone ? "" : daysLeft(d, since).slice(2), about: aboutOf(d), rows: rowsOf(d), wants: d.done ? (m.seen ? "" : "result") : !othersOf(d) ? "" : d.by === "own" ? (imIn(d) ? "" : "play") : d.turn === m.seat ? "turn" : "" });
+    if (d.next && !out.some((x) => x.code === d.next)) { const r = await pull(d.next); if (r && !r.d.done && !(await inviteNow(r)).gone) { const x = seated(r.d, m.seat); out.push({ code: d.next, vs, own: x.by === "own", at: Date.now(), done: false, joined: true, line: matchLine(x), note: "", about: aboutOf(x), rows: rowsOf(x), wants: x.by === "own" ? (isIn(x.players[m.seat]) ? "" : "play") : x.turn === m.seat ? "turn" : "" }); } }
   } catch { break; }
   const seen = new Set<string>(); return out.filter((x) => !seen.has(x.code) && seen.add(x.code));
 }
 export const RecordList = ({ rows }: { rows: Tab[] }) => rows.length ? <><h4>Your record</h4><ul className="duel-rec">{rows.slice(0, 8).map((r) => <li key={r.name}>{recordLine(r)}</li>)}</ul></> : null;
 
-export function H2HSetup({ cup, account, foe, me, tee, diff, open, code: first, join: joinFirst, guest, msg }: { /** The number belongs to a group tournament. */ cup: (code: string) => void; /** Signed-in name, if any. */ account?: string; /** A friend picked from the Friends list. */ foe?: string; /** Start on the code box. */ join: boolean; /** `me` is a made-up name. */ guest: boolean; me: string; tee: number; diff: number; /** Opens a match on this phone. */ open: (s: Seen, fresh: boolean) => void; code: string; msg: string }) {
+export function H2HSetup({ to = "", cup, account, foe, me, tee, diff, open, code: first, join: joinFirst, guest, msg }: { /** Who the invite is for, already filled in. */ to?: string; /** The number belongs to a group tournament. */ cup: (code: string) => void; /** Signed-in name, if any. */ account?: string; /** A friend picked from the Friends list. */ foe?: string; /** Start on the code box. */ join: boolean; /** `me` is a made-up name. */ guest: boolean; me: string; tee: number; diff: number; /** Opens a match on this phone. */ open: (s: Seen, fresh: boolean) => void; code: string; msg: string }) {
   const [tab, setTab] = useState<"new" | "join">(first || joinFirst ? "join" : "new"), [name, setName] = useState(me.slice(0, 14)), [t, setT] = useState(tee), [lv, setLv] = useState(diff);
   const [coloring, setColoring] = useState(false), [band, setBand] = useState<Band>(myBand() ?? [tab === "new" ? 0 : 4, tab === "new" ? 4 : 0]), [browsing, setBrowsing] = useState(false), [w, setW] = useState<Where>({ course: "", layout: "front" }), [game, setGame] = useState<DuelGame>("match"), [style, setStyle] = useState<"shot" | "live" | "end">("shot");
-  const [code, setCode] = useState(first), [found, setFound] = useState<Seen | null>(null), [claim, setClaim] = useState<Seen | null>(null), [note, setNote] = useState(""), [busy, setBusy] = useState(false), [pal, setPal] = useState("");
+  const [code, setCode] = useState(first), [found, setFound] = useState<Seen | null>(null), [claim, setClaim] = useState<Seen | null>(null), [note, setNote] = useState(""), [busy, setBusy] = useState(false), [pal, setPal] = useState(to);
   const nm = name.trim().slice(0, 14), act = async (f: () => Promise<void>) => { if (busy) return; setBusy(true); setNote(""); try { await f(); } catch { setNote("Couldn't connect. Check your signal and try again."); } setBusy(false); };
   const who = <><h4>You</h4><section className="duel-row"><div><Dot i={tab === "new" ? 0 : 1} /><input value={name} maxLength={14} placeholder="Your name" aria-label="Your name" onChange={(e) => setName(e.target.value)} /><Swatch c={band[0]} on={coloring} go={() => setColoring(!coloring)} label="Your color" /></div><div><Pick label="Tees" value={t} set={setT}>{teeOptions}</Pick><Pick label="Level" value={lv} set={setLv}>{diffOptions}</Pick></div>{coloring && <BandPick value={band} name={nm} set={(b) => { setBand(b); setMyBand(b); }} />}</section>{guest && <p className="muted small">Playing as a guest. Change the name if you like.</p>}</>;
   const create = () => act(async () => {
-    const c = newCode(), n = count(w), d0: Duel = { ...newDuel({ id: idFor(w, "h2h", c), game, seed: seed(), ...whereOf(w), back: backOf(w), by: style === "shot" ? "shot" : "own", ...(style === "end" ? { hide: true } : {}), players: [{ ...newPlayer(nm, t, lv, 0, n), at: serverNow(), ...mineBand(), ...(account ? { who: account } : {}) }, newPlayer("", t, lv, 0, n)] }), code: c }, first = await push(d0, null); // the match is saved before its number, so a number never points at nothing
+    const c = newCode(), n = count(w), d0: Duel = { ...newDuel({ id: idFor(w, "h2h", c), game, seed: seed(), ...whereOf(w), back: backOf(w), by: style === "shot" ? "shot" : "own", ...(style === "end" ? { hide: true } : {}), players: [{ ...newPlayer(nm, t, lv, 0, n), at: serverNow(), ...mineBand(), ...(account ? { who: account } : {}) }, newPlayer("", t, lv, 0, n)] }), code: c, made: serverNow() }, first = await push(d0, null); // the match is saved before its number, so a number never points at nothing
     if (first === "moved") { setNote("That didn't go through. Try again."); return; } const d: Duel = { ...d0, pin: await claimPin(c) }, r = await push(d, first.ver); if (r === "moved") { setNote("That didn't go through. Try again."); return; }
     noteMatch({ code: c, seat: 0, vs: "", ...(foe || pal.trim() ? { to: (foe ?? pal).trim().slice(0, 20) } : {}), at: Date.now(), done: false }); open({ d: { ...d, seat: 0 }, ver: r.ver }, true);
   });
@@ -174,13 +178,16 @@ export function H2HSetup({ cup, account, foe, me, tee, diff, open, code: first, 
     if (!okCode(c)) { setNote("Codes are three digits."); return; }
     await flushOut().catch(() => {}); const s = await pull(c); if (!s) { if (await groupAt(c)) { cup(c); return; } setNote("No match with that code. Check it with your friend."); return; }
     const had = matches().find((m) => m.code === c); if (had) { open({ ...s, d: seated(s.d, had.seat) }, false); return; }
-    if (freeSeat(s.d) < 0 && typed === first) { setClaim(s); return; }
+    const inv = freeSeat(s.d) >= 0 ? await inviteNow(s) : null, late = !!inv && (inv.gone || inv.shut);
+    if ((freeSeat(s.d) < 0 || late && !inv!.gone) && typed === first) { setClaim(s); return; }
+    if (late) { setNote("That invite expired. They last 24 hours, so ask for a new one."); return; }
     if (freeSeat(s.d) < 0) { setNote(s.d.done ? "That match has finished." : "Someone has already joined that match."); return; } setFound(s);
   });
   useEffect(() => { if (okCode(first)) void look(first); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- came in on an invite link
   const join = () => act(async () => {
     let s: Seen | null = found; for (let i = 0; i < 4 && s; i++) { // the host may be mid-shot: look again and retry
       const at = freeSeat(s.d); if (at < 0) { setNote("Someone has already joined that match."); setFound(null); return; }
+      const inv = await inviteNow(s); s = inv.s; if (inv.gone || inv.shut) { setNote("That invite just expired. Ask for a new one."); setFound(null); return; }
       const nm2 = s.d.players.some((p) => p.name === nm) ? `${nm.slice(0, 12)} ${at + 1}` : nm, me2 = { ...newPlayer(nm2, t, lv, 0, s.d.players[0].holes.length), at: serverNow(), ...mineBand(), ...(account ? { who: account } : {}) }, players = s.d.players.map((p) => p.name && s!.d.by !== "own" ? { ...p, at: serverNow() } : p); players[at] = me2;
       const d: Duel = { ...s.d, players, order: players.map((_, k) => s!.d.order[k] ?? k) }, r = await push(d, s.ver);
       if (r !== "moved") { const x = seated(d, at); noteMatch({ code: d.code!, seat: at, vs: othersOf(x), at: Date.now(), done: false }); open({ d: x, ver: r.ver }, false); return; }
@@ -203,7 +210,7 @@ export function H2HSetup({ cup, account, foe, me, tee, diff, open, code: first, 
       : <><label className="duel-code"><span>Code from your friend</span><input value={okCode(code) ? "Invite" : code} placeholder="123" aria-label="Match code" inputMode="numeric" autoComplete="off" readOnly={okCode(code)} onChange={(e) => { const c = cleanCode(e.target.value); setCode(okCode(c) ? c : c.replace(/\D/g, "").slice(0, 3)); }} /></label>
         <button type="button" className="primary duel-go" disabled={busy || !(okPin(code) || okCode(code))} onClick={() => look(code)}>{busy ? "Looking…" : "Find match"}</button></>}
     {(note || msg) && <p role="alert">{note || msg}</p>}
-    <p className="muted small">Play as many matches at once as you like. You can leave and come back later, but seven days without a shot and you forfeit. The game has to be open to see your friend's latest scores. These matches stay off the leaderboard and your handicap.</p>
+    <p className="muted small">Play as many matches at once as you like. You can leave and come back later, but seven days without a shot and you forfeit. Invites last 24 hours. If nobody joins, or a rematch never starts, it doesn't count. The game has to be open to see your friend's latest scores. These matches stay off the leaderboard and your handicap.</p>
   </div>;
 }
 
@@ -274,7 +281,7 @@ export function DuelCover({ d, layout, prev, ready, dist, picked }: { /** This p
 
 export function DuelLobby({ d, ready }: { d: Duel; ready: () => void }) {
   return <div className="duel-cover" role="dialog" aria-modal="true" aria-label="Match created"><div>
-    <small>Match created</small>{d.pin && <h2 className="duel-big">{d.pin}</h2>}<p>{d.by === "own" && d.game !== "match" ? `Up to ${MAX_OWN - 1} friends open Multiplayer and join with this code.` : "Your friend opens Multiplayer and joins with this code."} Or text them the link.</p>
+    <small>Match created</small>{d.pin && <h2 className="duel-big">{d.pin}</h2>}<p>{d.by === "own" && d.game !== "match" ? `Up to ${MAX_OWN - 1} friends open Multiplayer and join with this code.` : "Your friend opens Multiplayer and joins with this code."} Or text them the link. It works for 24 hours.</p>
     <SendInvite code={d.code!} d={d} /><button type="button" className="duel-more" onClick={ready}>{d.by === "own" ? "Start my round" : "Hit my first tee shot"}</button><p className="muted">{d.by === "own" ? "No need to wait. They can play any time today, or later with the link." : "You can start now. They'll see your drive when they join."}</p></div></div>;
 }
 

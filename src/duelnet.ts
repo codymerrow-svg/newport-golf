@@ -7,7 +7,7 @@ import { mergeLeagues, myLeagues } from "./league";
 import { okTracer, pickedTracer, setTracer } from "./tracer";
 import { cardBook, mergeCards, okSign, pickedSign, setMySign } from "./sign";
 import { keepCoins, wonCoins, okCoin, pickedCoin, setMyCoin } from "./coin";
-import { clocks, freeSeat, mergeOwn, packDuel, readDuel, rematchOf, withdraw, type Duel, type Result, type Tab } from "./duel";
+import { clocks, freeSeat, INVITE_MS, lapsed, mergeOwn, shutInvite, packDuel, readDuel, rematchOf, withdraw, type Duel, type Result, type Tab } from "./duel";
 
 const DOCS = "projects/newport-golf/databases/(default)/documents", BASE = "https://firestore.googleapis.com/v1/" + DOCS;
 const ABC = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // no look-alikes
@@ -25,7 +25,7 @@ export async function pull(code: string): Promise<Seen | null> {
   if (!d || d.code !== code) throw new Error("h2h bad"); return { d, ver: j.updateTime ?? "" };
 }
 /** An invite nobody used stops working after a day. */
-export const PIN_LIFE = 24 * 3600_000;
+export const PIN_LIFE = INVITE_MS;
 interface Slot { code: string; at: number; ver: string; }
 async function slot(pin: string): Promise<Slot | null> {
   const r = await fetch(`${BASE}/social/${await addr("invite|" + pin)}`, { cache: "no-store" }); if (r.status === 404) return null; if (!r.ok) throw new Error("h2h " + r.status);
@@ -76,6 +76,19 @@ export async function flushOut(skip = ""): Promise<void> {
       if (!m.ahead || await push(m.d, s.ver) !== "moved") { unstash(d.code!, d.n); break; }
     } }
 }
+/** Makes sure of the server's time, by saving the match again unchanged. A phone with a wrong clock must never end an invite early. */
+async function sure(s: Seen): Promise<Seen> { if (known) return s; const r = await push(s.d, s.ver); return r === "moved" ? await pull(s.d.code!) ?? s : { ...s, ver: r.ver }; }
+/** Looks at whether an invite has run out. `gone`: the whole match, with no result. `shut`: only for anyone new. */
+export async function inviteNow(s: Seen): Promise<{ s: Seen; gone: boolean; shut: boolean }> {
+  const since = Date.parse(s.ver), look = () => ({ gone: lapsed(s.d, serverNow(), since), shut: shutInvite(s.d, serverNow(), since) }); let r = look(); if (!r.gone && !r.shut || known) return { s, ...r };
+  const s2 = await sure(s); s = s2.d.code === s.d.code ? s2 : s; r = look(); return { s, ...r };
+}
+/** Why an invite link can't be used, or null when it can (or there's no way to tell). */
+export interface Dead { why: "expired" | "over" | "gone"; host: string; /** Two or more people are in it. */ on: boolean; }
+export async function fateOf(code: string): Promise<Dead | null> {
+  const s0 = await pull(code); if (!s0) return { why: "gone", host: "", on: false }; const host = s0.d.players[0].name; if (s0.d.done) return { why: "over", host, on: true }; if (freeSeat(s0.d) < 0) return null;
+  const r = await inviteNow(s0); return r.gone || r.shut ? { why: "expired", host, on: !r.gone } : null;
+}
 /** Seven days without a shot and a player is out. Whichever phone looks first settles it, after checking its clock against the server's. */
 export async function settleLate(s: Seen): Promise<Seen> {
   const since = Date.parse(s.ver), late = () => clocks(s.d, serverNow(), since).filter((x) => x.left <= 0).map((x) => x.i); if (!late().length) return s;
@@ -101,8 +114,8 @@ export const patchMatch = (code: string, to: Partial<Match>): void => { try { lo
 export async function rematch(code: string): Promise<Seen> {
   for (let i = 0; i < 5; i++) {
     const old = await pull(code); if (!old) throw new Error("h2h gone");
-    if (old.d.next) { const s = await pull(old.d.next); if (s) return s; }
-    const d0 = rematchOf(old.d, newCode(), crypto.getRandomValues(new Uint32Array(1))[0] % 1e9), d = { ...d0, players: d0.players.map((p) => ({ ...p, at: serverNow() })) }, r = await push(d, null); if (r === "moved") continue;
+    if (old.d.next) { const s = await pull(old.d.next); if (s && !(await inviteNow(s)).gone) return s; }
+    const d0 = rematchOf(old.d, newCode(), crypto.getRandomValues(new Uint32Array(1))[0] % 1e9), d = { ...d0, made: serverNow(), players: d0.players.map((p) => ({ ...p, at: serverNow() })) }, r = await push(d, null); if (r === "moved") continue;
     if (await push({ ...old.d, next: d.code }, old.ver) !== "moved") return { d, ver: r.ver };
   }
   throw new Error("h2h busy");

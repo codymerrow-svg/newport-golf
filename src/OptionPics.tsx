@@ -10,6 +10,7 @@ import { useMeterLook } from "./knows";
 const line = { fill: "none", stroke: "currentColor", strokeWidth: 2.2, strokeLinecap: "round", strokeLinejoin: "round" } as const;
 const ICONS: Record<string, ReactNode> = {
   tv: <><rect x="3" y="8" width="17" height="15" rx="2.5" /><path d="M20 13l8-4.500v14L20 18" /><circle cx="11.500" cy="15.500" r="3.500" /></>,
+  slope: <><path d="M2.500 26L29 17.500V26z" /><circle cx="7" cy="20" r="2.200" /><path d="M24 18.500V5l6 3-6 3" /></>,
   mic: <><rect x="11" y="3" width="10" height="16" rx="5" /><path d="M6 15a10 10 0 0 0 20 0M16 25v4M11 29h10" /></>,
   cap: <><path d="M5 20a11 11 0 0 1 22 0" /><path d="M3 20h26c0 3-5 4.500-13 4.500S3 23 3 20z" /><path d="M16 9V6" /></>,
   sound: <><path d="M4 12h5l7-6v20l-7-6H4z" /><path d="M20.500 11.500a6 6 0 0 1 0 9M24 8a11 11 0 0 1 0 16" /></>,

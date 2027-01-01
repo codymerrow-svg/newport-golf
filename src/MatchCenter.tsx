@@ -30,7 +30,7 @@ export function MatchCenter({ cup, live: cupLive, back, go, asks, states, plays,
   const st = new Map(states.map((s) => [s.code, s])), rank = (c: string) => { const s = st.get(c); return s?.wants === "turn" ? 0 : s?.wants === "play" ? 1 : s?.wants === "result" ? 2 : s && !s.done ? 3 : 4; };
   const all = matches().map((m) => ({ m, s: st.get(m.code) })).sort((a, b) => rank(a.m.code) - rank(b.m.code) || b.m.at - a.m.at), live = all.filter(({ m, s }) => !(s?.done ?? m.done) || s?.wants === "result"), past = all.filter((x) => !live.includes(x)), hot = live.filter((x) => x.s?.wants), rest = live.filter((x) => !x.s?.wants);
   const x = async (m: typeof all[number]["m"], s?: MatchState) => {
-    setFail(""); if (!(s?.done ?? m.done) && m.vs) { if (!window.confirm(quitAsk({ players: m.vs.split(/, | and /).map((name) => ({ name })) }))) return; try { await giveUp(m.code, m.seat); } catch { setFail(m.code); return; } gone(m.code); }
+    setFail(""); if (!(s?.done ?? m.done) && m.vs) { if (!window.confirm(quitAsk({ players: m.vs.split(/, | and /).map((name) => ({ name })) }, s?.free))) return; try { await giveUp(m.code, m.seat); } catch { setFail(m.code); return; } gone(m.code); }
     else { if (!(s?.done ?? m.done) && !window.confirm("Remove this match? You can only get back in with the invite link.")) return; dropMatch(m.code); } redraw((n) => n + 1);
   };
   const X = ({ m, s }: typeof all[number]) => <button type="button" className="mc-x" aria-label={`${s && !s.done && s.joined ? "Quit" : "Remove"} match with ${m.vs || "a friend"}`} onClick={() => { void x(m, s); }}>×</button>;
@@ -53,7 +53,7 @@ export function MatchCenter({ cup, live: cupLive, back, go, asks, states, plays,
       <button type="button" className="mc-week" onClick={() => go("week")}><Icon k="week" /><span><b>Newport Weekly</b><small>{at}, ends Sunday</small><small>{mine?.r.t ? mine.r.t < 18 ? `You've played ${mine.r.t} holes` : "Your round is in" : `At ${weekPlace(thisWeek())}`}</small></span>{mine?.r.t ? <u>{fmtToPar(mine.r.p)}</u> : null}</button>
       {list(rest)}
       {!live.length && !plays.length && !myCups().length && !myLeagues().length && <p className="mc-none">No matches yet. Start one and it shows up here, live.</p>}
-      {past.length > 0 && <details><summary>Finished matches ({past.length})</summary><ul className="mc-list mc-past">{past.map(({ m, s }) => <li key={m.code}><button type="button" disabled={busy} onClick={() => open(m.code)}><b>{m.vs ? `vs ${m.vs}` : "A friend"}</b><small>{s?.line ?? m.line ?? "Finished"}</small></button><X m={m} s={s} /></li>)}</ul></details>}
+      {past.length > 0 && <details><summary>Finished matches ({past.length})</summary><ul className="mc-list mc-past">{past.map(({ m, s }) => <li key={m.code}><button type="button" disabled={busy} onClick={() => open(m.code)}><b>{m.vs ? `vs ${m.vs}` : m.to ? `Invite to ${m.to}` : "Unused invite"}</b><small>{s?.line ?? m.line ?? "Finished"}</small></button><X m={m} s={s} /></li>)}</ul></details>}
       <RecordList rows={records()} />
     </div>
     <footer><button type="button" className="mc-big" onClick={() => setAdding(true)}>New match</button>

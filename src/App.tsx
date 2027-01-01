@@ -31,6 +31,7 @@ import { CADDIES, caddieLine, moment, type CaddieId } from "./caddie";
 import { claim, sync, LD_HOLES } from "./feats";
 import { countRound, modeOf } from "./tally";
 import { PlayerCard } from "./PlayerCard";
+import SlopeView, { keepSlopeView, slopeViewOn } from "./SlopeView";
 import { LevelTable, LookPick, NeedlePick, SkyPick, Tile } from "./OptionPics";
 import { useCallOff, useHit } from "./swingGuard";
 import { menuMusic, musicPref, setMusicPref } from "./music";
@@ -87,7 +88,7 @@ import { inGroup, leagueOf } from "./league";
 import { cupRow, isCup, loadCup, MAX_CUP, myCups, over, openCup, patchCup, postCup, type CupBoard, type CupRow, type Entry } from "./cup";
 import { HZ30 } from "./CoursePick";
 import { Welcome } from "./Welcome";
-import { InviteGate, keptInvite, onPhone, skipGate, skipped, usedInvite, useUpInvite } from "./InviteGate";
+import { Expired, InviteGate, keptInvite, onPhone, skipGate, skipped, usedInvite, useUpInvite } from "./InviteGate";
 import { CupNudge } from "./CupCards";
 import { OfflineNote, OfflinePage } from "./OfflinePage";
 import { hasCourse, pack, refresh } from "./offline";
@@ -96,11 +97,11 @@ import { SuggestPage } from "./SuggestPage";
 import { MatchCenter } from "./MatchCenter";
 import { TracerRow, TracerSheet, pickedTracer, tracerHex } from "./tracer";
 import { CoinRow, CoinSheet, keepCoins } from "./coin";
-import { withSay, differs, afterShot, DUEL_COLORS, duelPin, imIn, mergeOwn, othersOf, newDuel, newPlayer, shareLine, tally, type Duel, type DuelShot } from "./duel";
+import { withSay, differs, afterShot, DUEL_COLORS, duelPin, imIn, lapsed, mergeOwn, othersOf, newDuel, newPlayer, shareLine, tally, type Duel, type DuelShot } from "./duel";
 import { WeekCover, WeekPage, WeekStrip } from "./WeekPage";
 import { openWeek, postRow, loadWeek, rowOf, thisWeek, withRow, type WeekRow } from "./weeklyOpen";
 import { giveUp, quitAsk, idFor, AddFriends, DuelCard, DuelCover, DuelIn, DuelLobby, duelPlace, DuelResult, DuelSay, DuelStrip, SayPad, DuelWait, H2HSetup, matchStates, PassSetup, seated, type MatchState } from "./DuelPage";
-import { serverNow, settleLate, cleanCode, flushOut, guestName, matches, records, mergeStore, packStore, noteMatch, okCode, patchMatch, pollGap, pull, push, rematch, stash, unstash, type Seen } from "./duelnet";
+import { fateOf, inviteNow, type Dead, serverNow, settleLate, cleanCode, flushOut, guestName, matches, records, mergeStore, packStore, noteMatch, okCode, patchMatch, pollGap, pull, push, rematch, stash, unstash, type Seen } from "./duelnet";
 import { GreenDial } from "./GreenDial";
 import { rollLine, rollTime } from "./roll";
 import { conditionsFor, springConditions, frozenConditions, windArrowDeg, caddieWeatherCacheKey, WeatherMode } from "./weather";
@@ -115,7 +116,7 @@ const brief = (t: string): string => (t.match(/[^.!?]+[.!?]+/g) ?? [t]).map((x) 
 const ballLook = (color: string): CSSProperties => { const [a, p, b] = color.split("/"); return { background: p === "split" ? `linear-gradient(${a} 50%, ${b} 50%)` : p === "stripe" ? `linear-gradient(${a} 36%, ${b} 36% 64%, ${a} 64%)` : p === "dots" ? `radial-gradient(circle at 50% 50%, ${b} 14%, transparent 15%), radial-gradient(circle at 18% 24%, ${b} 13%, transparent 14%), radial-gradient(circle at 82% 24%, ${b} 13%, transparent 14%), radial-gradient(circle at 18% 78%, ${b} 13%, transparent 14%), radial-gradient(circle at 82% 78%, ${b} 13%, transparent 14%), ${a}` : p === "ring" ? `radial-gradient(circle, ${a} 30%, ${b} 31% 52%, ${a} 53%)` : a }; };
 const CREDITS = "Map data © OpenStreetMap contributors (ODbL) · Elevation: USGS 3DEP lidar · Weather: National Weather Service";
 /** The update number, for reports and the survey. */
-const UP = 109;
+const UP = 110;
 /** Opened from the Home Screen icon. */
 const isApp = () => typeof window !== "undefined" && (window.matchMedia?.("(display-mode: standalone)").matches || (navigator as unknown as { standalone?: boolean }).standalone === true);
 type Sheet = null | "offline" | "report" | "heads" | "survey" | "club" | "shot" | "menu" | "caddie" | "bag" | "career" | "scorecard" | "info" | "install" | "boards" | "invite" | "leaders" | "awards" | "ranks" | "away" | "map" | "major" | "friends" | "pass" | "h2h" | "duel" | "join" | "talk" | "band" | "week" | "coin" | "tracer" | "cup" | "cupnew" | "leaguenew" | "suggest";
@@ -182,6 +183,7 @@ export default function App() {
   const [cover, setCover] = useState<{ prev: number | null; lobby?: boolean } | null>(resume?.duel && resume.duel.seat === undefined ? { prev: null } : null);
   const [states, setStates] = useState<MatchState[]>([]), waiting = states.filter((x) => x.wants && matches().some((m) => m.code === x.code)), [opening, setOpening] = useState(false), [asked, setAsked] = useState(false);
   const [cupCode, setCupCode] = useState(() => { const m = /[#&]cup=([A-Za-z0-9]{6})/.exec(location.hash), c = (m?.[1] ?? (isApp() && !location.hash ? keptInvite("cup") : "")).toUpperCase(); return isCup(c) && !(isApp() && usedInvite(c)) ? c : ""; });
+  const [dead, setDead] = useState<Dead | null>(null), [palTo, setPalTo] = useState(""); // an invite link that ran out, and who a new match is for
   const [duelMsg, setDuelMsg] = useState(""), [joinTab, setJoinTab] = useState(false), [playCode, setPlayCode] = useState(() => { const m = /[#&]play=([^&]+)/.exec(location.hash), c = m ? cleanCode(m[1]) : isApp() && !location.hash ? keptInvite("play") : ""; return okCode(c) && !(isApp() && usedInvite(c)) ? c : ""; });
   const inv = invite(roundId.current);
   const scr = inv?.kind === "scramble";
@@ -204,6 +206,7 @@ export default function App() {
   const [burst, setBurst] = useState<{ kind: Reaction; big: number; key: number } | null>(null);
   const [quip, setQuip] = useState<boolean>(() => { try { return localStorage.getItem("newport-caddie-talk") !== "off"; } catch { return true; } }); // with the commentary off, the caddie can talk instead
   const pickQuip = (on: boolean) => { setQuip(on); try { localStorage.setItem("newport-caddie-talk", on ? "on" : "off"); } catch { /* optional */ } };
+  const [slopeView, setSlopeView] = useState(slopeViewOn);
   const pickCalls = (on: boolean) => { setCalls(on); try { localStorage.setItem("newport-announcer", on ? "on" : "off"); } catch { /* optional */ } };
   const [book, setBook] = useState(readBook), swung = useRef<{ planned: number; hit: number } | null>(null); // the caddie's notes on this player's misses
   const [useHabit, setUseHabit] = useState<boolean>(() => { try { return localStorage.getItem("newport-caddie-habit") !== "off"; } catch { return true; } });
@@ -574,8 +577,10 @@ export default function App() {
   };
   /** Opens one of this phone's matches from the menu. */
   const openMatch = async (code: string) => {
-    if (duel?.code === code && !duel.done) { setHome(false); return; } const m = matches().find((x) => x.code === code); if (!m || opening) return; setOpening(true);
-    try { const s0 = await pull(code), s = s0 && await settleLate(s0); if (s) { const d = seated(s.d, m.seat); if (d.done) patchMatch(code, { seen: true }); await openDuel(d, s.ver); } } catch { setHomeTip("No signal. Try again in a moment."); } setOpening(false);
+    if (duel?.code === code && !duel.done && !lapsed(duel, serverNow(), 0)) { setHome(false); return; } const m = matches().find((x) => x.code === code); if (!m || opening) return; setOpening(true);
+    try { const p0 = await pull(code), inv = p0 && await inviteNow(p0), s0 = inv && inv.s;
+      if (inv?.gone) { const to = m.to || m.vs || othersOf(seated(inv.s.d, m.seat)); patchMatch(code, { done: true, seen: true, line: m.vs ? "The rematch expired. It doesn't count." : "Nobody joined in 24 hours, so it doesn't count. Tap to send a new one." }); if (duel?.code === code) { clearResume(); startQuick(18, false); } setOpening(false); setFoe(null); setPlayCode(""); setJoinTab(false); setPalTo(to); setDuelMsg("That invite expired after 24 hours and doesn't count. Here's a new one."); setSheet("h2h"); return; }
+      const s = s0 && await settleLate(s0); if (s) { const d = seated(s.d, m.seat); if (d.done) patchMatch(code, { seen: true }); await openDuel(d, s.ver); } } catch { setHomeTip("No signal. Try again in a moment."); } setOpening(false);
   };
   /** Out for good. The friend's phone hears about it on its next look. */
   const quitDuel = async () => {
@@ -1029,9 +1034,10 @@ export default function App() {
   const visited=useRef(new Set<number>(resume ? [courseHoleIdx] : []))
   const [setupOpen, setSetupOpen] = useState<boolean>(false); // bag setup waits until the player leaves the main menu
   const [home, setHome] = useState(() => !(goStraight() && resume)); // main menu on launch
+  const menuNow = useRef(homeMenu); menuNow.current = homeMenu;
   // The menu shows what's waiting. Looked up when it opens, then once in a while.
   useEffect(() => {
-    if (!home && !theirs || sheet) return; let live = true; const look = () => { if (document.hidden || !matches().length) return; void matchStates(duelNow.current?.code).then((l) => { if (live) setStates(l); }); };
+    if (!home && !theirs || sheet) return; let live = true; const look = () => { if (document.hidden || !matches().length) return; void matchStates(duelNow.current?.code).then((l) => { if (!live) return; setStates(l); const c = duelNow.current?.code; if (home && c && l.some((x) => x.code === c && x.gone)) { const at = menuNow.current; clearResume(); startQuick(18, false); setHomeMenu(at); } }); }; // an invite that ran out is put away
     look(); const t = window.setInterval(look, 45_000); document.addEventListener("visibilitychange", look); return () => { live = false; window.clearInterval(t); document.removeEventListener("visibilitychange", look); };
   }, [home, theirs, !!sheet]);
   // On the result, listen a while for a friend asking to go again.
@@ -1066,6 +1072,8 @@ export default function App() {
   useEffect(() => { if (!home && prof.bag.length === 0 && !roadRound(roundId.current)) setSetupOpen(true); }, [home, prof.bag.length]);
   useEffect(() => { void flushOut(resume?.duel?.code).catch(() => { /* next time */ }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { const again = () => { if (!document.hidden && Date.now() - pinged.current > 60_000) friendsPing(); }; document.addEventListener("visibilitychange", again); if (home) again(); return () => document.removeEventListener("visibilitychange", again); }, [home, login?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [checking, setChecking] = useState(() => !!playCode && !cupCode && !matches().some((x) => x.code === playCode)); // is this invite still good?
+  useEffect(() => { if (!checking) return; const t = window.setTimeout(() => setChecking(false), 5000); void fateOf(playCode).then((f) => { if (f) { setDead(f); setSheet(null); } }).catch(() => { /* no signal: the invite page says so */ }).then(() => { clearTimeout(t); setChecking(false); }); return () => clearTimeout(t); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (cupCode) setSheet("cup"); else if (playCode) setSheet("h2h"); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- opened from a friend's invite
   useEffect(() => { const on = () => { if (/[#&](cup|play)=/.test(location.hash)) location.reload(); }; window.addEventListener("hashchange", on); return () => window.removeEventListener("hashchange", on); }, []); // a new invite tapped while the game was already open
   useEffect(() => { if (login && sheet === "join") setSheet(standalone ? null : "install"); }, [login?.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1099,12 +1107,14 @@ export default function App() {
   const [cupPeek, setCupPeek] = useState<{ code: string; b: Peek | null } | null>(null);
   const invited = cupPeek?.code === cupCode ? cupPeek.b : null, detour = useRef<Sheet>(null);
   /** Opened an invite with no golfer yet: that comes first. */
-  const cupOpen = sheet === "cup" && cupPeek?.code === cupCode && !(!cupPeek.b || over(cupPeek.b.cup) || cupPeek.b.rows.length >= MAX_CUP) && !inGroup(cupCode), playOpen = sheet === "h2h" && (!!playCode && !matches().some((x) => x.code === playCode) || joinTab && !cupCode);
+  const cupOpen = sheet === "cup" && cupPeek?.code === cupCode && !(!cupPeek.b || over(cupPeek.b.cup) || cupPeek.b.rows.length >= MAX_CUP) && !inGroup(cupCode), playOpen = sheet === "h2h" && (!!playCode && !matches().some((x) => x.code === playCode) || (joinTab || !!palTo) && !cupCode);
   /** Someone invited who isn't signed in: suggest the Home Screen and a login. Both can be skipped. */
-  const needLogin = home && !setupOpen && !login && (cupOpen || playOpen), [browserOk, setBrowserOk] = useState(() => skipped(cupCode || playCode)), gate = needLogin && !joinTab && (!!cupCode || !!playCode) && !standalone && !browserOk && onPhone();
+  const needLogin = home && !setupOpen && !login && (cupOpen || playOpen), [browserOk, setBrowserOk] = useState(() => skipped(cupCode || playCode)), gate = needLogin && !joinTab && !palTo && !checking && (!!cupCode || !!playCode) && !standalone && !browserOk && onPhone();
   useEffect(() => { if (standalone && (cupCode && inGroup(cupCode) || playCode && matches().some((x) => x.code === playCode))) useUpInvite(cupCode || playCode); }, [duel?.code, sheet, home]); // eslint-disable-line react-hooks/exhaustive-deps -- once they're in, the icon's own address stops opening it
+  const [seenEnd, setSeenEnd] = useState(false), deadCup = !!cupCode && !playCode; // a group link for something that has ended, opened by someone who wasn't in it
+  useEffect(() => { if (sheet !== "cup" || seenEnd || !home || !/[#&]cup=/.test(location.hash) || cupPeek?.code !== cupCode || inGroup(cupCode)) return; if (!cupPeek.b) setDead({ why: "gone", host: "", on: false }); else if (over(cupPeek.b.cup)) setDead({ why: "over", host: cupPeek.b.cup.by, on: true }); else return; setSheet(null); }, [cupPeek, sheet]); // eslint-disable-line react-hooks/exhaustive-deps
   const noInvite = () => { if (standalone && (cupCode || playCode)) useUpInvite(cupCode || playCode); setSheet(null); setPlayCode(""); setCupCode(""); setJoinTab(false); if (location.hash) history.replaceState(null, "", location.pathname + location.search); };
-  const needGolfer = home && !setupOpen && prof.bag.length === 0 && (cupOpen || playOpen || sheet === "cupnew" || sheet === "leaguenew");
+  const needGolfer = home && !setupOpen && !checking && prof.bag.length === 0 && (cupOpen || playOpen || sheet === "cupnew" || sheet === "leaguenew" || sheet === "h2h" && !playCode);
   const [cardMsg, setCardMsg] = useState(false), [cardName, setCardName] = useState<string | null>(null), saveAs = (cardName ?? myName).trim();
   const saveCard = login ? (cardMsg ? <p className="save-card ok" role="status"><b>Saved, {login.name}</b>Your golfer, bag, colors and matches are on your account now. Sign in on any phone to pick up where you left off.</p> : null) : <section className="save-card"><h4>Save your golfer</h4><p>Make a free account so your golfer, bag, colors and results aren't lost. All it takes is a name and a PIN.</p>
     <label>Name<input value={cardName ?? myName} maxLength={20} autoComplete="username" onChange={(e) => setCardName(e.target.value)} /></label><label>PIN, 4 to 8 digits<input value={cPin} inputMode="numeric" type="password" maxLength={8} autoComplete="new-password" onChange={(e) => setCPin(e.target.value.replace(/\D/g, ""))} /></label>
@@ -1180,6 +1190,7 @@ export default function App() {
           <span className={elevation ? "hud-dist has-putt-read" : "hud-dist"}><b>{fmtDist(toPin, onGreen)}</b><small>{putt ? (slopeLabel ? `${slopeLabel}${guideFt !== null ? ` · ~${guideFt} ft (est.)` : diff === "Pro" && elevation && Math.abs(elevation.inches) >= 2 ? elevation.inches > 0 ? " · hit it harder" : " · hit it softer" : ""}` : "to the cup") : `Aim ${Math.round(pl.raw)} · plays ${Math.round(pl.pl)}`}</small></span>
           <span className="hud-right"><b className="hud-score">{roadEv && tourNow ? backLine(tourNow) : fmtToPar(scoreTP)}</b>{turfNote && <small>{turfNote}</small>}</span>
         </div>
+        {slopeView && putt && onGreen && diff !== "Tour" && toPin < 45 && !ball.holed && <SlopeView g={h.g} ball={ball.pos} cup={h.cup} words={diff !== "Pro"} />}
         <div className="hud-bar" aria-hidden="true"><i style={{ width: `${Math.max(2, Math.min(100, 100 * (1 - dist(ball.pos, h.cup) / Math.max(1, dist(h.tee, h.cup)))))}%` }} /></div>
         {!event && <div className={footCls}>{sayEl}<span>{inv && crowd.level ? <CrowdLine m={crowd} /> : night ? (frozen ? FROZEN_NAMES[h.g.hole.n - 1] : NIGHT_ROUTE[h.g.hole.n - 1]?.name) ?? "" : `${h.g.hole.yd[teeIdx]} yd · ${pro >= 0 ? "Black" : teeLabel(teeIdx, ladies)} tees`}</span><span>{ball.strokes ? `Shot ${ball.strokes + 1}` : "On the tee"}</span></div>}
         {challenge && <div className="arc-goal">{challenge.name} · {goal}</div>}
@@ -1488,6 +1499,7 @@ export default function App() {
           <Sec title="Screen colors" color="#ffc531">{roadEv && <p className="small">Road to the Tour always uses the TV look.</p>}<LookPick value={screenLook} now={swingMode === "Meter" && circle ? "TV" : "Green"} set={(k) => { setScreenLook(k); setLookPref(k); }} /></Sec>
           <Sec title="Camera" color="#5ad1c0"><Tile icon="tv" name="TV camera" say="On longer shots, the picture moves in where the ball comes down" on={tv} set={pickTv} /></Sec>
           <Sec title="Weather" color="#6fd3ff"><SkyPick value={weatherMode} set={setWeatherMode} off={!!event || !!duel} /></Sec>
+          <Sec title="Putting" color="#7fd66b" note={diff === "Tour" ? "Tour gives no help on the greens, so this stays off there." : undefined}><Tile icon="slope" name="Putt side view" say="See the hill from the side, uphill or downhill, above the green" on={slopeView} set={(x) => { setSlopeView(x); keepSlopeView(x); }} /></Sec>
           <Sec title="Commentary" color="#ff7a5c" note={calls || quip ? undefined : "You still see where the ball went and why."}><Tile icon="mic" name="Commentary" say="A line from the booth after each shot" on={calls} set={pickCalls} />{!calls && <Tile icon="cap" name="Caddie comments" say="Your caddie talks instead" on={quip} set={pickQuip} />}</Sec>
           <Sec title="Sound and vibration" color="#ff7eb6">
             <Tile icon="sound" name="Sound" say="Swings, landings and the cup" on={sfx} set={(x) => { if (x) unlockSound(); setSfx(x); }} />
@@ -1509,7 +1521,7 @@ export default function App() {
         </div>;
       })()}
       {sheet === "pass" && <div className="sheet tall"><SheetHeader title="Pass and play" onClose={() => setSheet(null)} /><PassSetup me={login?.name || myName || guestName()} tee={teePref} diff={DIFFS.indexOf(diffPref)} msg={duelMsg} start={(d) => { void openDuel(d); }} /></div>}
-      {sheet === "h2h" && !needGolfer && <div className="sheet tall"><SheetHeader title="Head to head" onClose={() => { setSheet(null); setPlayCode(""); setFoe(null); }} /><H2HSetup cup={(c) => { setPlayCode(""); setCupCode(c); setSheet("cup"); }} account={login?.name} key={playCode + joinTab + (foe?.key ?? "")} foe={foe?.name} code={playCode} join={joinTab} guest={!login && !myName} me={login?.name || myName || guestName()} tee={teePref} diff={DIFFS.indexOf(diffPref)} msg={duelMsg} open={(x, fresh) => { const to = foe; findable(); setFoe(null); void openDuel(x.d, x.ver, fresh).then(() => { if (!to || !fresh || !login) return; void import("./friends").then(({ Friends }) => Friends.start(login, myCard())).then((f) => f.challenge(to.key, x.d.code!)).then(() => setChip({ text: `${to.name} has your invite.`, key: Date.now() })).catch(() => setChip({ text: `The invite to ${to.name} didn't go through. Send them the link instead.`, key: Date.now() })); }); }} /></div>}
+      {sheet === "h2h" && !needGolfer && !checking && <div className="sheet tall"><SheetHeader title="Head to head" onClose={() => { setSheet(null); setPlayCode(""); setFoe(null); setPalTo(""); setDuelMsg(""); }} /><H2HSetup to={palTo === "a friend" ? "" : palTo} cup={(c) => { setPlayCode(""); setCupCode(c); setSheet("cup"); }} account={login?.name} key={playCode + joinTab + palTo + (foe?.key ?? "")} foe={foe?.name} code={playCode} join={joinTab} guest={!login && !myName} me={login?.name || myName || guestName()} tee={teePref} diff={DIFFS.indexOf(diffPref)} msg={duelMsg} open={(x, fresh) => { const to = foe; setPalTo(""); findable(); setFoe(null); void openDuel(x.d, x.ver, fresh).then(() => { if (!to || !fresh || !login) return; void import("./friends").then(({ Friends }) => Friends.start(login, myCard())).then((f) => f.challenge(to.key, x.d.code!)).then(() => setChip({ text: `${to.name} has your invite.`, key: Date.now() })).catch(() => setChip({ text: `The invite to ${to.name} didn't go through. Send them the link instead.`, key: Date.now() })); }); }} /></div>}
       {sheet === "survey" && <div className="sheet tall"><SheetHeader title="How is it going?" onClose={() => { if (!surveyDone()) markSurvey("later"); setSheet(null); }} /><SurveyPage game={surveyGame} close={() => setSheet(null)} /></div>}
       {sheet === "heads" && <div className="sheet tall"><SheetHeader title="Driver and putter looks" onClose={() => setSheet(null)} /><HeadsSheet face={!!face} show={() => pickFace(true)} /></div>}
       {sheet === "report" && <div className="sheet"><SheetHeader title="Something's wrong" onClose={() => setSheet(null)} /><ReportPage done={() => setSheet(null)} where={reportWhere} /></div>}
@@ -1526,8 +1538,11 @@ export default function App() {
       {(sheet === "cup" && cupCode || sheet === "duel" && cupIn) && !needGolfer && <div className="sheet tall"><SheetHeader title={groupTitle(sheet === "cup" ? cupCode : cupIn!.code, invited)} onClose={sheet === "cup" ? () => { setSheet(null); if (home) { setCupCode(""); if (/cup=/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search); } } : undefined} />
         <GroupPage key={sheet === "cup" ? cupCode : cupIn!.code} code={sheet === "cup" ? cupCode : cupIn!.code} me={{ name: login?.name || myName, tee: teePref, diff: DIFFS.indexOf(diffPref) }} login={login?.id} rows={cupIn && (sheet !== "cup" || cupIn.code === cupCode || cupIn.league === cupCode) ? weekRows as CupRow[] | null : null} playing={duel?.week && !imIn(duel) ? duel.week : ""} busy={opening} msg={weekMsg} play={(e, b) => void playGroup(e, b)} saveCard={saveCard} seen={prof.bag.length && login ? undefined : (b) => setCupPeek({ code: cupCode, b })} />
         {sheet === "duel" && <><DuelCard bare d={{ ...duel!, players: duel!.players.slice(0, 1), order: [0], turn: 0 }} layout={roundLayout()} />{habitLine()}<div className="next-bar"><button type="button" className="primary next-btn" onClick={leaveDuel}>Main menu ›</button></div></>}</div>}
+      {dead && home && !setupOpen && !sheet && !walk && <Expired dead={dead} invite={deadCup ? { k: "cup", code: cupCode } : { k: "play", code: playCode }} group={deadCup ? invited?.cup.name : undefined} signedIn={!!login} install={installEvt ? async () => { const e = installEvt; setInstallEvt(null); await e.prompt(); return (await e.userChoice)?.outcome === "accepted"; } : null}
+        go={() => { const d = dead, cup = deadCup; noInvite(); setDead(null); if (cup) setSheet("cupnew"); else { setPalTo(d.host || "a friend"); setSheet("h2h"); } }} close={() => { noInvite(); setDead(null); }} signIn={() => { detour.current = null; setCMsg(""); setSheet("career"); }}
+        peek={deadCup ? invited ? () => { setDead(null); setSeenEnd(true); setSheet("cup"); } : undefined : dead.on ? () => { setDead(null); setSheet("h2h"); } : undefined} />}
       {gate && <InviteGate title={cupCode ? invited?.cup.name ?? "You're invited to a tournament" : "You've been challenged"} line={cupCode ? invited ? inviteLine(invited) : "Play your round and see who in the group chat wins." : "Play your friend, each on your own phone."} invite={cupCode ? { k: "cup", code: cupCode } : { k: "play", code: playCode }} pin={cupCode ? invited?.cup.pin : undefined} install={installEvt ? async () => { const e = installEvt; setInstallEvt(null); await e.prompt(); return (await e.userChoice)?.outcome === "accepted"; } : null} skip={() => { skipGate(cupCode || playCode); setBrowserOk(true); }} signIn={() => { detour.current = sheet; setCMsg(""); setSheet("career"); }} close={noInvite} />}
-      {needGolfer && !gate && <Welcome account={needLogin ? { busy: cBusy, msg: cMsg, make: (n, p) => doCareer("create", n, p) } : undefined} title={sheet === "cupnew" || sheet === "leaguenew" || !cupCode && !playCode ? "Set up your golfer" : cupCode ? invited?.cup.name ?? "You're invited to a tournament" : "You've been challenged"} line={sheet === "leaguenew" ? "Then set up your league and send the link." : sheet === "cupnew" ? "Then set up your tournament and send the link." : cupCode ? invited ? inviteLine(invited) : "Play your round and see who in the group chat wins." : "Play your friend, each on your own phone."} signIn={() => { detour.current = sheet; setCMsg(""); setSheet("career"); }} close={noInvite}
+      {needGolfer && !gate && <Welcome start={login?.name || myName} account={needLogin ? { busy: cBusy, msg: cMsg, make: (n, p) => doCareer("create", n, p) } : undefined} title={sheet === "cupnew" || sheet === "leaguenew" || !cupCode && !playCode ? "Set up your golfer" : cupCode ? invited?.cup.name ?? "You're invited to a tournament" : "You've been challenged"} line={palTo ? `Then challenge ${palTo} and send the link.` : sheet === "leaguenew" ? "Then set up your league and send the link." : sheet === "cupnew" ? "Then set up your tournament and send the link." : cupCode ? invited ? inviteLine(invited) : "Play your round and see who in the group chat wins." : "Play your friend, each on your own phone."} signIn={() => { detour.current = sheet; setCMsg(""); setSheet("career"); }} close={noInvite}
         done={(g) => { const p = profileByName(save, PLAYER); p.bag = tidyBag(bagFromDriver(g.carry)); setDrv(g.carry); setDraft(p.bag); setMyName(g.name); setTeeIdx(g.tee); setLadies(g.ladies); setDiff(DIFFS[g.diff]); setSwingMode(g.swing); const n = { ...save, prefs: { ...save.prefs, name: g.name, teeIdx: g.tee, ladies: g.ladies, diff: DIFFS[g.diff] } }; setSave(n); persist(n); }} />}
       {sheet === "duel" && duel && !duel.week && <div className="sheet tall"><SheetHeader title={duel.done ? "Final result" : "You're done"} />{duel.done ? <><DuelResult key={duel.code ?? duel.id} d={duel} layout={roundLayout()} asked={asked} />{duel.code && saveCard}<AddFriends d={duel} account={login?.name} friends={friendKeys} ask={askFriend} />{heard && duel.players[heard.from]?.say && <p className="duel-asked" role="status">{duel.players[heard.from].name}: {lineOf(duel.players[heard.from].say!.i)}</p>}<SayPad d={duel} send={sayIt} />{duelMsg && <p role="alert">{duelMsg}</p>}</> : <DuelIn d={duel} layout={roundLayout()} note={duelMsg} />}{duel.seat !== undefined && habitLine()}{!duel.done && <AddFriends d={duel} account={login?.name} friends={friendKeys} ask={askFriend} />}
         {duel.done && <ShareButton label="Send the result" text={shareLine(duel, tally(duel, roundLayout().map((l) => l.par)), roundLayout().map((l) => l.par), duelPlace(duel))} />}

@@ -290,7 +290,7 @@ export default function MapCanvas(p: Props) {
     const under = bars ? base + 90 : base, wind = green ? circle ? small ? 96 : 112 : small ? 126 : 142 : small ? bars ? 72 : 84 : 96, sides = bars ? btn : 2 * btn + 6, bx = w / 2 + (turn(P.ball.pos, turnOf())[0] - v.cx) * v.s;
     const beside = bx < edge + wind + 26 ? under + wind : bx > w - edge - (bars ? 3 * btn + 12 : 2 * btn + 6) - 26 ? under + sides : 0, tall = Math.max(beside, circle ? base + (small ? 104 : 122) : bars ? base + 80 : base);
     const box = Math.max(24, Math.min(56, 14 * v.s)); // room for the rest of the tee box behind the ball
-    const bar = document.querySelector<HTMLElement>(".hud"), strip = document.querySelector<HTMLElement>(".invite-strip")?.offsetHeight ?? 0, hud = bar?.offsetHeight ? Math.min(safeT + 150, bar.getBoundingClientRect().bottom) : safeT + 68, top = (strip ? strip + 6 : 0) + hud + 38 + (dist(P.ball.pos, P.h.tee) > 1 ? 72 : small ? 30 : 40), bot = H - safeB - tall - (green ? 26 : box);
+    const bar = document.querySelector<HTMLElement>(".hud"), strip = document.querySelector<HTMLElement>(".invite-strip")?.offsetHeight ?? 0, hud = bar?.offsetHeight ? Math.min(safeT + (bar.querySelector(".slope-view") ? 215 : 150), bar.getBoundingClientRect().bottom) : safeT + 68, top = (strip ? strip + 6 : 0) + hud + 38 + (dist(P.ball.pos, P.h.tee) > 1 ? 72 : small ? 30 : 40), bot = H - safeB - tall - (green ? 26 : box);
     if (green && v.cx === P.h.cup[0] && v.cy === P.h.cup[1] && closeUp(1, P.zoom ?? 1)) return { ...v, cy: v.cy + (top + (bot - top) * .42 - H / 2) / v.s };
     const at = turn(P.ball.pos, turnOf()), y = (q: Pt) => H / 2 - (q[1] - v.cy) * v.s, by = y(at), cy = y(P.h.cup), span = by - cy;
     if ((by <= bot && cy >= top) || span < 0) return v;

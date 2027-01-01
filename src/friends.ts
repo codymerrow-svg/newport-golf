@@ -7,6 +7,7 @@ import { nameKey, type CareerLogin } from "./career";
 
 const BASE = "https://firestore.googleapis.com/v1/projects/newport-golf/databases/(default)/documents", ROOT = "projects/newport-golf/databases/(default)/documents";
 import type { SignSent } from "./sign";
+import { serverNow } from "./duelnet";
 export interface Card { name: string; level: number; title: string; hcp: number | null; best: number | null; avg: number | null; rounds: number; fir: number | null; gir: number | null; last: { label: string; toPar: number; date: string } | null; /** Their call sign and strip color. */ sg?: SignSent; bd?: number; }
 export interface Friend { key: string; name: string; card: string; }
 export interface Ask { key: string; name: string; card: string; id: string; }
@@ -70,7 +71,7 @@ export class Friends {
   get friends() { return this.box.friends.slice().sort((a, b) => a.name.localeCompare(b.name)); }
   get asks() { return this.box.asks; }
   get sent() { return this.box.sent; }
-  get plays(): Play[] { return this.box.plays ?? []; }
+  get plays(): Play[] { return (this.box.plays ?? []).filter((p) => !(serverNow() - Date.parse(p.at) > 864e5)); } // an invite lasts a day
   /** Opens (or sets up) this player's friends list, reads new notes and refreshes their own card. */
   static async start(login: CareerLogin, mine: Card): Promise<Friends> {
     const f = await get("social/" + await boxId(login.id)); let box: Box | null = null;
