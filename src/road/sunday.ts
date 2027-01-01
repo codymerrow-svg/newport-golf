@@ -8,7 +8,7 @@ import type { Result } from "./rules";
 const KEY = "newport-cutscenes";
 export const filmsOn = (): boolean => { try { return localStorage.getItem(KEY) !== "off"; } catch { return true; } };
 export const keepFilms = (on: boolean): void => { try { localStorage.setItem(KEY, on ? "on" : "off"); } catch { /* lasts until the game closes */ } };
-export const isMajor = (ev: RoadEvent | null | undefined): boolean => !!ev && MAJORS.includes(ev.id);
+export const isMajor = (ev: RoadEvent | null | undefined): boolean => !!ev && (MAJORS.includes(ev.id) || ev.open === "rosin");
 const nth = (n: number): string => n + (n % 100 > 10 && n % 100 < 14 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"), COUNT = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"], num = (n: number) => COUNT[n] ?? String(n), shots = (n: number) => `${num(n)} ${n === 1 ? "shot" : "shots"}`, par = (n: number) => n ? (n > 0 ? "+" : "−") + Math.abs(n) : "even par", cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 const last = (n: string): string => n.trim().split(/\s+/).pop()!;
 
@@ -25,21 +25,23 @@ function before(r: Road, x: Result | undefined): string {
 /** What today is for. */
 function stakes(r: Road, ev: RoadEvent): string {
   const t = totals(r), at = spotOf(r), n = last(r.name);
+  if (ev.open === "rosin") return `Six amateurs are in the field, and ${n} is one of them.`; if (ev.open) return "The top two are invited to Rosinwood next spring.";
   if (isMajor(ev)) { const now = standings(r.results.slice(at.from))[0], w = worldRank(r);
     if (ev.id === "t8" && now.place > KEEP) return `${nth(now.place)} in points. The top ${KEEP} keep their card, and this is the last event.`;
     if (t.majors) return `${cap(num(t.majors))} major${t.majors === 1 ? "" : "s"} already. ${n} wants another.`;
-    if (at.season === 1 && ev.id === "t4") return `${n} has never played a major.`;
+    if (at.season === 1 && ev.id === "t4") return r.opens?.some((x) => x.ev[0] === "r") ? `${n} played here as an amateur. This time it's a job.` : `${n} has never played a major.`;
     return w && w <= 30 ? `${nth(w)} in the world, and still no major.` : `${n} has never won a major.`; }
   if (ev.id === "q3") return "Forty players. Twelve Pro Tour cards.";
   if (ev.id === "hs5") return "The last round of high school. College coaches are on the first tee.";
   if (ev.id === "hs7") return "Eight schools play for the league title.";
   if (ev.id === "hs12") return "Finish well here and the coaches start to call.";
   if (ev.name === "National Championship") return ev.year === 1 ? "Your first national championship." : (ev.year ?? 0) >= 4 ? "Sixteen schools. Eight go on to match play." : "The best teams in the country.";
+  if (ev.id === "a3") return "The top two are invited to Rosinwood.";
   if (ev.stage === "am") return "The best amateurs in the country are here.";
   return ev.year ? "The conference title is on the line." : "This one counts.";
 }
 export function opening(r: Road, ev: RoadEvent, where: string): Opening {
-  const k = MAJORS.indexOf(ev.id), all = r.results, prev = all[all.length - 1], had = all.length > 0 && !(all.length === hsOf(all));
+  const k = ev.open === "rosin" ? 0 : MAJORS.indexOf(ev.id), all = r.results, prev = all[all.length - 1], had = all.length > 0 && !(all.length === hsOf(all));
   return { where, title: ev.name, major: k >= 0, small: !!ev.grade, sub: k >= 0 ? ORDINAL[k] : ev.about, lines: [had ? before(r, prev) : "", stakes(r, ev)] };
 }
 
