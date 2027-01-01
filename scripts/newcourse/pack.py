@@ -91,9 +91,9 @@ if 'trees' in CF:
     for x,y,r,h,p in T: cv2.circle(mask,(int(x-X0),int(Y1-y)),int(round(r)),1,-1)
     mask=mask>0
 print('trees',len(T),'conifer',round(np.mean([t[4] for t in T]),2),'height yd',np.percentile([t[3] for t in T],[5,50,95]).round(1))
-def lane(h):
-    L=LineString(h['line']); return LineString([L.interpolate(max(0,0)),L.interpolate(min(60,L.length))]).buffer(5.5)
-LANES=unary_union([lane(h) for h in holes.values()]); n0=len(T); T=[t for t in T if LANES.distance(Point(t[0],t[1]))>t[2]*.8]; print('cleared from tee lanes',n0-len(T))
+def lane(h,n=0):
+    L=LineString(h['line']); far,half=CF.get('lanes',{}).get(str(n),(60,5.5)); return LineString([L.interpolate(0),L.interpolate(min(far/2,L.length)),L.interpolate(min(far,L.length))]).buffer(half) # cf.lanes {"10":[yards out, yards each side]} opens a tee that trees close off more than in the photo
+LANES=unary_union([lane(h,n) for n,h in holes.items()]); n0=len(T); T=[t for t in T if LANES.distance(Point(t[0],t[1]))>t[2]*.8]; print('cleared from tee lanes',n0-len(T))
 B64='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'
 def enc(x,y,r,h):
     a=int(np.clip(round(x),0,1023));b=int(np.clip(round(y),0,2047));r=int(np.clip(round((r-1.5)/.6),0,15));h=int(np.clip(round(h-2),0,31)); v=((a<<11|b)<<4|r)<<5|h; return ''.join(B64[(v>>s)&63] for s in(24,18,12,6,0))

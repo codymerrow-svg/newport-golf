@@ -1,11 +1,10 @@
 [
- {"real":"Country Club of New Hampshire","lat":43.366,"lon":-71.908,"state":"NH"},
  {"real":"Lake Sunapee Country Club","lat":43.401,"lon":-71.948,"state":"NH"},
  {"real":"Owl's Nest Resort","lat":43.868,"lon":-71.653,"state":"NH"},
  {"real":"Fox Run Golf Club","lat":43.418,"lon":-72.699,"state":"VT"},
- {"real":"Ekwanok Country Club","lat":43.156,"lon":-73.065,"state":"VT"},
- {"real":"Jay Peak Golf Course","lat":44.940,"lon":-72.501,"state":"VT"},
+ {"real":"Ekwanok Country Club","lat":43.155,"lon":-73.08,"state":"VT","note":"The Equinox course is next door: use the hole lines inside way 424514357"},
+ {"real":"Jay Peak Golf Course","lat":44.94,"lon":-72.501,"state":"VT"},
  {"real":"Taconic Golf Club","lat":42.703,"lon":-73.206,"state":"MA"},
  {"real":"The Kittansett Club","lat":41.685,"lon":-70.721,"state":"MA"},
- {"real":"TPC Boston","lat":41.979,"lon":-71.224,"state":"MA"}
+ {"real":"TPC Boston","lat":41.979,"lon":-71.224,"state":"MA","note":"Norton Country Club is next door: use the hole lines inside way 311851822"}
 ]

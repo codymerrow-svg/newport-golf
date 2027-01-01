@@ -12,6 +12,9 @@ WT=CF is None
 if WT: # World Tour course: everything comes from the card and the starter list
     _c=json.load(open(ROOT+f'/card_{id}.json')); _s=dict(box=_c['box']); _d=ROOT+'/dl/'+id; _o=_c['map'].get('outline')
     CF=dict(box=_s['box'],holes=tuple(h['way'] for h in _c['holes']),osm=_d+'.osm.json',dem=(_d+'_dem.tif',),ndsm=_d+'_ndsm.tif',photo=_d+'_photo.tif',leafoff=_d+'_photo.tif',**({('way' if _o['type']=='way' else 'proprel'):_o['id']} if _o else {}),**_c['cf'])
+if WT:
+    _sp=os.path.join(os.path.dirname(os.path.abspath(__file__)),'specs',id+'.json') # cf added to the spec after the download counts too
+    if os.path.exists(_sp): CF.update({k:v for k,v in json.load(open(_sp)).get('cf',{}).items() if k=='lanes'})
 lon0,lat0,lon1,lat1=CF['box']; SX=math.cos(math.radians(lat0))*121739.9; SY=121510.9
 loc=lambda q:((q[0]-lon0)*SX,(q[1]-lat0)*SY)
 BW,BH=(lon1-lon0)*SX,(lat1-lat0)*SY

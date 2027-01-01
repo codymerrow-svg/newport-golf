@@ -992,3 +992,4 @@ html.ios-app :is(.setup, .home) { bottom: calc(-1 * var(--cut)); }
 .slope-view .sv-words { flex: 1 1 0; min-width: 0; align-self: center; padding: 5px 0 5px 11px; } .slope-view b { display: block; font: 800 19px/23px Inter, system-ui, sans-serif; letter-spacing: -.2px; color: #fff; white-space: nowrap; } .slope-view b.up { color: #ffc531; } .slope-view b.down { color: #6cc2ff; } .slope-view small { display: block; font: 600 14px/18px Inter, system-ui, sans-serif; color: #e6ece7; }
 .slope-view svg { display: block; flex: 0 1 200px; min-width: 0; width: 50%; height: auto; }
 @media (max-width: 350px) { .slope-view b { font-size: 17px; line-height: 21px; } .slope-view small { font-size: 13px; line-height: 16px; } .slope-view .sv-words { flex-basis: 132px; flex-grow: 0; flex-shrink: 0; padding-left: 8px; } }
+@media (max-width: 350px) { .home .home-btn.away-item.art small, .away-item.art small { white-space: normal; } }
