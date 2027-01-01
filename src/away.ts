@@ -157,11 +157,12 @@ export function orderOf(c: AwayCourse, layout: AwayLayout): number[] | null {
   const run = (a: number, b: number) => Array.from({ length: b - a }, (_, i) => a + i);
   if (layout === "all") return run(0, c.holes); if (layout === "tryout" && c.id === "newport") return [3, 4, 5];
   if (c.holes === 9) return layout === "twice" ? [...run(0, 9), ...run(0, 9)] : null;
+  if (layout === "m1") return run(0, 18); if (layout === "m2") return [...run(9, 18), ...run(0, 9)]; if (layout === "m3") return [...run(0, 18), ...run(0, 9)]; // team matches: the holes after the last one are only for a tie
   if (layout === "front") return run(0, 9); if (layout === "back") return run(9, 18);
   if (!/^p[0-9a-z]{1,4}$/.test(layout)) return null; const m = parseInt(layout.slice(1), 36), out = run(0, 18).filter((i) => Math.floor(m / 2 ** i) % 2);
   return m < 2 ** 18 && out.length === 9 ? out : null;
 }
-export const layoutName = (c: AwayCourse, l: AwayLayout): string => l === "all" ? `${c.holes} holes` : l === "twice" ? "18 holes, twice round" : l === "front" ? "Front 9" : l === "tryout" ? "3 holes" : l === "back" ? "Back 9" : "Your nine";
+export const layoutName = (c: AwayCourse, l: AwayLayout): string => l === "all" ? `${c.holes} holes` : l === "twice" ? "18 holes, twice round" : l === "front" ? "Front 9" : l === "tryout" ? "3 holes" : l === "back" ? "Back 9" : l[0] === "m" ? "Match play" : "Your nine";
 const ID = /^away-([a-z0-9]+)-(stroke|match|nassau|skins|points|major|road|celeb)([0-3])-([a-z0-9]+)-/;
 export function awayRound(id = ""): AwayRound | null {
   const m = ID.exec(id), course = m && awayCourse(m[1]); if (!m || !course) return null; const order = orderOf(course, m[4]);

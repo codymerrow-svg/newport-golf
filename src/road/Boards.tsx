@@ -3,17 +3,20 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { fmtToPar } from "../game";
 import { spot, tourLine, type TourBoard, type TourRow } from "../tourfield";
+import { Pairs5, Score } from "./NatBoards";
 import "./boards.css";
 
 const calm = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 /** Where you stand in a few words: "3 back", "Lead by 1", "Tied for 1st". */
 export function backLine(b: TourBoard): string {
+  if (b.m) return b.m.line;
   if (!b.thru) return "E"; const best = Math.min(...b.rows.filter((r) => !r.you).map((r) => r.toPar)), d = b.you.toPar - best;
   return d > 0 ? `${d} back` : d < 0 ? `Lead by ${-d}` : "Tied for 1st";
 }
 /** The leaders and you, four rows at most. */
 const four = (b: TourBoard): TourRow[] => { const at = b.rows.indexOf(b.you); return at < 4 ? b.rows.slice(0, 4) : [...b.rows.slice(0, 3), b.you]; };
 export function Tower({ b, left, away, open }: { b: TourBoard; left: boolean; away: boolean; open: () => void }) {
+  if (b.m) { const m = b.m, foe = m.pairs[0].foe.split(" ").pop()!; return <button type="button" className={"tower duo" + (left ? " left" : "") + (away ? " gone" : "")} onClick={open} tabIndex={away ? -1 : undefined} aria-label={`${b.event}. ${tourLine(b)} Tap for all five matches.`}><span className="you"><em>You</em><b>{m.up > 0 ? `${m.up} up` : m.up ? "" : "Tied"}</b></span><span><em>{foe}</em><b>{m.up < 0 ? `${-m.up} up` : ""}</b></span><span className="sum"><em>Team</em><b>{m.us} to {m.them}</b></span></button>; }
   return <button type="button" className={"tower" + (left ? " left" : "") + (away ? " gone" : "")} onClick={open} tabIndex={away ? -1 : undefined} aria-label={`${b.event} leaderboard. ${tourLine(b)} Tap for everyone.`}>
     {four(b).map((r) => <span key={r.name} className={r.you ? "you" : ""}><i>{b.thru ? spot(r) : "–"}</i><em>{r.short}</em><b>{fmtToPar(r.toPar)}</b></span>)}</button>;
 }
@@ -28,6 +31,20 @@ export const wordFor = (score: number, par: number): string => { const d = score
 export interface Between { prev: TourBoard; now: TourBoard; word: string; course: string; next: number; left: number }
 const HOLD = 3600;
 export function HoleBoard({ x, done }: { x: Between; done: () => void }) {
+  if (x.now.m) return <MatchBoard x={x} done={done} />; return <FullBoard x={x} done={done} />;
+}
+/** After each hole of a team match: where you stand, and how your teammates are doing. */
+function MatchBoard({ x, done }: { x: Between; done: () => void }) {
+  const m = x.now.m!, was = x.prev.m!, end = useRef(done), what = m.up > was.up ? "You won the hole" : m.up < was.up ? "You lost the hole" : "You tied the hole"; end.current = done;
+  useEffect(() => { const t = setTimeout(() => end.current(), HOLD + 600); return () => clearTimeout(t); }, []);
+  const big = m.left ? m.up ? `${Math.abs(m.up)} ${m.up > 0 ? "up" : "down"}` : "Tied" : "Extra hole";
+  return <div className="hole-board duo" role="dialog" aria-label={`${what}. ${tourLine(x.now)}`} onClick={() => end.current()}>
+    <img src={`./road/hero/${x.course}.webp`} alt="" /><h2 style={{ fontSize: `min(${Math.round(560 / Math.max(4, big.length))}vw, ${big.length > 7 ? 92 : 132}px, 18vh)` }}>{big}</h2>
+    <p className="hb-bar">{what}{m.left ? `, ${m.left} to play` : ""}</p><Score m={m} /><Pairs5 xs={m.pairs} />
+    <p className="hb-foot"><span>{x.now.event}</span><span>First school to three</span></p>
+    <button type="button" className="hb-go" onClick={(e) => { e.stopPropagation(); end.current(); }}>{m.left ? `Play ${x.next}` : "Play on"}</button></div>;
+}
+function FullBoard({ x, done }: { x: Between; done: () => void }) {
   const { prev, now, word } = x, end = useRef(done); end.current = done;
   useEffect(() => { const t = setTimeout(() => end.current(), HOLD); return () => clearTimeout(t); }, []);
   // As many rows as fit above the Play button on this phone, measured before anything shows, so the button is never pushed off the screen.

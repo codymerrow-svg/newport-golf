@@ -1,6 +1,7 @@
 // The field for a PGA Tour round: the other three tour pros plus 36 names from the big list, all playing the same 18 as you.
 // Everything is drawn from the round's own id, so a reload never rerolls anyone. Simulated, on this phone only.
 import { mulberry, type HoleRec } from "./engine/engine";
+import type { Match } from "./road/nationals";
 import { PROS } from "./tour";
 import { drawNames, surname } from "./tournames";
 
@@ -8,7 +9,7 @@ const EVENTS = ["Magnolia Creek Classic", "Desert Mirage Open", "Pelican Bay Cha
 /** What the average player in the field shoots, by Beginner, Amateur, Pro, Tour. */
 const LEVEL = [-4.5, -2.5, 0, 3];
 export interface TourRow { name: string; short: string; you: boolean; toPar: number; place: number; tied: boolean; }
-export interface TourBoard { event: string; rows: TourRow[]; you: TourRow; thru: number; over: boolean; }
+export interface TourBoard { event: string; rows: TourRow[]; you: TourRow; thru: number; over: boolean; /** a team match in Road to the Tour */ m?: Match; }
 
 const hash = (s: string): number => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
 export const tourEvent = (id: string): string => EVENTS[hash(id) % EVENTS.length];
@@ -31,6 +32,7 @@ const ord = (n: number): string => n + (n % 100 > 10 && n % 100 < 14 ? "th" : ["
 export const spot = (r: TourRow): string => (r.tied ? "T" : "") + r.place;
 export function tourLine(b: TourBoard): string {
   const at = (n: number) => (n > 0 ? "+" + n : n === 0 ? "even" : String(n)), y = b.you, first = b.rows.find((r) => !r.you)!;
+  if (b.m) return b.over ? `You ${b.m.up > 0 ? "won" : "lost"} ${b.m.by}.` : `${b.m.line}${b.m.left ? `, ${b.m.left} to play` : ""}. Your school ${b.m.us}, theirs ${b.m.them}.`;
   if (!b.thru) return `${b.event}: ${b.rows.length} players, 18 holes.`;
   if (!b.over) return `${y.tied ? "Tied for " : ""}${ord(y.place)} at ${at(y.toPar)}, through ${b.thru}.`;
   return y.place === 1 ? (y.tied ? `You share the title at ${at(y.toPar)}.` : `You won the ${b.event} at ${at(y.toPar)}!`) : `${y.tied ? "Tied for " : ""}${ord(y.place)} at ${at(y.toPar)}. ${first.tied ? `${b.rows.filter((r) => r.place === 1).length} players shared the win` : `${first.name} won it`} at ${at(first.toPar)}.`;

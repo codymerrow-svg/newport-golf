@@ -73,6 +73,7 @@ import { emptySave, storage } from "./engine/save";
 import { EVENTS, Event, unlocked, wonKey, roundPrefix, pinFor, DailyEvent, dailyLoop, localDateKey, dailyKey, dailyRoundId, dailyResult, dailyStreak, dailyAward, dailyResultText , fmtDate } from "./season";
 import { bagFromDriver, tidyBag, DRIVER_MIN, DRIVER_MAX } from "./bag";
 import { BagEntry } from "./engine/save";
+import { matchMoment } from "./road/nationals";
 import { shotNeed, overall, asTour, finish as finishRoad, roadCoins, totals as roadTotals, golfer as roadGolfer, canPlay as canRoad, roadBoard, roadDiff, roadId, roadRound, type Board as RoadBoard, type Road, type RoadEvent } from "./road/rules";
 import { colorsOf as roadColors, shade } from "./road/colors";
 import { finishMajorRound, keepMajor, loadMajor, majorBoard, majorId, majorPin, majorRound, newTag, setupOf, MAJOR } from "./major";
@@ -116,7 +117,7 @@ const brief = (t: string): string => (t.match(/[^.!?]+[.!?]+/g) ?? [t]).map((x) 
 const ballLook = (color: string): CSSProperties => { const [a, p, b] = color.split("/"); return { background: p === "split" ? `linear-gradient(${a} 50%, ${b} 50%)` : p === "stripe" ? `linear-gradient(${a} 36%, ${b} 36% 64%, ${a} 64%)` : p === "dots" ? `radial-gradient(circle at 50% 50%, ${b} 14%, transparent 15%), radial-gradient(circle at 18% 24%, ${b} 13%, transparent 14%), radial-gradient(circle at 82% 24%, ${b} 13%, transparent 14%), radial-gradient(circle at 18% 78%, ${b} 13%, transparent 14%), radial-gradient(circle at 82% 78%, ${b} 13%, transparent 14%), ${a}` : p === "ring" ? `radial-gradient(circle, ${a} 30%, ${b} 31% 52%, ${a} 53%)` : a }; };
 const CREDITS = "Map data © OpenStreetMap contributors (ODbL) · Elevation: USGS 3DEP lidar · Weather: National Weather Service";
 /** The update number, for reports and the survey. */
-const UP = 111;
+const UP = 112;
 /** Opened from the Home Screen icon. */
 const isApp = () => typeof window !== "undefined" && (window.matchMedia?.("(display-mode: standalone)").matches || (navigator as unknown as { standalone?: boolean }).standalone === true);
 type Sheet = null | "offline" | "report" | "heads" | "survey" | "club" | "shot" | "menu" | "caddie" | "bag" | "career" | "scorecard" | "info" | "install" | "boards" | "invite" | "leaders" | "awards" | "ranks" | "away" | "map" | "major" | "friends" | "pass" | "h2h" | "duel" | "join" | "talk" | "band" | "week" | "coin" | "tracer" | "cup" | "cupnew" | "leaguenew" | "suggest";
@@ -377,7 +378,7 @@ export default function App() {
     setFlight(null); setMeterActive(false); setMeterMiss(null); setAimStyle("normal"); pending.current = null; mateNext.current = null; firing.current = false; setAdvice(null); const sameHole = menuHole.current === courseHoleIdx; menuHole.current = courseHoleIdx; setSheet((prev) => prev === "cup" || prev === "cupnew" || prev === "leaguenew" || prev === "h2h" || prev === "scorecard" || prev === "duel" || prev === "join" || prev === "install" || prev === "awards" || prev === "away" || (prev === "menu" && sameHole) ? prev : null); // changing tees leaves the menu open
     const why = theirs ? "" : clubTip(h, b, autoSetup(h, b, clubs, wind, diff));
     const live = holes.slice(0, holesInRound), up = live.filter((x) => x.score !== null).length;
-    const call = calls && !home && !duel ? callHole(h.g.hole.n, h.par, Math.round(night || pro >= 0 || tiger ? dist(h.tee, h.cup) : h.g.hole.yd[teeIdx]), up, toRoundPar(holes), holesInRound - up) : "";
+    const call = calls && !home && !duel && !roadEv?.nat ? callHole(h.g.hole.n, h.par, Math.round(night || pro >= 0 || tiger ? dist(h.tee, h.cup) : h.g.hole.yd[teeIdx]), up, toRoundPar(holes), holesInRound - up) : "";
     setChip((prev) => prev && !(prev.shotHole && prev.shotHole !== h) ? prev : why || call ? { text: why || call, call: why ? call : "", key: Date.now(), shotHole: h } : null);
   }, [h]);
   // keep prefs saved
@@ -655,7 +656,7 @@ export default function App() {
   // The stadium pulse: only in PGA Tour rounds, the Rosinwood Invitational and the Celebrity Invitational.
   const stakes = useMemo(() => {
     if (ball.holed || finishedScore) return null; const par = holes.map((x, i) => i === holeIdx ? { ...x, score: h.par } : x);
-    if (roadEv) return tourNow && road && roadEv.big ? tourStakes(tourNow, asTour(roadBoard(road, roadEv, par, getGeos().map((g) => g.hole.par))), holesInRound) : null;
+    if (roadEv) return tourNow && road && roadEv.big && !roadEv.nat ? tourStakes(tourNow, asTour(roadBoard(road, roadEv, par, getGeos().map((g) => g.hole.par))), holesInRound) : null;
     if (tourNow) return tourStakes(tourNow, tourBoard(roundId.current, pro, DIFFS.indexOf(diff), par, getGeos().map((g) => g.hole.par)));
     if (invState && inv) return inviteStakes(invState, inviteState(inv, seed, par, roundLayout(), coursePar()), inv.holes);
     const st = majNow && maj ? loadMajor() : null; return majNow && st ? majorStakes(majNow, majorBoard(st, { round: maj!.round, holes: par })) : null;
@@ -755,7 +756,7 @@ export default function App() {
     if (out.holeRec) {
       const j = cheerFor(out.holeRec.score, h.par, h.g.hole.n, dist(h.tee, h.cup)), show = j ? SHOW_MS[j.kind] : 0; setBravo(j);
       const nh = recordHole(holes, holeIdx, out.holeRec); setHoles(nh);
-      const done = nh.slice(0, holesInRound).every((x) => x.score !== null);
+      const done = nh.slice(0, holesInRound).every((x) => x.score !== null) || !!(roadEv?.nat && road && roadBoard(road, roadEv, nh, getGeos().map((g) => g.hole.par)).over); // a match ends as soon as it's decided
       if (done) {
         completedRound = true;
         const date = daily?.dateKey ?? localDateKey();
@@ -927,7 +928,7 @@ export default function App() {
     if (ev.course !== "newport") { setRoadBusy("Getting the course ready"); try { await loadAway(ev.course); } catch { setRoadBusy(""); setChip({ text: "That course didn't load. Check your signal and try again.", key: Date.now() }); return; } setRoadBusy(""); }
     startQuick(18, false); if (!teeOffAway(r)) return; setRoadOpen(false); setRoadLast(null); setHome(false);
     setIntro(false); setHoles(emptyHoles().slice(0, r.order.length)); roundId.current = id + Math.random().toString(36).slice(2); setSeed(Math.floor(Math.random() * 1e9)); setBall(freshBall(holeCtx(0, ev.tee)));
-    setChip({ text: `${ev.name}. ${ev.field} players, ${TEES[ev.tee]} tees. Every shot uses the swing meter.`, key: Date.now() });
+    setChip({ text: ev.nat ? `${ev.name}. Take fewer strokes than ${roadBoard(road, ev, [], []).mate.name} to win a hole.` : `${ev.name}. ${ev.field} players, ${TEES[ev.tee]} tees. Every shot uses the swing meter.`, key: Date.now() });
   };
   const nextMajor = () => { const st = loadMajor(), b = st && majorBoard(st); if (st && b && b.next !== null) { setHome(false); setHomeMenu("main"); startMajor(st.tag, b.next); } else { setHome(true); setSheet("major"); } };
   const seasonOf = (v: Invite) => { const far = v.venue ? celebRounds() : [], card = far.find((r) => invite(r.id)?.season?.tag === v.season?.tag); return seasonState(v, v.venue ? far : save.rounds, v.venue ? (card?.pars ?? []).map((par, k) => ({ n: k + 1, par })) : dayGeos().map((g) => ({ n: g.hole.n, par: g.hole.par })), coursePar(v.venue)); };
@@ -1152,10 +1153,10 @@ export default function App() {
   // Counts rounds started and finished, without saying whose. See tally.ts.
   const begun = !home && !setupOpen && !theirs && (ball.strokes > 0 || holes.some((x) => x.score !== null)), allDone = duel ? duel.done || imIn(duel) : !!finishedScore;
   useEffect(() => { const id = duel?.id ?? roundId.current, mode = modeOf(id, { week: !!duel?.week && !cupIn, cup: !!cupIn }); if (allDone && !home) countRound("f", id, mode, false); else if (begun) countRound("s", id, mode, golfer.xp === 0 && roundsDone(save.rounds) === 0); }, [begun, allDone, home]); // eslint-disable-line react-hooks/exhaustive-deps
-  const quiet: Moment = { level: 0, why: "" }, crowd = stakes && crowdOn && !setupOpen && !home && !intro ? crowdMoment(stakes, look) : quiet, crowdUp = sheet || hudOpen ? quiet : crowd;
+  const quiet: Moment = { level: 0, why: "" }, nat = roadEv?.nat && tourNow?.m && !ball.holed && !finishedScore ? tourNow.m : null, crowd = nat && crowdOn && !setupOpen && !home ? matchMoment(nat, holeIdx, look.putt, look.feet, look.strokes) : stakes && crowdOn && !setupOpen && !home && !intro ? crowdMoment(stakes, look) : quiet, crowdUp = sheet || hudOpen ? quiet : crowd;
   const cheer = (out: ReturnType<typeof takeShot>) => {
-    if (!stakes || !crowdOn) return; const toPar = out.ball.strokes - h.par, end = stakes.left === 1 && stakes.last;
-    const x = reaction(crowd.level, { holed: out.holed, toPar, score: out.ball.strokes, putt: !!out.r.putt, lie: out.r.lie, feet: dist(out.r.final, h.cup) * 3, penalty: out.r.penalty, won: end && stakes.even + toPar <= 0 });
+    if (!(stakes || nat) || !crowdOn) return; const toPar = out.ball.strokes - h.par, end = !!stakes && stakes.left === 1 && stakes.last;
+    const x = reaction(crowd.level, { holed: out.holed, toPar, score: out.ball.strokes, putt: !!out.r.putt, lie: out.r.lie, feet: dist(out.r.final, h.cup) * 3, penalty: out.r.penalty, won: nat ? out.holed && crowd.why === "Putt to win the match" : end && stakes!.even + toPar <= 0 });
     if (!x.kind) return; setBurst({ ...x, key: Date.now() }); if (x.kind === "roar" && x.big > 1) roared.current = Date.now(); if (sfx) playReaction(x.kind, x.big); if (haptics && x.kind === "roar") vibrate(x.big > 2 ? [40, 50, 40, 50, 90] : [30, 50, 40]);
   };
   // Messages about a shot or a new hole play inside the top card (HudSay clears them). The rest float for a moment. None block play.
@@ -1468,7 +1469,7 @@ export default function App() {
   const holeMaps = sheet === "menu" && <Sec title={mapsFirst ? "Holes in this round" : "Newport hole maps and flyovers"} color={mapsFirst ? "#4aa8ff" : "#f2c14e"} cls={mapsFirst ? undefined : "navy-gold"} note={mapsFirst ? undefined : "Newport Golf Club only. Tap a hole for its map, tee yardages, 3D green and flyover."}>
             <div className="grid holes">{(mapsFirst ? Array.from({ length: holesInRound }, (_, k) => getGeos()[cIdx(k)]) : dayGeos()).map((g, i) => {
               const k = mapsFirst ? i : home ? -1 : Array.from({ length: holesInRound }, (_, q) => q).find((q) => getGeos()[cIdx(q)].hole.n === g.hole.n) ?? -1;
-              return <button key={i} className={k === holeIdx && !home ? "on" : ""} disabled={!!duel && !!away && !home || (night || !!away) && !home && !finishedScore && i !== holeIdx && (holeLive || holes[i].score !== null)} onClick={() => mapsFirst ? setHoleIdx(i) : openInfo("holes", g.hole.n)}>{g.hole.n}<small>{k >= 0 && !home ? holes[k]?.score ?? "" : ""}</small></button>; })}</div>
+              return <button key={i} className={k === holeIdx && !home ? "on" : ""} disabled={(!!duel || !!roadEv?.nat) && !!away && !home || (night || !!away) && !home && !finishedScore && i !== holeIdx && (holeLive || holes[i].score !== null)} onClick={() => mapsFirst ? setHoleIdx(i) : openInfo("holes", g.hole.n)}>{g.hole.n}<small>{k >= 0 && !home ? holes[k]?.score ?? "" : ""}</small></button>; })}</div>
             {(home || !away) && <label className="toggle"><input type="checkbox" checked={autoIntro} onChange={e=>{setAutoIntro(e.target.checked);try{localStorage.setItem('newport-heritage-auto',e.target.checked?'on':'off')}catch{}}}/> Play each hole's flyover automatically</label>}
           </Sec>;
         return <div className="sheet tall">

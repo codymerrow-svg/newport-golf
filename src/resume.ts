@@ -52,7 +52,7 @@ export function readCheckpoint(st: KV, owner: string, completed: readonly { id: 
     if (duelId(x.id) || x.duel) { const d = readDuel(x.duel); if (!d || d.id !== x.id || d.done || ev || x.mode !== "day" || d.hole !== x.holeIdx || d.players[d.turn].holes.length !== x.holes?.length) return null; x.duel = d; }
     const challenge=arcade[arcadeId(x.id)];
     if (challenge && (ev || x.backNine || x.mode!=="day")) return null;
-    if (!Array.isArray(x.holes) || (challenge ? x.holes.length!==challenge.holes.length : ![3, 9, 18].includes(x.holes.length))
+    if (!Array.isArray(x.holes) || (challenge ? x.holes.length!==challenge.holes.length : ![3, 9, 18].includes(x.holes.length) && !(x.holes.length === 27 && awayRound(x.id)?.layout === "m3"))
         || !x.holes.every(h => h && (h.score === null || int(h.score, 1, 20)))
         || (x.backNine && (x.mode !== "day" || x.holes.length !== 9))) return null;
     const n = ev ? ev.holes : x.mode !== "day" ? 9 : x.holes.length;
