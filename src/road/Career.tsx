@@ -193,7 +193,7 @@ export default function RoadPage({ road, coins, coinsSeen, keep, start, busy, pl
   if (spot.setup) {
     const N = spot.season, k = lvl < 0 ? lvlOf(r) : lvl, was = N > 1 ? seasonTable(r, r.results.filter((x) => x.ord), N - 1).find((x) => x.you) : null, mv = movers(r, N), some = (xs: string[]) => xs.length > 3 ? `${xs.slice(0, 3).join(", ")} and ${xs.length - 3} more` : xs.join(xs.length === 2 ? " and " : ", "), money = N > 1 ? totals(r).money - (r.past?.t.money ?? 0) : 0;
     return shell(<>{hero(ev, "Pro Tour", `Season ${N}`, `${SIZE} events${spot.of > SIZE ? " and the Granite Cup" : ""}, starting with the ${ev.name}`)}<div className="tv-body road-season">{rosinCard}
-      {N > 1 && <p className="tv-need">{mv.rival ? `You have a new rival, ${mv.rival}. ` : ""}Four majors stay put, and the other eight stops have changed.</p>}
+      {N > 1 && <p className="tv-need">{mv.rival ? `You have a new rival, ${mv.rival}. ` : ""}Gator Basin and the four majors stay put. The other eight stops have changed.</p>}
       <div className="tv-levels" role="group" aria-label="How hard"><h4>How hard should it be?</h4>{LEVEL.map((x, i) => <button key={x.name} type="button" className={i === k ? "sel" : ""} aria-pressed={i === k} onClick={() => setLvl(i)}><b>{x.name}</b><span>{x.note}</span></button>)}</div>
       <button type="button" className="road-go" onClick={() => { setLvl(-1); keep(newSeason(r, k)); }}>Start season {N}</button>
       {N > 1 && <Facts rows={[["Last season", was ? `${nth(was.place)} in points` : ""], ["Prize money", dollars(money)], ["World ranking", world ? nth(world) : "Not ranked yet"]]} />}

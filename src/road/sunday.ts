@@ -31,6 +31,7 @@ function stakes(r: Road, ev: RoadEvent): string {
     if (t.majors) return `${cap(num(t.majors))} major${t.majors === 1 ? "" : "s"} already. ${n} wants another.`;
     if (at.season === 1 && ev.id === "t4") return r.opens?.some((x) => x.ev[0] === "r") ? `${n} played here as an amateur. This time it's a job.` : `${n} has never played a major.`;
     return w && w <= 30 ? `${nth(w)} in the world, and still no major.` : `${n} has never won a major.`; }
+  if (ev.id === "t21") return "People call it the fifth major. It isn't, but it pays more than the real ones.";
   if (ev.id === "q3") return "Forty players. Twelve Pro Tour cards.";
   if (ev.id === "hs5") return "The last round of high school. College coaches are on the first tee.";
   if (ev.id === "hs7") return "Eight schools play for the league title.";
@@ -41,7 +42,7 @@ function stakes(r: Road, ev: RoadEvent): string {
   return ev.year ? "The conference title is on the line." : "This one counts.";
 }
 export function opening(r: Road, ev: RoadEvent, where: string): Opening {
-  const k = ev.open === "rosin" ? 0 : MAJORS.indexOf(ev.id), all = r.results, prev = all[all.length - 1], had = all.length > 0 && !(all.length === hsOf(all));
+  const k = ev.open === "rosin" ? 0 : MAJORS.indexOf(ev.id), all = r.results, prev = all[all.length - 1], had = ev.id !== "t21" && all.length > 0 && !(all.length === hsOf(all));
   return { where, title: ev.name, major: k >= 0, small: !!ev.grade, sub: k >= 0 ? ORDINAL[k] : ev.about, lines: [had ? before(r, prev) : "", stakes(r, ev)] };
 }
 

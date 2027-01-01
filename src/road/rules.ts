@@ -140,9 +140,14 @@ export const EXTRA: RoadEvent[] = [
 ];
 /** The team weekend, every second season: eight against eight, one point for each pair. It doesn't count for season points. */
 export const CUP: RoadEvent = pro("tour", "cup", "The Granite Cup", "newport", 1, "Eight against eight. Beat your opponent to win your point", { field: 16, big: true });
-export const SIZE = TOUR.length;
-/** Season 1 is always the same. After that, the four majors stay put and the other eight stops change every year. */
-export function schedule(seed: number, season: number): RoadEvent[] {
+/** The fans' "fifth major": the strongest field and the richest purse of the year, right before Rosinwood every season. It isn't a major. */
+export const PLAYERS: RoadEvent = pro("tour", "t21", "Gator Basin Championship", "gatorbasin", 1, "Water everywhere, and the seventeenth green is an island", { big: true });
+const withPlayers = (es: RoadEvent[]): RoadEvent[] => es.flatMap((e) => e.id === "t4" ? [PLAYERS, e] : [e]);
+export const SIZE = TOUR.length + 1;
+/** Season 1 is always the same. After that, Gator Basin and the four majors stay put and the other eight stops change every year. */
+export const schedule = (seed: number, season: number): RoadEvent[] => withPlayers(oldSchedule(seed, season));
+/** The calendar before update 124, for a season that had already gone past Gator Basin's spot. */
+function oldSchedule(seed: number, season: number): RoadEvent[] {
   if (season < 2) return TOUR; const rnd = mulberry(hash(`${seed}:year${season}`)), xs = [...TOUR, ...EXTRA].filter((e) => !e.major); for (let i = xs.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [xs[i], xs[j]] = [xs[j], xs[i]]; }
   const major = (id: string) => TOUR.find((e) => e.id === id)!, out = [...xs.slice(0, 3), major("t4"), ...xs.slice(3, 5), major("t5"), ...xs.slice(5, 7), major("t7"), xs[7], major("t8")]; if (season % 2 === 0) out.splice(9, 0, CUP); return out;
 }
@@ -195,7 +200,7 @@ export const KEEP = 20;
 /** The swing meter gets less forgiving when you become a junior. */
 export const roadDiff = (e: RoadEvent): "Amateur" | "Pro" => ["u1", "u2", "r2"].includes(e.id) ? "Amateur" : e.stage || (e.year ?? 0) >= 3 || SIDE_WHEN[e.id] === "pro" ? "Pro" : "Amateur";
 export const YEARS = ["", "Freshman", "Sophomore", "Junior", "Senior", "Fifth"] as const;
-export const EVENTS = [...HIGH_SCHOOL, ...COLLEGE, ...FIFTH, ...MATCHES, ...AMATEUR, ...OPENS, ...QSCHOOL, ...COMEBACK, ...TOUR, ...EXTRA, CUP, ...SIDE], byId = (id: string): RoadEvent => EVENTS.find((e) => e.id === id)!;
+export const EVENTS = [...HIGH_SCHOOL, ...COLLEGE, ...FIFTH, ...MATCHES, ...AMATEUR, ...OPENS, ...QSCHOOL, ...COMEBACK, ...TOUR, PLAYERS, ...EXTRA, CUP, ...SIDE], byId = (id: string): RoadEvent => EVENTS.find((e) => e.id === id)!;
 const NATIONALS = ["n1", "n2", "n3", "c14", "n5"];
 export const TOP = 5; // finish this high for a bonus point
 export const LONG = HIGH_SCHOOL.length + COLLEGE.length + 6 + 3; // events before the PGA Tour, across every stage
@@ -218,7 +223,7 @@ export const fixedOf = (cal: Raw, path?: Way): number => { const S = schoolOf(ca
 export const EXPERIENCE = 4;
 const isFifth = (r: Pick<Road, "results" | "path">): boolean => fifthOf(r.results, schoolOf(r.results).length, r.path);
 export const cutOf = (r: Pick<Road, "results" | "path" | "cls">, e: RoadEvent): number | undefined => { const cut = byId(e.id).cut; return cut && cut + (isFifth(r) ? EXPERIENCE : 0) + classSpots(r.cls); };
-function yearOf(seed: number, season: number, cal: Raw, from: number): RoadEvent[] { const ways = [schedule(seed, season), TOUR, OLD_TOUR], fits = (w: RoadEvent[]) => w.every((e, k) => !cal[from + k] || cal[from + k]!.ev === e.id); return ways.find(fits) ?? ways[0]; }
+function yearOf(seed: number, season: number, cal: Raw, from: number): RoadEvent[] { const ways = [schedule(seed, season), oldSchedule(seed, season), withPlayers(TOUR), TOUR, OLD_TOUR], fits = (w: RoadEvent[]) => w.every((e, k) => !cal[from + k] || cal[from + k]!.ev === e.id); return ways.find(fits) ?? ways[0]; }
 /** Events before the PGA Tour for this career. */
 export const longOf = (r: Pick<Road, "results" | "path" | "cls">): number => fixedOf(r.results, r.path) + QSCHOOL.length - skips(r.cls);
 type Path = Pick<Road, "results" | "past" | "seed" | "tour" | "path" | "cls">;
@@ -244,9 +249,9 @@ export const nextEvent = (r: Road): RoadEvent | null => { const m = natEvent(r);
 const ORD = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 export const MAJORS = TOUR.filter((e) => e.major).map((e) => e.id);
 /** Points by place: 500 for a win, 250 for second, down to a few for last. Majors pay half again, and Rosinwood counts double. */
-export const tourPoints = (place: number, ev = ""): number => ev === "cup" ? 0 : Math.round((ev === "t4" ? 2 : MAJORS.includes(ev) ? 1.5 : 1) * 500 / place);
+export const tourPoints = (place: number, ev = ""): number => ev === "cup" ? 0 : Math.round((ev === "t4" ? 2 : MAJORS.includes(ev) ? 1.5 : ev === PLAYERS.id ? 1.25 : 1) * 500 / place);
 /** Pretend prize money, in dollars. */
-export const cash = (place: number, ev = "", lvl = 1): number => ev === "cup" ? 0 : Math.round((MAJORS.includes(ev) ? 3.2e6 : 1.6e6) * LEVEL[lvl].pay / place ** 1.15 / 500) * 500;
+export const cash = (place: number, ev = "", lvl = 1): number => ev === "cup" ? 0 : Math.round((ev === PLAYERS.id ? 3.6e6 : MAJORS.includes(ev) ? 3.2e6 : 1.6e6) * LEVEL[lvl].pay / place ** 1.15 / 500) * 500;
 /** The points table. You come first in the list; every row has its own place. i is the player's number in the field. */
 export function standings(xs: Result[]): { i: number; pts: number; place: number }[] {
   const t = Array.from({ length: 40 }, (_, i) => ({ i, pts: 0, place: 0 }));
@@ -412,7 +417,8 @@ export function sideOffers(r: Road): RoadEvent[] {
   for (let k = 0; k < 300 && out.length < 2; k++) { const e = pool[Math.floor(rnd() * pool.length)]; if (!old.has(e.id) && !out.some((x) => x.id === e.id || x.prize === e.prize || x.course === e.course)) out.push(e); }
   return out;
 }
-export const canPlay = (r: Road, ev: RoadEvent): boolean => (nextEvent(r)?.id === ev.id && !spotOf(r).setup) || sideOffers(r).some((x) => x.id === ev.id) || openNow(r)?.id === ev.id;
+/** (A Rosinwood round that was under way when Gator Basin joined the calendar still counts.) */
+export const canPlay = (r: Road, ev: RoadEvent): boolean => (ev.id === "t4" && spotOf(r).next === PLAYERS.id) || (nextEvent(r)?.id === ev.id && !spotOf(r).setup) || sideOffers(r).some((x) => x.id === ev.id) || openNow(r)?.id === ev.id;
 
 // ---------- practice ----------
 const step = (r: Pick<Road, "results" | "side" | "opens">): number => r.results.length + (r.side?.length ?? 0) + (r.opens?.length ?? 0);
@@ -504,9 +510,9 @@ export function nameOf(r: Pick<Road, "seed">, school: number, i: number, k = 0):
 export interface Row { /** an amateur in a field of pros */ am?: true; /** spot on a college team, best first */ slot?: number; name: string; you: boolean; school: number; toPar: number; place: number; tied: boolean; }
 export interface Board { ev: RoadEvent; rows: Row[]; you: Row; thru: number; over: boolean; teams: { school: number; toPar: number; place: number }[]; mine: number; mate: Row; ord?: string; pairs?: [Row, Row][]; match?: Match; }
 /** How far over par an average player in the field is, per hole. Set from simulated careers with the swing meter. */
-export const KIDS = { hs1: 0.1, hs2: -0.16, hs3: 0.65, hs4: 0.18, hs5: 0.14, hs6: 0.75, hs7: 0.37, hs8: 0.62, hs9: 0.43, hs10: 0.36, hs11: 0.32, hs12: 0.28, c1: -0.43, c2: -0.44, c3: 0.54, c4: 0.48, c5: 0.43, c6: 0.64, c7: 0.87, c8: 0.83, c9: 0.74, c10: 0.52, c11: 0.86, c12: 0.18, c13: 0.19, c14: 1, n1: 0.37, n2: 0.09, n3: 0.09, f1: 0.44, f2: 1.65, f3: 1.29, n5: 0.56, m1: 0.35, m2: 0.3, m3: 0.25, m4: 0.3, m5: 0.25, m6: 0.2, u1: -0.42, u2: 0, u3: 1.15, r2: 0.35, r3: 1, r4: 1.05, r5: 0.95, r6: 0.82, a1: 0.49, a2: 0.27, a3: 0.51, q1: 0.61, q2: 1.1, q3: 1, b1: 0.55, b2: 0.82, b3: 0.8, t1: 0.4, t2: 0.88, t3: 1.61, t4: 0.82, t5: 0.52, t6: 0.54, t7: -0.02, t8: 0.48, a4: 0.99, a5: 1.27, a6: 0.88, t9: 0.68, t10: 1.06, t11: 1.11, t12: 0.31, t13: 0.6, t14: 0.66, t15: 1.14, t16: 0.77, t17: 0.82, t18: 0.06, t19: 0.88, t20: 0.5, cup: 0.5 } as Record<string, number>;
+export const KIDS = { hs1: 0.1, hs2: -0.16, hs3: 0.65, hs4: 0.18, hs5: 0.14, hs6: 0.75, hs7: 0.37, hs8: 0.62, hs9: 0.43, hs10: 0.36, hs11: 0.32, hs12: 0.28, c1: -0.43, c2: -0.44, c3: 0.54, c4: 0.48, c5: 0.43, c6: 0.64, c7: 0.87, c8: 0.83, c9: 0.74, c10: 0.52, c11: 0.86, c12: 0.18, c13: 0.19, c14: 1, n1: 0.37, n2: 0.09, n3: 0.09, f1: 0.44, f2: 1.65, f3: 1.29, n5: 0.56, m1: 0.35, m2: 0.3, m3: 0.25, m4: 0.3, m5: 0.25, m6: 0.2, u1: -0.42, u2: 0, u3: 1.15, r2: 0.35, r3: 1, r4: 1.05, r5: 0.95, r6: 0.82, a1: 0.49, a2: 0.27, a3: 0.51, q1: 0.61, q2: 1.1, q3: 1, b1: 0.55, b2: 0.82, b3: 0.8, t1: 0.4, t2: 0.88, t3: 1.61, t4: 0.82, t5: 0.52, t6: 0.54, t7: -0.02, t8: 0.48, a4: 0.99, a5: 1.27, a6: 0.88, t9: 0.68, t10: 1.06, t11: 1.11, t12: 0.31, t13: 0.6, t14: 0.66, t15: 1.14, t16: 0.77, t17: 0.82, t18: 0.06, t19: 0.88, t20: 0.5, t21: 0.74, cup: 0.5 } as Record<string, number>;
 /** The Pro Tour gets stronger every year: season 1 plays at KIDS, season 10 and on plays at these. */
-export const PEAK = { t1: -0.12, t2: 0.05, t9: 0.24, t3: 0.97, t4: 0.58, t10: 0.34, t5: 0.06, t11: 0.22, t6: -0.09, t12: -0.27, t7: -0.64, t8: -0.07, t13: 0.11, t14: -0.18, t15: 0.34, t16: -0.01, t17: 0.31, t18: -0.55, t19: -0.05, t20: -0.07, cup: 0.05 } as Record<string, number>;
+export const PEAK = { t1: -0.12, t2: 0.05, t9: 0.24, t3: 0.97, t4: 0.58, t10: 0.34, t5: 0.06, t11: 0.22, t6: -0.09, t12: -0.27, t7: -0.64, t8: -0.07, t13: 0.11, t14: -0.18, t15: 0.34, t16: -0.01, t17: 0.31, t18: -0.55, t19: -0.05, t20: -0.07, t21: 0.5, cup: 0.05 } as Record<string, number>;
 /** Careers from before update 115 grew faster, so they keep the tougher fields they were used to. */
 const BEFORE = { c4: 0.32, c6: 0.32, c7: 0.82, c8: 0.65, c9: 0.3, c11: 0.4, c12: -0.1, c13: -0.1, c14: 0.32, n3: 0.05, f1: 0.22, f2: 1.3, f3: 0.62, n5: 0.12, m1: 0.1, m2: 0.05, m3: 0, m4: 0.05, m5: 0, m6: -0.05, a1: 0.3, a2: 0.15, a3: -0.05, q1: 0.12, q2: 0.1, q3: 0, b1: 0.05, b2: 0.1, b3: 0.35, a4: 0.35, a5: 0.3, a6: 0.3 } as Record<string, number>;
 /** How good the field is at this event, for this career. Lower is better. */

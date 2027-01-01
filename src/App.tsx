@@ -122,7 +122,7 @@ const brief = (t: string): string => (t.match(/[^.!?]+[.!?]+/g) ?? [t]).map((x) 
 const ballLook = (color: string): CSSProperties => { const [a, p, b] = color.split("/"); return { background: p === "split" ? `linear-gradient(${a} 50%, ${b} 50%)` : p === "stripe" ? `linear-gradient(${a} 36%, ${b} 36% 64%, ${a} 64%)` : p === "dots" ? `radial-gradient(circle at 50% 50%, ${b} 14%, transparent 15%), radial-gradient(circle at 18% 24%, ${b} 13%, transparent 14%), radial-gradient(circle at 82% 24%, ${b} 13%, transparent 14%), radial-gradient(circle at 18% 78%, ${b} 13%, transparent 14%), radial-gradient(circle at 82% 78%, ${b} 13%, transparent 14%), ${a}` : p === "ring" ? `radial-gradient(circle, ${a} 30%, ${b} 31% 52%, ${a} 53%)` : a }; };
 const CREDITS = "Map data © OpenStreetMap contributors (ODbL) · Elevation: USGS 3DEP lidar · Weather: National Weather Service";
 /** The update number, for reports and the survey. */
-const UP = 123;
+const UP = 124;
 /** Opened from the Home Screen icon. */
 const isApp = () => typeof window !== "undefined" && (window.matchMedia?.("(display-mode: standalone)").matches || (navigator as unknown as { standalone?: boolean }).standalone === true);
 type Sheet = null | "offline" | "report" | "heads" | "survey" | "club" | "shot" | "menu" | "caddie" | "bag" | "career" | "scorecard" | "info" | "install" | "boards" | "invite" | "leaders" | "awards" | "ranks" | "away" | "map" | "major" | "friends" | "pass" | "h2h" | "duel" | "join" | "talk" | "band" | "week" | "coin" | "tracer" | "cup" | "cupnew" | "leaguenew" | "suggest" | "style";
@@ -936,7 +936,7 @@ export default function App() {
     startQuick(18, false); if (!teeOffAway(r)) return; setRoadOpen(false); setRoadLast(null); setHome(false);
     setIntro(false); setHoles(emptyHoles().slice(0, r.order.length)); roundId.current = id + Math.random().toString(36).slice(2); setSeed(Math.floor(Math.random() * 1e9)); setBall(freshBall(holeCtx(0, ev.tee)));
     cutSeen.current = null; walked.current = ""; const tell = () => setChip({ text: ev.nat ? `${ev.name}. Take fewer strokes than ${roadBoard(road, ev, [], []).mate.name} to win a hole.` : `${ev.name}. ${ev.field} players, ${TEES[ev.tee]} tees. Every shot uses the swing meter.`, key: Date.now() });
-    if (ev.big && !ev.nat && films) { const gs = getGeos(), k = cIdx(r.order.length - 1), q = holeCtx(k, ev.tee); setFilm({ kind: "open", g: gs[k], cup: q.cup, course: ev.course, x: filmOpening(road, ev, ev.course === "newport" ? "Newport Golf Club" : awayCourse(ev.course)?.name ?? ev.name), then: tell }); } else tell();
+    if (ev.big && !ev.nat && films) { const gs = getGeos(), k = cIdx(ev.id === "t21" ? 16 : r.order.length - 1), q = holeCtx(k, ev.tee); /* Gator Basin opens on its island green */ setFilm({ kind: "open", g: gs[k], cup: q.cup, course: ev.course, x: filmOpening(road, ev, ev.course === "newport" ? "Newport Golf Club" : awayCourse(ev.course)?.name ?? ev.name), then: tell }); } else tell();
   };
   const nextMajor = () => { const st = loadMajor(), b = st && majorBoard(st); if (st && b && b.next !== null) { setHome(false); setHomeMenu("main"); startMajor(st.tag, b.next); } else { setHome(true); setSheet("major"); } };
   const seasonOf = (v: Invite) => { const far = v.venue ? celebRounds() : [], card = far.find((r) => invite(r.id)?.season?.tag === v.season?.tag); return seasonState(v, v.venue ? far : save.rounds, v.venue ? (card?.pars ?? []).map((par, k) => ({ n: k + 1, par })) : dayGeos().map((g) => ({ n: g.hole.n, par: g.hole.par })), coursePar(v.venue)); };
