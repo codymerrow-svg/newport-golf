@@ -128,7 +128,7 @@ const brief = (t: string): string => (t.match(/[^.!?]+[.!?]+/g) ?? [t]).map((x) 
 const ballLook = (color: string): CSSProperties => { const [a, p, b] = color.split("/"); return { background: p === "split" ? `linear-gradient(${a} 50%, ${b} 50%)` : p === "stripe" ? `linear-gradient(${a} 36%, ${b} 36% 64%, ${a} 64%)` : p === "dots" ? `radial-gradient(circle at 50% 50%, ${b} 14%, transparent 15%), radial-gradient(circle at 18% 24%, ${b} 13%, transparent 14%), radial-gradient(circle at 82% 24%, ${b} 13%, transparent 14%), radial-gradient(circle at 18% 78%, ${b} 13%, transparent 14%), radial-gradient(circle at 82% 78%, ${b} 13%, transparent 14%), ${a}` : p === "ring" ? `radial-gradient(circle, ${a} 30%, ${b} 31% 52%, ${a} 53%)` : a }; };
 const CREDITS = "Map data © OpenStreetMap contributors (ODbL) · Elevation: USGS 3DEP lidar · Weather: National Weather Service";
 /** The update number, for reports and the survey. */
-const UP = 129;
+const UP = 130;
 /** Opened from the Home Screen icon. */
 const isApp = () => typeof window !== "undefined" && (window.matchMedia?.("(display-mode: standalone)").matches || (navigator as unknown as { standalone?: boolean }).standalone === true);
 type Sheet = null | "offline" | "report" | "heads" | "survey" | "club" | "shot" | "menu" | "caddie" | "bag" | "career" | "scorecard" | "info" | "install" | "boards" | "invite" | "leaders" | "awards" | "ranks" | "away" | "map" | "major" | "friends" | "pass" | "h2h" | "duel" | "join" | "talk" | "band" | "week" | "coin" | "tracer" | "cup" | "cupnew" | "leaguenew" | "beltnew" | "suggest" | "style" | "why" | "timing";
@@ -136,6 +136,7 @@ const Info = lazy(() => import("./Info"));
 const FriendsPage = lazy(() => import("./FriendsPage"));
 const BeltSetup = lazy(() => import("./BeltPage").then((m) => ({ default: m.BeltSetup }))), BeltIntro = lazy(() => import("./BeltPage").then((m) => ({ default: m.BeltIntro })));
 const RoadPage = lazy(() => import("./road/Career"));
+const Tycoon = lazy(() => import("./tycoon/Tycoon"));
 // Which tee and difficulty combinations a round has been played on. More than one means it can't rank fairly.
 const SETUP_KEY = "newport-round-setups";
 function roundSetups(id: string): string[] { try { const x = JSON.parse(localStorage.getItem(SETUP_KEY) || "null"); return x?.id === id && Array.isArray(x.s) ? x.s : []; } catch { return []; } }
@@ -304,6 +305,7 @@ export default function App() {
   const [backNine, setBackNine] = useState(resume?.backNine ?? false);
   const [trial, setTrial] = useState(/^(trial27|hz27)-/.test(resume?.id ?? "")); // 2027 Trial: back nine first, then the front // Quick round: holes 10-18
   const [rangeOpen,setRangeOpen]=useState(false);
+  const [tycoon,setTycoon]=useState(false);
   const [teeSheet,setTeeSheet]=useState(false); // course managers' pricing simulator, its own page behind a code
   useEffect(()=>{if(!teeSheet)return;const on=(e:MessageEvent)=>{if(e.origin===location.origin&&e.data==='teesheet-close')setTeeSheet(false)};window.addEventListener('message',on);return()=>window.removeEventListener('message',on)},[teeSheet]);
   const [islandOpen, setIslandOpen] = useState(false);
@@ -1161,7 +1163,7 @@ export default function App() {
   const look = { putt, tee: ball.strokes === 0, feet: dist(ball.pos, h.cup) * 3, strokes: ball.strokes, par: h.par };
   const mapsFirst = (!!night || !!away) && !home; // in those rounds this is how you move between holes, so it stays on top
   // Music plays in the menus and while setting up a bag, never on a hole, in a side game or in the tee sheet.
-  const [soundSay, setSoundSay] = useState(""), [tunes, setTunes] = useState(musicPref), inMenus = (home || setupOpen) && !flight && !islandOpen && !rangeOpen && !teeSheet;
+  const [soundSay, setSoundSay] = useState(""), [tunes, setTunes] = useState(musicPref), inMenus = (home || setupOpen) && !flight && !islandOpen && !rangeOpen && !teeSheet && !tycoon;
   useEffect(() => { keepSound(sfx); }, [sfx]);
   const kit = (): Kit => ({ swing: swingPref, circle, look: screenLook, tempo: tempoPref(), needle: needle(), end: meterEnd(), tracer: pickedTracer() ?? 0, face: !!face, tv, slope: slopeView, calls, quip, crowd: crowdOn, music: tunes, films, buzz: haptics, big, sound: sfx });
   const useKit = (k: Kit) => { setSwingMode(k.swing); setMeterLook(k.circle ? "circle" : "bar"); setScreenLook(k.look); setLookPref(k.look); setTempoPref(k.tempo); setNeedle(k.needle); setMeterEnd(k.end); setTracer(k.tracer); pickFace(k.face); pickTv(k.tv); setSlopeView(k.slope); keepSlopeView(k.slope); pickCalls(k.calls); pickQuip(k.quip); pickCrowd(k.crowd); if (k.sound !== undefined) { if (k.sound) unlockSound(); setSfx(k.sound); } setTunes(k.music); setMusicPref(k.music); setFilms(k.films); keepFilms(k.films); setHaptics(k.buzz); pickBig(k.big); setPuttReadMode("flow"); };
@@ -1190,6 +1192,7 @@ export default function App() {
   if (islandOpen) return <Suspense fallback={<div className="app" role="status" />}><IslandGreen clubs={bagToClubs(prof.bag)} tee={teeIdx} diff={diff} swingMode={swingMode} sfx={sfx} haptics={haptics} golfer={golfer} name={myName} ballColor={ballColor} steps={!knows} close={() => setIslandOpen(false)} /></Suspense>;
   return (
     <div className={(home && !setupOpen ? "app is-home" : "app") + (towerSlim ? " tower-slim" : "") + (duel && !home && sheet === "duel" ? " is-done" : "") + (away && !home ? " away-on" : "") + (roadEv && !home && !setupOpen ? " road-on" : "") + (hudOpen ? " hud-open" : "") + (meterActive ? " map-lock" : "") + (swingMode === "Meter" && !circle ? " bar-on" : "") + (circle && swingMode === "Meter" ? " circle-on" : "") + (crowdUp.level ? ` crowd-${crowdUp.level}` : "") + (hush && !sheet ? " hush" : "") + (burst && burst.kind === "roar" && !home ? ` roar-${burst.key % 2}` : "") + (finishedScore && (sheet === "scorecard" || sheet === "awards") ? " is-done" : "")} style={away && !home ? { "--c1": roadHue?.c1 ?? away.course.c1, "--c2": roadHue ? shade(roadHue.c1, 1.45) : away.course.c2, "--ink": roadHue ? "#ffffff" : away.course.ink, "--hi": away.course.hi, "--bf": away.course.font } as CSSProperties : undefined}>
+      {tycoon && <Suspense fallback={<div className="road" role="status" />}><Tycoon sound={sfx} close={() => setTycoon(false)} /></Suspense>}
       {teeSheet && <iframe className="tee-sheet" src="./teesheet.html" title="Newport Tee Sheet Simulator"/>}
       {rangeOpen && <Suspense fallback={<div role="status">Loading range…</div>}><SmashRange close={()=>setRangeOpen(false)}/></Suspense>}
       {intro && !flight && !night && !away && <Heritage hole={courseHoleIdx} tee={teeIdx} cup={h.cup} onDone={(ended)=>{setIntro(false);if(!ended && holeIdx<holesInRound-1)setFlyAsk(true)}}/>}
@@ -1743,6 +1746,7 @@ export default function App() {
             {label:"2027",tip:"Small fixes a club could do in a year. Back nine first.",mark:"trial",act:go(startTrial)},
             {label:"2028",tip:"The redesigned course. Three setups to pick from.",mark:"horizon",act:()=>setHomeMenu("routes")},
             {label:"2030",tip:"A $1 million makeover in October. New greens, golden grass and a covered bridge.",mark:"maple",act:go(()=>startSpecial("hz30",0))},
+            {label:"Newport Tycoon",tip:"Run the club. Build it into a golf resort.",mark:"quick18",act:()=>setTycoon(true)},
             {label:"Tee sheet simulator",tip:"Prices, tee times and carts. For course managers, code needed.",mark:"boards",act:()=>setTeeSheet(true)},
             {label:"‹ Back",tip:"Bonus",act:()=>setHomeMenu("bonus")},
           ] : homeMenu==="schools" || homeMenu==="routes" ? [
