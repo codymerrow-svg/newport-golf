@@ -7,6 +7,7 @@ import {PROS, proBag, tourPro} from "./tour";
 import { tourBoard, tourEvent, tourLine, type TourBoard } from "./tourfield";
 import { TourStrip, TourTable } from "./TourBoard";
 import Film, { type FilmSpec } from "./road/Film";
+import { bagOf as roadBag } from "./road/money";
 import { keepScenes, scenesOn } from "./road/lived";
 import { cutAt, filmsOn, lastPage as filmFinish, isMajor, keepFilms, liveBoard, opening as filmOpening, roarAt, walkLine } from "./road/sunday";
 import { backLine, HoleBoard, Tower, wordFor, type Between } from "./road/Boards";
@@ -82,7 +83,7 @@ import { EVENTS, Event, unlocked, wonKey, roundPrefix, pinFor, DailyEvent, daily
 import { bagFromDriver, tidyBag, DRIVER_MIN, DRIVER_MAX } from "./bag";
 import { BagEntry } from "./engine/save";
 import { matchMoment } from "./road/nationals";
-import { shotNeed, overall, asTour, finish as finishRoad, roadCoins, totals as roadTotals, golfer as roadGolfer, canPlay as canRoad, roadBoard, roadDiff, roadId, roadRound, type Board as RoadBoard, type Road, type RoadEvent } from "./road/rules";
+import { shotNeed, overall, asTour, finish as finishRoad, roadCoins, totals as roadTotals, golfer as roadGolfer, canPlay as canRoad, roadBoard, roadDiff, named as roadNamed, roadId, roadRound, type Board as RoadBoard, type Road, type RoadEvent } from "./road/rules";
 import { colorsOf as roadColors, shade } from "./road/colors";
 import { finishMajorRound, keepMajor, loadMajor, majorBoard, majorId, majorPin, majorRound, newTag, setupOf, MAJOR } from "./major";
 import { boardLine, MajorPage, MajorResult, MajorStrip, MajorTable } from "./MajorPage";
@@ -126,7 +127,7 @@ const brief = (t: string): string => (t.match(/[^.!?]+[.!?]+/g) ?? [t]).map((x) 
 const ballLook = (color: string): CSSProperties => { const [a, p, b] = color.split("/"); return { background: p === "split" ? `linear-gradient(${a} 50%, ${b} 50%)` : p === "stripe" ? `linear-gradient(${a} 36%, ${b} 36% 64%, ${a} 64%)` : p === "dots" ? `radial-gradient(circle at 50% 50%, ${b} 14%, transparent 15%), radial-gradient(circle at 18% 24%, ${b} 13%, transparent 14%), radial-gradient(circle at 82% 24%, ${b} 13%, transparent 14%), radial-gradient(circle at 18% 78%, ${b} 13%, transparent 14%), radial-gradient(circle at 82% 78%, ${b} 13%, transparent 14%), ${a}` : p === "ring" ? `radial-gradient(circle, ${a} 30%, ${b} 31% 52%, ${a} 53%)` : a }; };
 const CREDITS = "Map data © OpenStreetMap contributors (ODbL) · Elevation: USGS 3DEP lidar · Weather: National Weather Service";
 /** The update number, for reports and the survey. */
-const UP = 126;
+const UP = 127;
 /** Opened from the Home Screen icon. */
 const isApp = () => typeof window !== "undefined" && (window.matchMedia?.("(display-mode: standalone)").matches || (navigator as unknown as { standalone?: boolean }).standalone === true);
 type Sheet = null | "offline" | "report" | "heads" | "survey" | "club" | "shot" | "menu" | "caddie" | "bag" | "career" | "scorecard" | "info" | "install" | "boards" | "invite" | "leaders" | "awards" | "ranks" | "away" | "map" | "major" | "friends" | "pass" | "h2h" | "duel" | "join" | "talk" | "band" | "week" | "coin" | "tracer" | "cup" | "cupnew" | "leaguenew" | "suggest" | "style" | "why" | "timing";
@@ -179,9 +180,9 @@ export default function App() {
   const pro = tourPro(roundId.current);
   const away = awayRound(roundId.current); // another course: nothing here may reach Newport's records
   const maj = majorRound(roundId.current), majLoan = !!maj && setupOf(maj.tag).tee === 0; // the spring major
-  const roadEv = roadRound(roundId.current); // Road to the Tour: its own golfer, clubs, tees and swing
-  setBite(away && !roadEv && !maj ? biteOf(away.course.id) : 0); // Road and the majors have their own balance
   const [road, setRoad] = useState<Road | undefined>(save0.road), [roadOpen, setRoadOpen] = useState(false), [roadLast, setRoadLast] = useState<RoadBoard | null>(null), [roadBusy, setRoadBusy] = useState(""), [roadWon, setRoadWon] = useState<string[]>([]);
+  const roadEv = roadNamed(road, roadRound(roundId.current)); // Road to the Tour: its own golfer, clubs, tees and swing
+  setBite(away && !roadEv && !maj ? biteOf(away.course.id) : 0); // Road and the majors have their own balance
   useEffect(() => { if (!road) return; countRoad(roadTotals(road), road.past?.no1 ?? 0); const add = keepCoins(roadCoins(road)); if (add.length) setRoadWon((x) => [...x, ...add]); }, [road]);
   const roadMe = useMemo(() => roadEv && road ? roadGolfer(road) : null, [roadEv?.id, road]);
   const [between, setBetween] = useState<Between | null>(null), betweenGo = useRef<(() => void) | null>(null), [towerLeft, setTowerLeft] = useState(false), [towerSlim, setTowerSlim] = useState(false), pickedUp = useRef(false); // Road to the Tour: the board between holes, and which side the small one sits on
@@ -1147,7 +1148,7 @@ export default function App() {
   const [ioText, setIoText] = useState(""); const [ioMsg, setIoMsg] = useState("");
   const showRead = diff === "Beginner" || diff === "Amateur";
   // Pro and Tour: no line, but three previews a round. One shows this aim and pace, and goes when either changes.
-  const peekId = duel ? `${duel.id}-${duel.turn}` : roundId.current, peekNow = [peekId, holeIdx, ball.strokes, s.aim.join(), s.puttFt].join("|"), peeking = !showRead && putt && !flight && !ball.holed && peek === peekNow, left = showRead ? 0 : previewsLeft(peekId);
+  const peekId = duel ? `${duel.id}-${duel.turn}` : roundId.current, peekNow = [peekId, holeIdx, ball.strokes, s.aim.join(), s.puttFt].join("|"), peeking = !showRead && putt && !flight && !ball.holed && peek === peekNow, vet = roadEv && road && roadBag(road) === "vet" ? 1 : 0, left = showRead ? 0 : previewsLeft(peekId, vet);
 
   useEffect(()=>{
     if(setupOpen || !prof.bag.length || home || sheet || flight || ball.strokes || night || away || duel || visited.current.has(courseHoleIdx))return
@@ -1251,7 +1252,7 @@ export default function App() {
 
       {!setupOpen && !putt && !ball.holed && !(theirs && !dp?.name) && <WindDial deg={windArrowDeg(wind, norm(ball.pos, target))} range={cond.windRangeLabel} from={cond.fromDeg} meter={swingMode === "Meter"} />}
       {!setupOpen && putt && !ball.holed && <GreenDial g={h.g} ball={ball.pos} cup={h.cup} meter={swingMode === "Meter"}>
-        {!showRead && !flight && !locked && <button type="button" className={"peek-btn" + (peeking ? " peeking" : "")} disabled={peeking || meterActive || !left} onClick={() => { if (spendPreview(peekId)) { setPeek(peekNow); if (haptics) vibrate(12); } }}><b>Putt preview</b><small>{left} left</small></button>}
+        {!showRead && !flight && !locked && <button type="button" className={"peek-btn" + (peeking ? " peeking" : "")} disabled={peeking || meterActive || !left} onClick={() => { if (spendPreview(peekId, vet)) { setPeek(peekNow); if (haptics) vibrate(12); } }}><b>Putt preview</b><small>{left} left</small></button>}
       </GreenDial>}
 
       {/* side buttons */}

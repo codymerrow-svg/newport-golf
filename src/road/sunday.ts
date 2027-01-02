@@ -26,7 +26,7 @@ function before(r: Road, x: Result | undefined): string {
 /** What today is for. */
 function stakes(r: Road, ev: RoadEvent): string {
   const t = totals(r), at = spotOf(r), n = last(r.name);
-  if (ev.open === "rosin") return `Six amateurs are in the field, and ${n} is one of them.`; if (ev.open) return "The top two are invited to Rosinwood next spring.";
+  if (ev.open === "rosin") return `Six amateurs are in the field, and ${n} is one of them.`; if (ev.open === "own") return ev.about + "."; if (ev.open) return "The top two are invited to Rosinwood next spring.";
   if (isMajor(ev)) { const now = standings(r.results.slice(at.from))[0], w = worldRank(r);
     if (ev.id === "t8" && now.place > KEEP) return `${nth(now.place)} in points. The top ${KEEP} keep their card, and this is the last event.`;
     if (t.majors) return `${cap(num(t.majors))} major${t.majors === 1 ? "" : "s"} already. ${n} wants another.`;

@@ -1,6 +1,7 @@
 // What the rest of the game needs to know about career scenes: which ones exist, what was picked, and what a choice does to your next event.
 // The story itself is in scenes.ts and only loads with Road to the Tour. test/people.mjs checks that the two agree.
 import type { Road, RoadEvent } from "./rules";
+import { bagOf } from "./money";
 import { hash } from "./rules";
 
 /** One scene you've been through: which one, what you picked (9 means skipped) and when. */
@@ -46,9 +47,25 @@ export const LIFTS: Record<string, (0 | Lift)[]> = {
   "dad-shoebox": [0, 0],
   "ellie-ask": [0, 0],
   "full-circle": [0, 0],
+  "gary-offer": [0, 0],
+  "parents-house": [0, 0],
+  "ellie-fees": [0, 0],
+  "pell-clubs": [0, 0],
+  "host-offer": [0, 0, 0],
+  "host-again": [0, 0, 0],
+  "van-back": [0, 0],
   "first-win": [0, 0],
   "first-major": [0, 0],
   "lost-card": [0, 0],
+};
+/** What each choice costs, in dollars. A minus pays you. */
+export const COSTS: Record<string, number[]> = {
+  "gary-offer": [0, -2000],
+  "parents-house": [800000, 0],
+  "ellie-fees": [40000, 0],
+  "pell-clubs": [150000, 0],
+  "host-offer": [2000000, 600000, 0],
+  "host-again": [2000000, 600000, 0],
 };
 const KEY = "newport-scenes";
 export const scenesOn = (): boolean => { try { return localStorage.getItem(KEY) !== "off"; } catch { return true; } };
@@ -57,7 +74,11 @@ export const keepScenes = (on: boolean): void => { try { localStorage.setItem(KE
 export const clock = (r: Road): number => (r.past?.seasons ?? 0) * 1000 + r.results.length;
 /** What you picked in a scene, 9 for skipped, -1 if it never happened. */
 export const did = (r: Road, id: string): number => r.lived?.find((l) => l.id === id)?.pick ?? -1;
-export function live(r: Road, id: string, pick: number): Road { return did(r, id) >= 0 ? r : { ...r, lived: [...(r.lived ?? []), { id, pick, at: clock(r) }] }; }
+export function live(r: Road, id: string, pick: number): Road { if (did(r, id) >= 0) return r; const bag = id === "benny-bag" && pick < 2 ? (["benny", "vet"] as const)[pick] : id === "benny-again" ? "benny" as const : undefined; return { ...r, ...(bag ? { bag } : {}), lived: [...(r.lived ?? []), { id, pick, at: clock(r) }] }; }
+/** Everything you've spent in scenes. */
+export const spentOn = (r: Road): number => (r.lived ?? []).reduce((t, l) => t + (COSTS[l.id]?.[l.pick] ?? 0), 0);
+/** Your own tournament: 0 the big purse, 1 the juniors, -1 none yet. */
+export const hostKind = (r: Road): -1 | 0 | 1 => { const a = did(r, "host-offer"), b = did(r, "host-again"), k = a === 0 || a === 1 ? a : b; return k === 0 || k === 1 ? k : -1; };
 /** What the last choice does to your next event, or null. */
 export function liftNow(r: Road): Lift | null { const l = r.lived?.[r.lived.length - 1]; return l && l.at === clock(r) ? LIFTS[l.id]?.[l.pick] || null : null; }
 export function cleanLived(raw: unknown, top: number): Lived[] {
@@ -65,13 +86,11 @@ export function cleanLived(raw: unknown, top: number): Lived[] {
   for (const x of raw.slice(0, 200) as Lived[]) { const s = x && LIFTS[x.id]; if (!s || out.some((y) => y.id === x.id) || !Number.isInteger(x.pick) || (x.pick !== SKIPPED && s[x.pick] === undefined) || !Number.isInteger(x.at) || x.at < 0 || x.at > top) continue; out.push({ id: x.id, pick: x.pick, at: x.at }); }
   return out;
 }
-/** Is Benny on the bag? */
-export const bennyOn = (r: Road): boolean => did(r, "benny-bag") === 0 || did(r, "benny-again") >= 0;
 /** One line about your people for the opening of a big event, or "" when there isn't one. */
 export function openingLine(r: Road, ev: RoadEvent): string {
   const xs: string[] = [], tour = ev.stage === "tour"; if (!r.lived?.length || ev.id === "t21") return "";
   if (did(r, "dad-knees") === 1) xs.push("There's a chair by the eighteenth green with Dad's name on it."); else if (did(r, "dad-knees") === 0) xs.push("Somewhere back there, a cart horn. That's Dad."); else if (did(r, "dad-state") === 0) xs.push(ev.id === "hs5" ? "Dad is one hole's width away, in the good jacket." : "Dad is by the rope, where he's been since State."); else if (did(r, "dad-state") === 1) xs.push("Dad has been standing by eighteen since seven this morning.");
-  if (bennyOn(r) && (tour || ev.stage === "q")) xs.push("Benny has the bag, and both of you have stopped talking.");
+  if (bagOf(r) === "benny" && (tour || ev.stage === "q")) xs.push("Benny has the bag, and both of you have stopped talking.");
   if (tour && did(r, "cole-range") >= 0) xs.push("Cole Haverford is in the group ahead. He looked back once.");
   if (tour && did(r, "ellie-pro") >= 0) xs.push("Ellie Tran tees off an hour before you. She left a note in your locker: \"Any questions?\"");
   if (tour && did(r, "first-win") === 0) xs.push("There's a voicemail you always play on mornings like this.");

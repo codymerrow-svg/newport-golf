@@ -8,14 +8,14 @@ export interface Mem {
   name: string; last: string; nick: string; school: string; /** the next event */ next: string; hs: boolean; col: boolean; tour: boolean;
   season: number; /** which event of the season comes next, from 0 */ slot: number; events: number; wins: number; majors: number; backs: number; fifth: boolean;
   /** what you picked in a scene: 0, 1 or 2, 9 if you skipped it, -1 if it never happened */ did: (id: string) => number;
-  /** where you finished in a main event, or 0 */ at: (ev: string) => number; /** rounds against Cole on Tour */ cole: [number, number]; /** what just happened, if it was the first time */ fresh: "" | "win" | "major" | "card";
+  /** where you finished in a main event, or 0 */ at: (ev: string) => number; /** rounds against Cole on Tour */ cole: [number, number]; /** what just happened, if it was the first time */ fresh: "" | "win" | "major" | "card"; /** what's in the bank */ bank: number; /** who has the bag */ bag: "benny" | "vet" | "none";
 }
 type Say = string | ((m: Mem) => string);
-export interface Choice { label: string; /** what it does for your next event, if anything */ note?: string; /** how it goes */ then: Say; lift?: [number, number, number, number]; }
-export interface Scene { id: string; who: Who; title: Say; when: Say; place: Place; light: Light; text: Say; picks: Choice[]; ok: (m: Mem) => boolean; /** can come right after another one */ now?: true; }
-export type Who = "dad" | "pell" | "benny" | "cole" | "ellie" | "maya";
+export interface Choice { label: string; /** what it does for your next event, if anything */ note?: string; /** what it costs, or a minus for what it pays */ cost?: number; /** a few letters on the right, like a caddie's cut */ tag?: string; /** how it goes */ then: Say; lift?: [number, number, number, number]; }
+export interface Scene { id: string; who: Who; title: Say; when: Say; place: Place; light: Light; text: Say; picks: Choice[]; ok: (m: Mem) => boolean; /** something hanging in front of the picture */ prop?: "bib" | "ball" | "sign"; /** words on it */ word?: Say; /** can come right after another one */ now?: true; }
+export type Who = "you" | "dad" | "pell" | "benny" | "cole" | "ellie" | "maya";
 const on = (ev: string) => (m: Mem) => m.next === ev, pro = (season: number, slot: number) => (m: Mem) => m.tour && (m.season > season || (m.season === season && m.slot >= slot));
-export const seen = (m: Mem, id: string) => m.did(id) >= 0, caddie = (m: Mem) => m.did("benny-bag") === 0 || seen(m, "benny-again");
+export const seen = (m: Mem, id: string) => m.did(id) >= 0, caddie = (m: Mem) => m.bag === "benny";
 const thaw = (m: Mem) => m.did("cole-range") === 0 || m.did("cole-bucket") === 0 || m.did("cole-desert") === 0, season = (m: Mem) => `Pro Tour, season ${m.season}`;
 
 export const SCENES: Scene[] = [
@@ -75,9 +75,9 @@ export const SCENES: Scene[] = [
   { id: "garys-van", who: "dad", ok: (m) => m.next === "a1" || m.next === "q1" && !seen(m, "garys-van"), place: "van", light: "day", title: "Dad bought a van", when: "No team, no bus",
     text: "He paid nine hundred dollars for it so you'd have a way to get to events. He's painted over the name of a plumbing company on the side. You can still read all of it.",
     picks: [{ label: "Hug him", then: "He pats the hood so he has something to do with his hands. \"New tires,\" he says. \"Almost.\"" }, { label: "Ask who Gary is", then: "\"Gary was very good,\" Dad says, and hands you the keys." }] },
-  { id: "benny-bag", who: "benny", ok: on("q1"), now: true, place: "c:heronbell", light: "dawn", title: "Who's on the bag?", when: "Q-School, first stage",
+  { id: "benny-bag", who: "benny", ok: on("q1"), now: true, prop: "bib", word: (m) => m.last, place: "c:heronbell", light: "dawn", title: "Who's on the bag?", when: "Q-School, first stage",
     text: (m) => `${m.did("benny-ride") === 0 ? "Benny drove all night. He's wearing the caddie bib backwards." : m.did("benny-ride") === 1 ? "Benny is in the parking lot with his diploma in a folder. \"Finished it,\" he says." : "Benny Ruiz, from your college team, is in the parking lot with two coffees."} There's also a veteran named Rosa Delgado who knows every green out here.`,
-    picks: [{ label: "Give Benny the bag", then: "He picks it up, and everything in the top pocket falls out. \"I've got it,\" he says. And he does." }, { label: "Hire Rosa", then: "Benny says he understands. Then he walks all eighteen outside the ropes anyway, with a coffee in each hand." }] },
+    picks: [{ label: "Give Benny the bag", tag: "7%", then: "He picks it up, and everything in the top pocket falls out. \"I've got it,\" he says. And he does." }, { label: "Hire Rosa", tag: "10%", then: "Benny says he understands. Then he walks all eighteen outside the ropes anyway, with a coffee in each hand." }] },
   { id: "cole-bucket", who: "cole", ok: on("q3"), place: "range", light: "dawn", title: "One bucket left", when: "Q-School, final stage",
     text: "It's barely light. There's one bucket of balls left, and Cole Haverford gets to it the same second you do. Forty players, twelve cards, and you've both done the math.",
     picks: [{ label: "Split it", then: "You hit for twenty minutes without a word. He leaves you the last ball. It's the nicest thing he's ever done, and he looks annoyed about it." }, { label: "Let him have it", then: "\"You sure?\" he says. Then he dumps half of it at your feet and walks to the far end." }] },
@@ -98,7 +98,7 @@ export const SCENES: Scene[] = [
   { id: "wrong-club", who: "benny", ok: (m) => pro(1, 6)(m) && caddie(m), place: "c:mossveil", light: "dusk", title: "Wrong club", when: season,
     text: "Benny gave you the seven on sixteen. It was the eight. It cost you two shots and maybe a check. He hasn't touched his dinner, and Benny always touches his dinner.",
     picks: [{ label: "\"I swung it. It's mine.\"", then: "He writes every number down twice from now on. He never mentions it again. He's never wrong about that hole again, either." }, { label: "\"It can't happen again.\"", then: "\"It won't,\" he says. He walks the whole course that night with a flashlight and a tape measure." }] },
-  { id: "benny-again", who: "benny", ok: (m) => pro(1, 6)(m) && m.did("benny-bag") !== 0, place: "c:mossveil", light: "dusk", title: "Rosa's retiring", when: season,
+  { id: "benny-again", who: "benny", ok: (m) => pro(1, 6)(m) && m.did("benny-bag") !== 0 && m.bag !== "benny", place: "c:mossveil", light: "dusk", title: "Rosa's retiring", when: season,
     text: "Rosa, your caddie, is done. Twenty-two years, and she wants to see her garden. She already called her replacement. He's been outside the ropes every week, she says, writing down your yardages. It's Benny.",
     picks: [{ label: "Give Benny the bag", then: "He has a notebook for every course you've played this year. \"In case,\" he says." }, { label: "Make him interview for it", then: "He shows up in a suit. Rosa asks the questions. She's much harder on him than you would have been. He gets it." }] },
   { id: "ellie-letter", who: "ellie", ok: (m) => pro(2, 1)(m) && seen(m, "ellie-rope"), place: "porch", light: "day", title: "A letter with a graph in it", when: season,
@@ -138,6 +138,29 @@ export const SCENES: Scene[] = [
     text: "Coach Pell called. There's a kid at the high school with good hands and no ride to tryouts. So you're driving. The truck still smells like coffee and cut grass.",
     picks: [{ label: "Say \"keep your head down\"", then: "The kid looks at you like that's the smartest thing anyone's ever said. You were up most of the night." }, { label: "Turn up the radio", then: "You turn it back down at the gate. \"Have fun,\" you say." }] },
 
+  // ---------- what money is for ----------
+  { id: "gary-offer", who: "dad", ok: (m) => pro(2, 9)(m) && seen(m, "garys-van"), place: "van", light: "dusk", title: "An offer on the van", when: season,
+    text: "You've slept in Gary's van for more events than you'd admit. A man in the parking lot says he'll give you $2,000 for it, cash, right now.",
+    picks: [{ label: "Keep it", then: "It lives behind your parents' house now. Dad starts it every Sunday so it doesn't feel forgotten." }, { label: "Sell it", cost: -2000, then: "He pays in twenties. He runs his hand along the side where the name used to be, and he doesn't say why." }] },
+  { id: "parents-house", who: "dad", ok: (m) => pro(2, 4)(m) && m.bank >= 800000, place: "porch", light: "dusk", title: "Eleven years left", when: season,
+    text: "There are eleven years left on your parents' house. Dad has never mentioned it. You only know because you saw the envelope on the counter before he put a magazine over it.",
+    picks: [{ label: "Pay it off", cost: 800000, then: "He reads the letter twice. Then he goes outside and mows a lawn that doesn't need mowing." }, { label: "Leave it for now", then: "You put the magazine back where it was. He straightens it after you leave the room." }] },
+  { id: "ellie-fees", who: "ellie", ok: (m) => pro(4, 6)(m) && seen(m, "ellie-newport") && !seen(m, "ellie-college") && m.bank >= 40000, place: "porch", light: "day", title: "Ellie's mom called", when: season,
+    text: "Junior golf costs more than her car did. She isn't asking for anything. She just wanted you to know Ellie might have to sit out the summer.",
+    picks: [{ label: "Cover the whole summer", cost: 40000, then: "You get a thank-you note, a receipt for every dollar, and a graph." }, { label: "Call the tournament people", then: "You talk three of them into letting her play free. It takes all day, and it's the best round of your week." }] },
+  { id: "pell-clubs", who: "pell", ok: (m) => pro(5, 6)(m) && m.bank >= 150000, place: "range", light: "day", title: "Forty kids, nine sets of clubs", when: season,
+    text: "Coach Pell is running a free clinic for anybody who shows up. Forty kids showed up. He's been handing out one club each and telling them it builds character.",
+    picks: [{ label: "Buy clubs for all of them", cost: 150000, then: "A truck pulls up on Saturday. He checks every set himself. He keeps the nine old ones, in case character comes back." }, { label: "Teach the clinic with him", then: "You each take twenty kids. By noon yours can all putt, and his can all wait their turn." }] },
+  { id: "host-offer", who: "you", ok: (m) => pro(4, 4)(m) && m.bank >= 600000, prop: "sign", word: (m) => `The ${m.last} Invitational`, place: "c:newport", light: "dusk", title: "Your name on the sign", when: season,
+    text: "Newport wants to host a real tournament, and they want it to be yours. You used to cut this grass for gas money. You'd play in it once every season.",
+    picks: [{ label: "Big purse", cost: 2000000, then: "The best players in the world say yes. Cole says yes before you finish asking, which annoys both of you." }, { label: "Invite the juniors", cost: 600000, then: "Forty kids, and you. They're going to play for a trophy with your name on it, and not one of them is scared of you." }, { label: "Not yet", then: "They say the offer stands. Somebody has already painted half the sign." }] },
+  { id: "host-again", who: "you", ok: (m) => pro(7, 3)(m) && (m.did("host-offer") === 2 || m.did("host-offer") === 9) && m.bank >= 600000, prop: "sign", word: (m) => `The ${m.last} Invitational`, place: "c:newport", light: "dawn", title: "Half a sign", when: season,
+    text: "The sign at Newport still says half your name. They'd like to finish it or paint over it.",
+    picks: [{ label: "Big purse", cost: 2000000, then: "They finish the sign by lunch. The best players in the world say yes." }, { label: "Invite the juniors", cost: 600000, then: "Forty kids, and you. The sign gets finished by all of them, in several colors." }, { label: "Paint over it", then: "They don't. They say it was too much paint. It still says half your name." }] },
+  { id: "van-back", who: "dad", ok: (m) => pro(5, 9)(m) && m.did("gary-offer") === 1, place: "van", light: "day", title: "You know that van", when: season,
+    text: "It's in the players' lot, washed and waxed. The name on the side has been painted again, neatly this time. \"Gary's Plumbing.\" An old man gets out. It's Gary.",
+    picks: [{ label: "Ask for the tour", then: "He's kept your parking passes on the dash. \"Good luck van,\" he says. \"Always was.\"" }, { label: "Offer to buy it back", then: "\"Not for sale,\" he says. Then he hands you a business card. \"But if you ever have a leak.\"" }] },
+
   // ---------- whenever they happen ----------
   { id: "first-win", who: "dad", ok: (m) => m.fresh === "win", now: true, place: "van", light: "night", title: "One new voicemail", when: "After your first Pro Tour win",
     text: "It's three minutes long. It's Dad, and he forgot to hang up. It's just him in his truck, listening to them say your name on the radio.",
@@ -150,7 +173,7 @@ export const SCENES: Scene[] = [
     picks: [{ label: "Talk about it", then: "He listens to the whole thing. \"Well,\" he says at the end, \"you've driven this road before.\"" }, { label: "Just eat", then: "He sits with you until you're done. He washes the plate. \"Truck leaves at six,\" he says." }] },
 ];
 /** What your people say after an event. Good, fine or rough. Each line only turns up once you know them. */
-export const WORDS: Record<Exclude<Who, "maya">, [string[], string[], string[]]> = {
+export const WORDS: Record<Exclude<Who, "maya" | "you">, [string[], string[], string[]]> = {
   dad: [["I told the whole diner. Then I told them again.", "Your mother says I yelled. I don't remember yelling.", "I kept the scorecard. They let me have it."], ["Solid. I liked the part where you didn't give up.", "I had a good spot. Saw most of it.", "That's a check, isn't it? That's a check."], ["You want me to come get you?", "I thought you hit it better than that.", "Supper's at six if you're close by."]],
   pell: [["Patience. I've been saying it.", "Saw it. Wrote it down.", "You waited on that back nine. I noticed."], ["You were in a hurry on the par 5s.", "Good hands. Work on the rest.", "That's a fine week. Don't let it bother you."], ["You were trying to be somebody else again.", "Nine balls. Then stop. Call me after.", "I've seen worse. From you, in fact."]],
   benny: [["I'm not crying. It's the sunscreen.", "Write this one down. Actually, I already did.", "We should eat something enormous."], ["I've got three things for next week, and one's about lunch.", "You were two good putts from a very loud evening.", "We're close. I have a chart."], ["Okay. Nobody look at the card. Let's get tacos.", "That one's on both of us. Mostly on the wind.", "I threw out the scorecard. Then I went back and got it."]],
