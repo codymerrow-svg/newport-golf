@@ -1,5 +1,4 @@
 [
-  {"real": "Lake Sunapee Country Club", "lat": 43.401, "lon": -71.948, "state": "NH"},
   {"real": "Fox Run Golf Club", "lat": 43.418, "lon": -72.699, "state": "VT", "note": "Outline way 786991628. Hole 9 Blue: golflink says 363, tigergolftraveler says 397 (total 6434), the map line is 360: settle it from the club's own card first. pack.py stopped on hole 17 (no line to the forward tee, 98 yards): check its tee boxes"},
   {"real": "TPC Boston", "lat": 41.979, "lon": -71.224, "state": "MA", "note": "Norton Country Club is next door: use the hole lines inside way 311851822"}
 ]
