@@ -1,0 +1,23 @@
+// The people in Road to the Tour: every scene turns up, remembers, saves and loads, and never changes your skills.
+import assert from 'node:assert/strict';import {build} from 'esbuild';import {createRequire} from 'node:module'
+await build({stdin:{contents:"export * from './src/road/rules';export * from './src/road/people';export * from './src/road/lived';export * from './src/road/scenes';export * from './src/road/sunday';export * from './src/road/nationals';export {awayRound} from './src/away';export {drawPlace} from './src/road/places'",resolveDir:'.'},bundle:true,platform:'node',format:'cjs',outfile:'/tmp/people.cjs',logLevel:'error'})
+import fs from 'node:fs'
+const F=createRequire(import.meta.url)('/tmp/people.cjs'),ORD='0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabc',say=(x,m)=>typeof x==='string'?x:x(m),bad=/undefined|NaN|null|—|\s-\s|\s{2}|\$\{/
+assert.deepEqual(Object.keys(F.LIFTS),F.SCENES.map(s=>s.id));for(const s of F.SCENES){assert.deepEqual(F.LIFTS[s.id],s.picks.map(p=>p.lift??0),s.id);assert(s.picks.length>=2&&s.picks.length<=3);for(const p of s.picks){assert.equal(!!p.lift,!!p.note,s.id+' says what it does');if(p.lift)assert(p.lift.reduce((a,b)=>a+b)<=1);assert(p.label.length<=36,p.label)}if(s.place.startsWith('c:'))assert(fs.existsSync(`public/road/hero/${s.place.slice(2)}.webp`),s.place);else{const v=F.drawPlace(s.place,s.light);assert(v.startsWith('<svg')&&!/undefined|NaN/.test(v)&&v.length<40000,s.id+' '+v.length)}}
+const clean=r=>F.cleanRoad(JSON.parse(JSON.stringify(r))),res=(r,e,pl)=>{const t=e.stage==='tour';return{ev:e.id,toPar:-2,place:pl,of:e.field,team:3,pts:1,date:'2027-01-01',gap:r.results.length%3-1,...(t&&e.id!=='cup'?{ord:ORD}:{})}}
+const seen=new Map(),quotes=new Set();let most=0,shown=0
+for(let k=0;k<150;k++){let r=F.newRoad('Sam Whitcomb',k%8,k*7919+3),pro=0;const pl=k%5===0?1:k%5===4?33:3+k%9
+ for(let g=0;g<330&&(r.past?.seasons??0)<17;g++){if(F.spotOf(r).setup){assert.equal(F.sceneNow(r),null);const n=r.lived?.length;r=F.newSeason(r,1);assert.equal(r.lived?.length,n,'people stay');continue}
+  if(F.offers(r).length)r=F.sign(r,F.offers(r)[0].key);if(F.portalOpen(r))r=F.stayPut(r);if(F.crossroads(r))r=k%4===3?F.fifthYear(r,F.COLLEGES?.[0]?.key??r.college,'stay'):F.turnPro(r);if(F.natNow(r))break
+  const s=F.sceneNow(r),m=F.memOf(r);if(s){const before=JSON.stringify([r.ranks,F.toSpend(r),F.picks(r)]),pick=(k+g)%7===0?9:(k+(g>>1))%s.picks.length;for(const x of [s.title,s.when,s.text,...s.picks.map(p=>p.then)]){const t=say(x,m);assert(!bad.test(t),`${s.id}: ${t}`);assert(t.length<330,s.id+' '+t.length)}
+   const q=F.live(r,s.id,pick);assert.equal(F.sceneNow(q),null,'one at a time');assert.equal(JSON.stringify([q.ranks,F.toSpend(q),F.picks(q)]),before,'skills stay put');assert.deepEqual(clean(q).lived,q.lived);assert.equal(!!F.liftNow(q),!!s.picks[pick]?.lift);seen.set(s.id,(seen.get(s.id)??0)+1);shown++;r=q;for(const p of F.yourPeople(r)){assert(!bad.test(p.now+p.about),p.now);assert(p.now.length<90)}}
+  const ev=F.nextEvent(r);if(!ev)break;if(ev.big){const o=F.opening(r,ev,'x');assert(!bad.test(o.lines.join('|').replace('−','')),o.lines.join('|'))}
+  const now=ev.stage==='tour'&&k%6===5?39:g%23===22&&ev.stage==='tour'?1:g%41===40&&ev.stage==='tour'?39:pl,x=res(r,ev,now);r={...r,results:[...r.results,x]};assert.equal(F.liftNow(r),null,'only for one event');const w=F.wordAfter(r,x);if(w)quotes.add(w.text)}
+ assert(!r.lived||new Set(r.lived.map(l=>l.id)).size===r.lived.length);most=Math.max(most,JSON.stringify(r.lived??[]).length);const c=clean(r);assert.equal(c.lived?.length,r.lived?.length)}
+const miss=F.SCENES.filter(s=>!seen.has(s.id)).map(s=>s.id);console.log('scenes seen',seen.size,'of',F.SCENES.length,miss.join(),'shown',shown,'quotes',quotes.size,'bytes',most);assert.deepEqual(miss,[])
+// made-up entries are dropped
+{const r={...F.newRoad('A',0,5),lived:[{id:'nope',pick:0,at:0},{id:'dad-drive',pick:7,at:0},{id:'cole-grip',pick:1,at:99999},{id:'dad-drive',pick:1,at:0},{id:'dad-drive',pick:0,at:0}]};assert.deepEqual(clean(r).lived,[{id:'dad-drive',pick:1,at:0}])}
+// Ellie grows up in order, even for somebody who was already a pro when the scenes arrived
+{let r=F.newRoad('Old Pro',1,99);const order=[];for(let i=0;i<400&&(r.past?.seasons??0)<16;i++){if(F.spotOf(r).setup){r=F.newSeason(r,1);continue}if(F.offers(r).length)r=F.sign(r,F.offers(r)[0].key);if(F.portalOpen(r))r=F.stayPut(r);if(F.crossroads(r))r=F.turnPro(r);if((r.past?.seasons??0)>=5){const s=F.sceneNow(r);if(s){if(s.who==='ellie')order.push(s.id);r=F.live(r,s.id,9)}}const e=F.nextEvent(r);r={...r,results:[...r.results,{...res(r,e,4),team:12}]}}
+ assert.deepEqual(order,['ellie-rope','ellie-letter','ellie-newport','ellie-college','ellie-pro','ellie-ask'])}
+console.log('people ok')

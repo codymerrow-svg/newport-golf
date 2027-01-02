@@ -7,6 +7,7 @@ import {PROS, proBag, tourPro} from "./tour";
 import { tourBoard, tourEvent, tourLine, type TourBoard } from "./tourfield";
 import { TourStrip, TourTable } from "./TourBoard";
 import Film, { type FilmSpec } from "./road/Film";
+import { keepScenes, scenesOn } from "./road/lived";
 import { cutAt, filmsOn, lastPage as filmFinish, isMajor, keepFilms, liveBoard, opening as filmOpening, roarAt, walkLine } from "./road/sunday";
 import { backLine, HoleBoard, Tower, wordFor, type Between } from "./road/Boards";
 import { worldName, worldSky } from "./patch-draw";
@@ -122,7 +123,7 @@ const brief = (t: string): string => (t.match(/[^.!?]+[.!?]+/g) ?? [t]).map((x) 
 const ballLook = (color: string): CSSProperties => { const [a, p, b] = color.split("/"); return { background: p === "split" ? `linear-gradient(${a} 50%, ${b} 50%)` : p === "stripe" ? `linear-gradient(${a} 36%, ${b} 36% 64%, ${a} 64%)` : p === "dots" ? `radial-gradient(circle at 50% 50%, ${b} 14%, transparent 15%), radial-gradient(circle at 18% 24%, ${b} 13%, transparent 14%), radial-gradient(circle at 82% 24%, ${b} 13%, transparent 14%), radial-gradient(circle at 18% 78%, ${b} 13%, transparent 14%), radial-gradient(circle at 82% 78%, ${b} 13%, transparent 14%), ${a}` : p === "ring" ? `radial-gradient(circle, ${a} 30%, ${b} 31% 52%, ${a} 53%)` : a }; };
 const CREDITS = "Map data © OpenStreetMap contributors (ODbL) · Elevation: USGS 3DEP lidar · Weather: National Weather Service";
 /** The update number, for reports and the survey. */
-const UP = 124;
+const UP = 125;
 /** Opened from the Home Screen icon. */
 const isApp = () => typeof window !== "undefined" && (window.matchMedia?.("(display-mode: standalone)").matches || (navigator as unknown as { standalone?: boolean }).standalone === true);
 type Sheet = null | "offline" | "report" | "heads" | "survey" | "club" | "shot" | "menu" | "caddie" | "bag" | "career" | "scorecard" | "info" | "install" | "boards" | "invite" | "leaders" | "awards" | "ranks" | "away" | "map" | "major" | "friends" | "pass" | "h2h" | "duel" | "join" | "talk" | "band" | "week" | "coin" | "tracer" | "cup" | "cupnew" | "leaguenew" | "suggest" | "style";
@@ -203,7 +204,7 @@ export default function App() {
   const pickCaddie = (id: CaddieId) => { setCaddie(id); try { localStorage.setItem("newport-caddie", id); } catch { /* optional */ } };
   const [calls, setCalls] = useState<boolean>(() => { try { return localStorage.getItem("newport-announcer") !== "off"; } catch { return true; } });
   useEffect(() => { if (calls) warmBooth(); }, [calls]);
-  const [film, setFilm] = useState<(FilmSpec & { then: () => void }) | null>(null), [films, setFilms] = useState(filmsOn), cutSeen = useRef<{ k: number; who: string } | null>(null), walked = useRef(""), hushed = useRef(false);
+  const [film, setFilm] = useState<(FilmSpec & { then: () => void }) | null>(null), [films, setFilms] = useState(filmsOn), [tellScenes, setTellScenes] = useState(scenesOn), cutSeen = useRef<{ k: number; who: string } | null>(null), walked = useRef(""), hushed = useRef(false);
   const [crowdOn, setCrowdOn] = useState<boolean>(() => { try { return localStorage.getItem("newport-crowd") !== "off"; } catch { return true; } });
   const pickCrowd = (on: boolean) => { setCrowdOn(on); try { localStorage.setItem("newport-crowd", on ? "on" : "off"); } catch { /* optional */ } };
   const roared = useRef(0);
@@ -1522,6 +1523,7 @@ export default function App() {
             <Tile icon="sound" name="Sound" say="Swings, landings and the cup" on={sfx} set={(x) => { if (x) unlockSound(); setSfx(x); }} />
             <Tile icon="music" name="Menu music" say="Plays in the menus, never on a hole" on={tunes && sfx} off={!sfx} set={(x) => { unlockSound(); setTunes(x); setMusicPref(x); }} />
             <Tile icon="film" name="Cutscenes" say="The opening before big Road to the Tour events, and live coverage of the majors" on={films} set={(x) => { setFilms(x); keepFilms(x); }} />
+            <Tile icon="people" name="Career scenes" say="Moments with Dad, Benny, Cole and the rest in Road to the Tour" on={tellScenes} set={(x) => { setTellScenes(x); keepScenes(x); }} />
             <Tile icon="crowd" name="Stadium crowd" say="Noise builds on big shots in Pro Tour rounds and the invitationals" on={crowdOn} set={pickCrowd} />
             {typeof navigator.vibrate === "function" ? <Tile icon="buzz" name="Vibration" say="A buzz on impact" on={haptics} set={setHaptics} /> : <Tile icon="buzz" name="Vibration" say="iPhones don't allow it on websites" on={false} off set={() => {}} />}
             {sfx && <><button type="button" className="sound-test" onClick={() => { unlockSound(); playTest(); setTimeout(() => setSoundSay(soundRunning() ? "Playing now. If you hear nothing, turn off silent mode and turn the volume up." : "Your phone is holding the sound back. Close the game fully and open it again."), 500); }}>Play a test sound</button>{soundSay && <p className="muted small" role="status">{soundSay}</p>}</>}</Sec>
@@ -1805,7 +1807,7 @@ export default function App() {
           </div>
         );
       })()}
-      {roadOpen && !setupOpen && <Suspense fallback={<div className="road" role="status" />}><RoadPage road={road} coins={roadWon} coinsSeen={() => setRoadWon([])} keep={keepRoad} start={(e) => { void startRoad(e); }} busy={roadBusy} playing={!!roadEv && !finishedScore && home} resume={() => { setRoadOpen(false); setHome(false); setSheet(null); }} last={roadLast} card={finishedScore && roadRound(finishedScore.again) ? () => { setRoadOpen(false); setHome(false); setSheet("scorecard"); } : undefined} name={myName} close={() => setRoadOpen(false)} /></Suspense>}
+      {roadOpen && !setupOpen && <Suspense fallback={<div className="road" role="status" />}><RoadPage sound={sfx} road={road} coins={roadWon} coinsSeen={() => setRoadWon([])} keep={keepRoad} start={(e) => { void startRoad(e); }} busy={roadBusy} playing={!!roadEv && !finishedScore && home} resume={() => { setRoadOpen(false); setHome(false); setSheet(null); }} last={roadLast} card={finishedScore && roadRound(finishedScore.again) ? () => { setRoadOpen(false); setHome(false); setSheet("scorecard"); } : undefined} name={myName} close={() => setRoadOpen(false)} /></Suspense>}
       {setupOpen && (
         <div className="setup setup-a">
           <small className="sa-kicker">Player setup</small>

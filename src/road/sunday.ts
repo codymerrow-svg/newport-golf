@@ -1,5 +1,6 @@
 // The words and the timing for Road to the Tour's cutscenes: the opening before a big event, and the live coverage of the four majors.
 // Everything said here comes from the player's own results and the same board the game scores by. Looks only: nothing here changes a score.
+import { openingLine } from "./lived";
 import { roadBoard, asTour, MAJORS, KEEP, byId, hash, hsOf, spotOf, standings, totals, worldRank, type Board, type Road, type RoadEvent } from "./rules";
 import type { HoleRec } from "../engine/engine";
 import type { TourBoard } from "../tourfield";
@@ -43,7 +44,7 @@ function stakes(r: Road, ev: RoadEvent): string {
 }
 export function opening(r: Road, ev: RoadEvent, where: string): Opening {
   const k = ev.open === "rosin" ? 0 : MAJORS.indexOf(ev.id), all = r.results, prev = all[all.length - 1], had = ev.id !== "t21" && all.length > 0 && !(all.length === hsOf(all));
-  return { where, title: ev.name, major: k >= 0, small: !!ev.grade, sub: k >= 0 ? ORDINAL[k] : ev.about, lines: [had ? before(r, prev) : "", stakes(r, ev)] };
+  return { where, title: ev.name, major: k >= 0, small: !!ev.grade, sub: k >= 0 ? ORDINAL[k] : ev.about, lines: [openingLine(r, ev) || (had ? before(r, prev) : ""), stakes(r, ev)] };
 }
 
 // ---------- live from the course, majors only ----------
