@@ -9,6 +9,7 @@ export interface Mem {
   season: number; /** which event of the season comes next, from 0 */ slot: number; events: number; wins: number; majors: number; backs: number; fifth: boolean;
   /** what you picked in a scene: 0, 1 or 2, 9 if you skipped it, -1 if it never happened */ did: (id: string) => number;
   /** where you finished in a main event, or 0 */ at: (ev: string) => number; /** rounds against Cole on Tour */ cole: [number, number]; /** what just happened, if it was the first time */ fresh: "" | "win" | "major" | "card"; /** what's in the bank */ bank: number; /** who has the bag */ bag: "benny" | "vet" | "none";
+  /** your golf company: its name, how many events it has been open, the driver if it makes one, and how many pros use it */ co: { name: string; n: number; driver: string; pros: number } | null;
 }
 type Say = string | ((m: Mem) => string);
 export interface Choice { label: string; /** what it does for your next event, if anything */ note?: string; /** what it costs, or a minus for what it pays */ cost?: number; /** a few letters on the right, like a caddie's cut */ tag?: string; /** how it goes */ then: Say; lift?: [number, number, number, number]; }
@@ -17,6 +18,9 @@ export type Who = "you" | "dad" | "pell" | "benny" | "cole" | "ellie" | "maya";
 const on = (ev: string) => (m: Mem) => m.next === ev, pro = (season: number, slot: number) => (m: Mem) => m.tour && (m.season > season || (m.season === season && m.slot >= slot));
 export const seen = (m: Mem, id: string) => m.did(id) >= 0, caddie = (m: Mem) => m.bag === "benny";
 const thaw = (m: Mem) => m.did("cole-range") === 0 || m.did("cole-bucket") === 0 || m.did("cole-desert") === 0, season = (m: Mem) => `Pro Tour, season ${m.season}`;
+
+/** Your company has been open for at least this many events. */
+const shop = (m: Mem, n: number) => !!m.co && m.co.n >= n && m.did("co-buyout") !== 0;
 
 export const SCENES: Scene[] = [
   // ---------- high school ----------
@@ -157,6 +161,25 @@ export const SCENES: Scene[] = [
   { id: "host-again", who: "you", ok: (m) => pro(7, 3)(m) && (m.did("host-offer") === 2 || m.did("host-offer") === 9) && m.bank >= 600000, prop: "sign", word: (m) => `The ${m.last} Invitational`, place: "c:newport", light: "dawn", title: "Half a sign", when: season,
     text: "The sign at Newport still says half your name. They'd like to finish it or paint over it.",
     picks: [{ label: "Big purse", cost: 2000000, then: "They finish the sign by lunch. The best players in the world say yes." }, { label: "Invite the juniors", cost: 600000, then: "Forty kids, and you. The sign gets finished by all of them, in several colors." }, { label: "Paint over it", then: "They don't. They say it was too much paint. It still says half your name." }] },
+  // ---------- your company ----------
+  { id: "co-dad", who: "dad", ok: (m) => m.tour && shop(m, 3), place: "porch", light: "day", title: "Dad wants a job", when: season,
+    text: (m) => `Dad has read the whole ${m.co!.name} website. He has notes. He's also wondering who's working the counter on Saturdays.`,
+    picks: [{ label: "Give him Saturdays", then: "He's there every Saturday at six. You open at nine. He tells every customer about your first tryout, and most of them buy something." }, { label: "\"Dad, you're retired.\"", then: "\"Right,\" he says. On Saturday you find him out front, sweeping." }] },
+  { id: "co-cole", who: "cole", ok: (m) => m.tour && shop(m, 8), place: "locker", light: "day", title: "Asking for a friend", when: season,
+    text: (m) => `Cole is standing by your locker, looking at the ceiling. He has a friend who might want to try something from ${m.co!.name}. The friend is exactly his height.`,
+    picks: [{ label: "Hand him one", then: "He puts it in the bag that week. He tells the TV people it's a prototype from Japan." }, { label: "Full price", then: "He pays it in twenties. He asks for a receipt, for the friend." }] },
+  { id: "co-kids", who: "pell", ok: (m) => m.tour && shop(m, 13) && m.bank >= 60000, place: "range", light: "dusk", title: "Seven sets, twelve kids", when: season,
+    text: "Your old high school team is sharing clubs again. Coach Pell isn't asking. He just mentions it, and then he mentions it a second time.",
+    picks: [{ label: "Send twelve full bags", cost: 60000, then: "They take a team picture with the bags lined up like trophies. It's on the wall at your shop now. People notice." }, { label: "Sell them at cost", then: "\"Fair,\" he says. He writes the check himself, slowly, so you can watch." }] },
+  { id: "co-crack", who: "you", ok: (m) => m.tour && shop(m, 18) && !!m.co!.driver, place: "c:newport", light: "dusk", title: "The drivers are cracking", when: season,
+    text: (m) => `Eleven ${m.co!.driver} drivers split on the range this week. A reporter has the photos. Nobody has asked you yet.`,
+    picks: [{ label: "Recall all of them", cost: 640000, then: "Every driver comes back, and every one gets replaced. It's the worst month you ever had. Two years later people still bring it up, and they mean it as a compliment." }, { label: "Fix the next batch", then: "The next batch is perfect. The photos come out anyway, on a Sunday, while you're on the sixth tee. The phone stops ringing." }, { label: "Call the reporter first", then: "You tell her everything before she asks. The story runs on page six instead of page one. Some people are mad. Most of them aren't." }] },
+  { id: "co-copy", who: "you", ok: (m) => m.tour && shop(m, 27) && m.bank >= 250000, place: "range", light: "dawn", title: "That's your color", when: season,
+    text: (m) => `A company two hundred times your size just put out a club that looks exactly like yours. Same color. Same stripe. They even copied the smudge from your first photo of it. ${m.co!.pros ? "Three of your pros texted you the same picture." : ""}`.trim(),
+    picks: [{ label: "Get a lawyer", cost: 250000, then: "It takes a year. They change the color and pay for nothing. Your lawyer buys a boat." }, { label: "Send them a thank-you card", then: "You post a picture of the card. It gets seen more than their ad did, and you sell out by Friday." }] },
+  { id: "co-buyout", who: "you", ok: (m) => m.tour && shop(m, 40), place: "porch", light: "dusk", title: "Twenty-five million dollars", when: season,
+    text: (m) => `Two people in very clean shoes drove up from Boston. They want to buy ${m.co!.name}. All of it, the name and the logo too. They wrote the number on a napkin and turned it around.`,
+    picks: [{ label: "Sell it", cost: -25000000, then: "You sign on the porch rail. They keep the name, and they keep making your clubs. You keep the napkin." }, { label: "It's not for sale", then: "One of them looks relieved. He's been playing your clubs since spring. He asks if you can sign one." }] },
   { id: "van-back", who: "dad", ok: (m) => pro(5, 9)(m) && m.did("gary-offer") === 1, place: "van", light: "day", title: "You know that van", when: season,
     text: "It's in the players' lot, washed and waxed. The name on the side has been painted again, neatly this time. \"Gary's Plumbing.\" An old man gets out. It's Gary.",
     picks: [{ label: "Ask for the tour", then: "He's kept your parking passes on the dash. \"Good luck van,\" he says. \"Always was.\"" }, { label: "Offer to buy it back", then: "\"Not for sale,\" he says. Then he hands you a business card. \"But if you ever have a leak.\"" }] },

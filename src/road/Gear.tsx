@@ -1,6 +1,7 @@
 // What a piece of gear is and who makes it: a drawing for each kind of gear, and the brand's logo.
 import type { CSSProperties, ReactNode } from "react";
-import { type Brand, type Slot } from "./brands";
+import { own, type Brand, type Slot } from "./brands";
+import { Mark } from "./CoMark";
 
 /** Brands with a drawn logo in public/road/brand. Anyone else gets their name set in type. TO ADD ONE: drop in <key>.webp and add the key here. */
 const DRAWN = new Set("gripfen tackbirch wickspur thumbwell-co knurlpine wrapstead palmlathe hickory-loop taperhush rainbraid flyntwalk turfloom dewstride-works heelbarrow lugfern weltgrove spikemere lacequarry soleharrier cleatborne loopwarden packthrush strapglen caddock-lane yardporter standbracken twillcairn brassdivot haulfinch pocketfell pinmoth dimplewick rollkestrel skiphollow pearlcarry zipkettle corewhistle orbweft hopmarsh flighthatch tipforge-nine kickspindle recoilfen torqueveil flexbarrow carbonknot spinefalcon bendrook launchbriar arcspoke lowscore-golf tightlist hallaway sailormade pling l-o-b-golf iliad scooter-camden copperhead mizumi strikezone-golf cincinnati-golf bellinardi pxq wilton bridgerock vokely evenstroll hanma miuro xxvo tour-ledge addams-golf toulouse seeless axle-one kirkwood-reserve mcgreggor len-hoagie yondex tacoma-irons sub-80 edelwise ski-putters perretti ewe-golf bobkat kranky avocado-golf swag-bandits duperstroke golf-stride lambkin fujimora project-why graffiti-design bad-temper kbz volviko virtue-golf snail-golf minfli low-flite foothill linguine nippin mitsubashi aldilo peerless-pete stitchwork whiffin-wraps ironic-grips purr-grips jumbo-snaximum tacky-macaroni star-gripe karmageddon-grips champ-keyhole slice-on-balls bridgegroan vise-advice title-missed calla-wayward top-flight-risk max-flop volvickery fujicurves project-sigh graphite-doodles false-temper kinda-bent-steel nippy-shafts al-dilly-dally us-tee-mamma-mia big-swoosher tribadas footglee over-armor ocelot g-three trevor-matthews pierre-miller kettle-co moon-mountain oreggio malbone echoe galvan-green sundae-red johnnie-q two-under jonesy cuatro-golf skecherz tru-lungz new-imbalance pum-meow achesics reebogey under-parmer all-bogeybirds hoppa-one-two adiduds sunscreen-mountain bogio vess-lol sunday-ish-golf-bags jonesing-bags bag-grandpa clickgearbox big-maximum-bag".split(" "));
@@ -8,6 +9,7 @@ const INKS = ["#14213d", "#7a1420", "#0d4a34", "#1b1b1f", "#0b4f7a", "#6a3410", 
 const sum = (s: string) => [...s].reduce((t, c) => (t * 31 + c.charCodeAt(0)) >>> 0, 7);
 
 export function BrandMark({ b, big = false }: { b: Brand; big?: boolean }) {
+  if (b.key.startsWith("own")) return <span className={"mark" + (big ? " big" : "")}><span className="co-own"><Mark n={own.logo} color={own.color === "#c9d0d6" ? "#6a747c" : own.color} />{b.name}</span></span>;
   const h = sum(b.key);
   return <span className={"mark" + (big ? " big" : "")}>{DRAWN.has(b.key) ? <img src={`./road/brand/${b.key}.webp`} alt={b.name} loading="lazy" /> : <span className={`word w${h % 4}${b.name.length > (h % 4 === 2 ? 11 : 13) ? " long" : ""}`} style={{ color: INKS[(h >>> 4) % INKS.length] } as CSSProperties}>{b.name}</span>}</span>;
 }

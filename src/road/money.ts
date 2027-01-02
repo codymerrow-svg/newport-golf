@@ -13,7 +13,7 @@ export const BENNY_SAYS = "Keeps you calm. A bad tap costs a little less at big 
 /** Who has the bag. Before you pick, it goes by the story. */
 export const bagOf = (r: Road): Bag => r.bag ?? (did(r, "benny-bag") === 0 || did(r, "benny-again") >= 0 ? "benny" : spotOf(r).season > 0 || did(r, "benny-bag") === 1 ? "vet" : "none");
 export const vetName = (r: Road): string => did(r, "benny-again") >= 0 || did(r, "benny-bag") === 0 ? "Hollis Drake" : "Rosa Delgado";
-export const bank = (r: Road): number => Math.round(totals(r).money - spentOn(r) - (r.purse?.paid ?? 0) + (r.purse?.net ?? 0));
+export const bank = (r: Road): number => Math.round(totals(r).money - spentOn(r) - (r.purse?.paid ?? 0) + (r.purse?.net ?? 0) + (r.co ? r.co.paid - r.co.spent : 0));
 const ZERO: Purse = { paid: 0, net: 0, won: 0, lost: 0 }, STAKES = [10e3, 25e3, 50e3, 100e3, 250e3, 500e3, 1e6, 2e6, 5e6];
 /** About a tenth of what you have. */
 export const stakeOf = (r: Road): number => [...STAKES].reverse().find((x) => x <= bank(r) * .1) ?? 0;

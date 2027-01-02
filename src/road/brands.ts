@@ -181,4 +181,10 @@ LowScore Golf | C | E | Dress for the round you dream about
 `;
 export const keyOf = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 export const BRANDS: Brand[] = LIST.trim().split("\n").map((l) => { const [name, makes, lean, line] = l.split("|").map((x) => x.trim()); return { key: keyOf(name), name, slots: [...makes].map((c) => CODE[c]), lean: lean as Lean, line }; });
+/** Your own company, if you started one. The name and logo change with the career that's open. */
+export const own = { name: "Your company", logo: 0, color: "#e8591c", models: {} as Partial<Record<Slot, string>> };
+const OWN: Brand[] = ["L", "C", "E"].map((lean) => ({ key: "own-" + lean, get name() { return own.name; }, slots: ["driver", "ball", "putter", "wedges"], lean: lean as Lean, line: "You started this one" }));
+/** The brand a piece of gear belongs to. Everything from your own company counts as one brand, however it's built. */
+export const brandKey = (id: string): string => { const k = id.split(".")[0]; return k.startsWith("own-") ? "own" : k; };
+export const brandOf = (key: string): Brand | undefined => key === "own" ? OWN[2] : key.startsWith("own-") ? OWN.find((b) => b.key === key) : BRANDS.find((b) => b.key === key);
 export const BRAND_NOTE = "Every brand and college here is made up. None is connected to a real company or school.";

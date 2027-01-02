@@ -53,6 +53,12 @@ export const LIFTS: Record<string, (0 | Lift)[]> = {
   "pell-clubs": [0, 0],
   "host-offer": [0, 0, 0],
   "host-again": [0, 0, 0],
+  "co-dad": [0, 0],
+  "co-cole": [0, 0],
+  "co-kids": [0, 0],
+  "co-crack": [0, 0, 0],
+  "co-copy": [0, 0],
+  "co-buyout": [0, 0],
   "van-back": [0, 0],
   "first-win": [0, 0],
   "first-major": [0, 0],
@@ -66,6 +72,10 @@ export const COSTS: Record<string, number[]> = {
   "pell-clubs": [150000, 0],
   "host-offer": [2000000, 600000, 0],
   "host-again": [2000000, 600000, 0],
+  "co-kids": [60000, 0],
+  "co-crack": [640000, 0, 0],
+  "co-copy": [250000, 0],
+  "co-buyout": [-25000000, 0],
 };
 const KEY = "newport-scenes";
 export const scenesOn = (): boolean => { try { return localStorage.getItem(KEY) !== "off"; } catch { return true; } };
