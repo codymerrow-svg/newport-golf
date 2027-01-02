@@ -21,6 +21,11 @@ export const PLOTS: Plot[] = [
   { id: "sand", name: "Bunkers all over", x: 285, y: -120, a: 0, r: 0, only: ["sand", "grass"] },
   { id: "woods", name: "The trees on 9", x: 130, y: -160, a: 0, r: 0, only: ["trees"] },
   { id: "tees", name: "Tee boxes, all 18", x: 216, y: -198, a: 0, r: 0, only: ["tees"] },
+  // the big projects, each in its own spot
+  { id: "wing", name: "Across the road, on the hill", x: -152, y: -385, a: .26, r: 36, only: ["spa"] },
+  { id: "west", name: "The old hayfield out west", x: -136, y: -512, a: .1, r: 62, only: ["nine"] },
+  { id: "last", name: "Around the 18th green", x: 215, y: -365, a: .2, r: 27, only: ["stadium"] },
+  { id: "over", name: "Mud Boot Links, over the hill", x: -300, y: -585, a: .2, r: 46, only: ["buyout"] },
 ];
 
 /** What a thing does once it's open. Numbers add up across everything you've built. */
@@ -30,7 +35,7 @@ export interface Does {
   /** Share more golfers who want to come. */ draw?: number; /** What a round feels worth, in dollars. */ worth?: number;
   /** Course condition it can add. */ turf?: number; /** How happy people leave. */ joy?: number; /** Members it brings. */ join?: number; /** Share of the crowd kept in bad weather. */ wet?: number;
 }
-export interface Thing { id: string; name: string; /** Under it on the button: what you get, in a few words. */ gain: string; text: string; cost: number; weeks: number; keep: number; does: Does; /** Needs this many stars first. */ stars?: number; /** Work on the course itself: golfers stay away a bit until it's done. */ dig?: number; }
+export interface Thing { id: string; name: string; /** Under it on the button: what you get, in a few words. */ gain: string; text: string; cost: number; weeks: number; keep: number; does: Does; /** Needs this many stars first. */ stars?: number; /** Work on the course itself: golfers stay away a bit until it's done. */ dig?: number; /** A big one, for year 4 and later. */ big?: boolean; /** Needs this built first. */ needs?: string; /** The bad part, in a few words. */ catch?: string; }
 export const THINGS: Thing[] = [
   { id: "snack", name: "Snack bar", gain: "Golfers buy lunch", text: "Hot dogs between 9 and 10. A hungry golfer with a wallet walks past that spot 200 times a day.", cost: 26000, weeks: 3, keep: 130, does: { food: 2.6, joy: 1.5 } },
   { id: "tees", name: "Forward tees", gain: "More beginners and families", text: "Shorter tees on all 18. New golfers finish before dark and come back.", cost: 30000, weeks: 3, keep: 60, does: { draw: .05, joy: 2 }, dig: .04 },
@@ -51,6 +56,10 @@ export const THINGS: Thing[] = [
   { id: "water", name: "Irrigation", gain: "Green grass in a dry July", text: "A pump house on the pond and pipe to every fairway. Today it's two hoses and a prayer.", cost: 190000, weeks: 9, keep: 520, does: { turf: 15, worth: 1 }, dig: .1 },
   { id: "cabins", name: "Cabins", gain: "Golfers who stay the night", text: "Five cabins and a fire pit. Drive up Friday, play three rounds, complain about Monday.", cost: 240000, weeks: 12, keep: 1100, does: { side: 4200, winter: 1300, draw: .03, food: 1 } },
   { id: "lodge", name: "The lodge", gain: "A real golf resort", text: "Forty rooms, stone fireplaces and a view of the hills. This is the big one. Nobody drives three hours to sleep at a three-star course.", cost: 640000, weeks: 20, keep: 4800, does: { side: 10500, winter: 4800, draw: .05, food: 2, worth: 3, joy: 3 }, stars: 3.5 },
+  { id: "nine", name: "Short course", gain: "Nine more holes, all small", text: "Nine par 3s in the old hayfield. Kids, beginners and people who have to be home by six. It's nine more greens to mow, and the same crew mowing them.", cost: 1600000, weeks: 40, keep: 3800, does: { side: 27500, draw: .03, join: 10, joy: 2, turf: -6 }, big: true, catch: "Your greenkeepers are spread thin" },
+  { id: "spa", name: "Hotel wing and spa", gain: "Guests all year, even in March", text: "Sixty more rooms, a hot pool outside and a man named Gary who does massages. Golfers will share the patio with people in robes.", cost: 1900000, weeks: 48, keep: 8200, does: { side: 24000, winter: 17000, worth: 2, food: .6, joy: -3 }, stars: 4, big: true, needs: "lodge", catch: "Crowded. Robes everywhere" },
+  { id: "stadium", name: "Stadium green on 18", gain: "Big crowds, big finish", text: "Seats all around the last green, so a thousand strangers can watch you three-putt. The 18th is a mess for most of a year while it goes up.", cost: 2200000, weeks: 44, keep: 3200, does: { side: 28000, worth: 5, draw: .05, joy: 3, turf: -3 }, stars: 4.2, dig: .1, big: true, catch: "Fewer golfers while they dig" },
+  { id: "buyout", name: "Buy Mud Boot Links", gain: "One less rival, one more course", text: "They're broke, they're tired and they'd like to go fishing. You get 18 more holes and every problem that comes with them. It only pays if people already love you.", cost: 2800000, weeks: 36, keep: 14500, does: { side: 64000, join: 12, turf: -4 }, stars: 4, big: true, catch: "A second course to look after" },
 ];
 export const thing = (id: string) => THINGS.find((t) => t.id === id);
 /** What could go on this plot. */

@@ -3,17 +3,17 @@ import { useEffect, useRef } from "react";
 import { land, COURSE } from "../engine/engine";
 import { drawCars, drawLife, kit, MODEL, site, type Kit } from "./art";
 import { drawLand, hold, LEAN, sx, sy, type Look, type View } from "./map";
-import { block, busyness, has, look, rate, taken, wk, type Club } from "./rules";
+import { block, busyness, has, look, rate, taken, wk, year, type Club } from "./rules";
 import { fits, PLOTS, thing, type Plot } from "./things";
 
 export const calm = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 const NEAR = (r: number) => r + 3, extras = (c: Club) => ({ sand: has(c, "sand"), grass: has(c, "grass"), thin: has(c, "trees"), tees: has(c, "tees") });
 /** Ground kept clear: every plot near the clubhouse, so trees never stand in a building, and the real parking lot. */
-const bare = (): [number, number, number][] => [...PLOTS.filter((p) => p.r).map((p): [number, number, number] => [p.x, p.y, NEAR(p.r)]), ...(land() ? [[60, -190, 27], [66, -228, 24], [74, -262, 20]] as [number, number, number][] : [])];
+const bare = (c: Club, id = ""): [number, number, number][] => [...PLOTS.filter((p) => p.r && (!p.only?.some((i) => thing(i)?.big) || taken(c, p.id) || p.only.includes(id))).map((p): [number, number, number] => [p.x, p.y, NEAR(p.r)]), ...(land() ? [[60, -190, 27], [66, -228, 24], [74, -262, 20]] as [number, number, number][] : [])];
 export const look2 = (c: Club): Look => look(c.week);
 /** Puts every building on the map, far ones first. Gives back the finished ones so their lights can go on. */
 function village(x: CanvasRenderingContext2D, v: View, c: Club, snow: boolean): Kit[] {
-  const on: Kit[] = [], put = (p: Plot, id: string, grow?: number) => { const m = MODEL[id]; if (grow !== undefined && p.r) { const Z = kit(x, v, { x: p.x, y: p.y, snow }); site(Z, p.r * .78); Z.draw(); } if (!m) return; const K = kit(x, v, { x: p.x, y: p.y, a: p.a, snow, grow }); m(K); K.draw(); if (grow === undefined) on.push(K); };
+  const on: Kit[] = [], put = (p: Plot, id: string, grow?: number) => { const m = MODEL[id]; if (grow !== undefined && p.r) { const Z = kit(x, v, { x: p.x, y: p.y, snow }); site(Z, p.only?.[0] === "stadium" ? 19 : p.r * .78); Z.draw(); } if (!m) return; const K = kit(x, v, { x: p.x, y: p.y, a: p.a, snow, grow }); m(K); K.draw(); if (grow === undefined) on.push(K); };
   for (const p of [...PLOTS].sort((a, b) => b.y - a.y)) { const id = taken(c, p.id), j = id && c.jobs.find((q) => q.id === id); if (p.id === "club") { if (!id || j) put(p, "clubhouse"); else put(p, "shop"); } else if (id) put(p, id, j ? 1 - j.left / thing(id)!.weeks : undefined); }
   return on;
 }
@@ -22,12 +22,12 @@ export function Picture({ id, c, plot, big }: { id: string; c: Club; plot?: stri
   const ref = useRef<HTMLCanvasElement>(null), p = PLOTS.find((q) => q.id === plot) ?? PLOTS.find((q) => fits(q).includes(id))!;
   useEffect(() => { const e = ref.current, x = e?.getContext("2d"); if (!e || !x) return; let live = true; const d = Math.min(3, devicePixelRatio || 1), w = e.clientWidth * d, h = e.clientHeight * d; if (!w) return; e.width = w; e.height = h;
     const at = ({ sand: [140, -250], grass: [330, -110], trees: [128, -165], tees: [0, 0] } as Record<string, number[]>)[id] ?? [p.x, p.y + (MODEL[id] ? 5 : 0)], t = COURSE.H[8].line; if (id === "tees") { const n = Math.hypot(t[1][0] - t[0][0], t[1][1] - t[0][1]), m = 112 / n; at[0] = t[0][0] + (t[1][0] - t[0][0]) * m; at[1] = t[0][1] + (t[1][1] - t[0][1]) * m; }
-    const r = ({ snack: 15, water: 11, carts: 19, bridge: 20, range: 36, patio: 22, shop: 27, putt: 22, sand: 42, grass: 46, trees: 42, tees: 30, lodge: 32, trails: 19 } as Record<string, number>)[id] ?? 27, s = Math.min(w / r / 2, h / r / 1.55), v: View = { x: at[0], y: at[1], s, w, h }, L: Look = "summer";
-    const go = () => { if (!live) return; drawLand(x, v, L, Math.max(70, c.turf), bare(), { ...extras(c), [id]: true, thin: false }, go); const m = MODEL[id]; if (m) { const K = kit(x, v, { x: p.x, y: p.y, a: p.a }); m(K); K.draw(); } }; go(); return () => { live = false; }; }, [id, p.id]);
+    const r = ({ snack: 15, water: 11, carts: 19, bridge: 20, range: 36, patio: 22, shop: 27, putt: 22, sand: 42, grass: 46, trees: 42, tees: 30, lodge: 32, trails: 19, spa: 37, nine: 62, stadium: 29, buyout: 47 } as Record<string, number>)[id] ?? 27, s = Math.min(w / r / 2, h / r / 1.55), v: View = { x: at[0], y: at[1], s, w, h }, L: Look = "summer";
+    const go = () => { if (!live) return; drawLand(x, v, L, Math.max(70, c.turf), bare(c, id), { ...extras(c), [id]: true, thin: false }, go); const m = MODEL[id]; if (m) { const K = kit(x, v, { x: p.x, y: p.y, a: p.a }); m(K); K.draw(); } }; go(); return () => { live = false; }; }, [id, p.id]);
   return <canvas ref={ref} className={big ? "ty-pic big" : "ty-pic"} aria-hidden="true" />;
 }
 
-const canBuild = (c: Club, p: Plot) => fits(p).filter((id) => !has(c, id) && !c.jobs.some((j) => j.id === id));
+const canBuild = (c: Club, p: Plot) => fits(p).filter((id) => !has(c, id) && !c.jobs.some((j) => j.id === id) && (!thing(id)!.big || (year(c) > 3 && (!thing(id)!.needs || has(c, thing(id)!.needs!)))));
 /** Plots that still want something. */
 export const openPlots = (c: Club) => PLOTS.filter((p) => (["sand"].includes(p.id) || !taken(c, p.id)) && canBuild(c, p).length);
 export function World({ c, run, fast, go, pick, still, mark }: { c: Club; /** Time is passing. */ run: boolean; fast: boolean; /** Glide to this spot. */ go: { x: number; y: number; n: number; lift: boolean } | null; pick: (plot: string) => void; /** Hide the plus signs. */ still: boolean; /** A ring around something happening. */ mark?: [number, number] }) {
@@ -38,7 +38,7 @@ export function World({ c, run, fast, go, pick, still, mark }: { c: Club; /** Ti
     const size = () => { const w = el.clientWidth, h = el.clientHeight; if (!w || !h) return; d = Math.min(2.5, devicePixelRatio || 1); cv.width = Math.round(w * d); cv.height = Math.round(h * d); const first = !v, s = Math.max(.9, Math.min(w / 400, h / 430 / LEAN)) * d; v = hold(first ? { x: 112, y: -352, s, w: cv.width, h: cv.height } : { ...v!, w: cv.width, h: cv.height }); ask(); };
     /** The still part of the picture, redrawn sharp when the view settles or something changes. */
     const scene = () => { const { c } = now.current, L = look2(c), k = [L, Math.round(c.turf / 6), Object.keys(c.built).join(), c.jobs.map((j) => j.id + j.left).join(), art].join(); const same = drawn && v && drawn.x === v.x && drawn.y === v.y && drawn.s === v.s && drawn.w === v.w && drawn.h === v.h; if (same && k === key) return true; if (!same && performance.now() - moved < 110 && k === key) return false;
-      if (same && was && was !== L && !quiet) { off.reverse(); fade = performance.now(); } const o = off[0]; o.width = v!.w; o.height = v!.h; const y = o.getContext("2d")!; drawLand(y, v!, L, c.turf, bare(), extras(c), () => { art++; ask(); }); lit = village(y, v!, c, L === "winter"); key = k; drawn = { ...v! }; was = L; return true; };
+      if (same && was && was !== L && !quiet) { off.reverse(); fade = performance.now(); } const o = off[0]; o.width = v!.w; o.height = v!.h; const y = o.getContext("2d")!; drawLand(y, v!, L, c.turf, bare(c), extras(c), () => { art++; ask(); }); lit = village(y, v!, c, L === "winter"); key = k; drawn = { ...v! }; was = L; return true; };
     const paint = (ms: number) => { id = 0; if (dead || !v) return; const { c, run, fast, still, mark } = now.current, dt = Math.min(.1, (ms - at) / 1000); at = ms; if (run && !quiet) t += dt * (fast ? 1.7 : 1);
       if (slide) { const k = Math.min(1, (ms - slide.t) / 620), e = 1 - (1 - k) ** 3, { a, b } = slide; v = hold({ ...v, x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e, s: a.s + (b.s - a.s) * e }); moved = performance.now(); if (k === 1) slide = null; }
       const sharp = scene(), w = v.w, h = v.h, snow = was === "winter"; x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = snow ? "#e9eff6" : "#3f6b33"; x.fillRect(0, 0, w, h);

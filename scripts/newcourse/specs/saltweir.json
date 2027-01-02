@@ -1,0 +1,221 @@
+{
+ "id": "saltweir",
+ "real": "The Kittansett Club",
+ "place": "Marion, Massachusetts",
+ "lat": 41.685,
+ "lon": -70.721,
+ "card": "https://www.golfpass.com/courses/14967-the-kittansett-club/scorecard-and-layout (Blue, White, Green tees and the men's handicap row)",
+ "holes": [
+  954221679,
+  954271797,
+  954221690,
+  954242634,
+  954271789,
+  954271800,
+  954314733,
+  954239045,
+  954323370,
+  954284519,
+  954242636,
+  954340824,
+  954311745,
+  954239044,
+  954245919,
+  954312193,
+  954340826,
+  954221684
+ ],
+ "outline": [
+  "way",
+  29697009
+ ],
+ "par": [
+  4,
+  4,
+  3,
+  4,
+  4,
+  4,
+  5,
+  3,
+  4,
+  4,
+  3,
+  4,
+  4,
+  3,
+  5,
+  4,
+  4,
+  5
+ ],
+ "si": [
+  5,
+  3,
+  15,
+  7,
+  9,
+  11,
+  1,
+  17,
+  13,
+  12,
+  16,
+  2,
+  6,
+  18,
+  4,
+  10,
+  8,
+  14
+ ],
+ "blue": [
+  450,
+  447,
+  167,
+  375,
+  445,
+  424,
+  545,
+  209,
+  411,
+  352,
+  253,
+  440,
+  391,
+  186,
+  545,
+  411,
+  392,
+  491
+ ],
+ "white": [
+  415,
+  415,
+  155,
+  360,
+  395,
+  385,
+  505,
+  190,
+  380,
+  330,
+  220,
+  380,
+  355,
+  175,
+  515,
+  390,
+  375,
+  460
+ ],
+ "gold": [
+  400,
+  365,
+  121,
+  295,
+  330,
+  350,
+  420,
+  148,
+  326,
+  310,
+  179,
+  350,
+  325,
+  153,
+  413,
+  365,
+  316,
+  415
+ ],
+ "meta": {
+  "talls": 14,
+  "con": 0,
+  "norock": 1
+ },
+ "name": "Saltweir Point",
+ "state": "MA",
+ "line": "Bay wind, a beach carry to the third and boulder mounds inland",
+ "c1": "#12304a",
+ "c2": "#d98a3d",
+ "ink": "#fdf8ea",
+ "hi": "#ffd27d",
+ "font": "Cochin, 'Palatino Linotype', Palatino, 'Book Antiqua', serif",
+ "bite": 0.4,
+ "ground": "coast",
+ "about": "Saltweir Point fills a low neck of land with Buzzards Bay on both sides. The round starts and ends out in the open near the water, where the sea wind picks your club, and the third is a short par 3 played over water and beach to a green set in sand. The middle of the course turns inland through the trees, with the seventh, a par 5 of 545 yards from the back tees, ranked the hardest hole on the card. The 11th is a par 3 of 253 yards from Blue, and the 18th is a par 5 under 500 to finish.",
+ "emblem": "<>{S(\"M9 6V33M17 6V33M25 6V33M33 6V33M41 6V33\", 2.6)}{S(\"M5 13Q15 17 24 13T43 13\", 1.6)}{P(\"M11 24Q20 15 31 22L38 17V31L31 26Q20 33 11 24Z\")}{S(\"M4 38Q9 34 14 38T24 38T34 38T44 38M9 43Q14 39 19 43T29 43T39 43\", 2)}</>",
+ "retag": {
+  "954284521": {
+   "waterway": "ditch"
+  },
+  "954284522": {
+   "waterway": "ditch"
+  },
+  "954625008": {
+   "waterway": "ditch"
+  },
+  "954751731": {
+   "waterway": "ditch"
+  },
+  "954751732": {
+   "waterway": "ditch"
+  },
+  "954751733": {
+   "waterway": "ditch"
+  },
+  "954242637": {
+   "waterway": "ditch"
+  },
+  "954242638": {
+   "waterway": "ditch"
+  },
+  "954257235": {
+   "waterway": "ditch"
+  },
+  "954257240": {
+   "waterway": "ditch"
+  },
+  "954257241": {
+   "waterway": "ditch"
+  },
+  "954271780": {
+   "waterway": "ditch"
+  },
+  "954436988": {
+   "waterway": "ditch"
+  },
+  "954754380": {
+   "waterway": "ditch"
+  },
+  "954754381": {
+   "waterway": "ditch"
+  },
+  "954754384": {
+   "waterway": "ditch"
+  },
+  "954754386": {
+   "waterway": "ditch"
+  },
+  "954754388": {
+   "waterway": "ditch"
+  },
+  "954754389": {
+   "waterway": "ditch"
+  },
+  "954761059": {
+   "waterway": "ditch"
+  },
+  "954221672": {
+   "waterway": "ditch"
+  }
+ },
+ "cf": {
+  "sea": "scripts/newcourse/specs/saltweir-sea.json",
+  "beachway": [
+   89238900,
+   89263032
+  ]
+ }
+}

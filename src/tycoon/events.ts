@@ -8,6 +8,7 @@ export interface Answer { say: string; note: string; do: Effect; or?: [number, E
 /** `m` are the months it can happen in, January is 1. `at` is where on the course to look. */
 export interface Happening { id: string; name: string; text: string; m?: number[]; at?: [number, number]; has?: string; not?: string; when?: (c: Club) => boolean; picks: Answer[]; }
 const SEASON = [5, 6, 7, 8, 9, 10], SUMMER = [6, 7, 8], COLD = [12, 1, 2, 3];
+const LATER = (c: Club) => c.week >= 156;
 export const EVENTS: Happening[] = [
   { id: "moose", name: "Moose on the 7th green", m: SEASON, at: [103, 308], text: "She's standing on the 7th green like she paid for it. Groups are backing up to the 5th.", picks: [
     { say: "Close the hole for the day", note: "Safe. Slow.", do: { cash: -900, joy: [-3, 2], then: "She leaves at sunset, on her own schedule. Nobody got hurt and everybody got a photo." } },
@@ -145,5 +146,50 @@ export const EVENTS: Happening[] = [
   { id: "flu", name: "Half the staff is out sick", m: [6, 7, 8, 9, 10], text: "It went around at the cookout. The only people left are you, the pro and a teenager named after a month.", picks: [
     { say: "Pay for temps", note: "Keeps things moving", do: { cash: -4800, then: "They don't know a wedge from a doorstop, but they're nice and on time." } },
     { say: "Everybody does everything", note: "Long week", do: { joy: [-5, 2], turf: -2, then: "You mow at five, cook at noon and lock up at nine. The teenager is now assistant manager." } }] },
+  // ---------- year 4 and later: a bigger place has bigger problems ----------
+  { id: "barnsad", name: "Three Barns is on the radio", m: [4, 5, 6, 7, 8, 9], when: LATER, text: "\"Why pay Newport prices? We've got three barns.\" It plays every eleven minutes. You know all the words now.", picks: [
+    { say: "Run your own ad", note: "Fight fire with jingles", do: { cash: -18000, draw: [.08, 8], then: "Yours has a banjo. By Friday the whole town is humming it and nobody can stop." } },
+    { say: "Match their price for a month", note: "Costs you, wins people over", do: { cash: -26000, members: 9, joy: [4, 5], then: "People came for the price and noticed the greens. Nine of them signed up on the way out." } },
+    { say: "Send them a fourth barn", note: "It's a kit, in a box", do: { cash: -2900, rep: 4, then: "They laugh, you laugh, the newspaper laughs. Everybody wants to play the course with the sense of humor." }, or: [.4, { cash: -2900, rep: -2, then: "They build it. It's a very nice barn. The new ad says four." }] }] },
+  { id: "chefsteal", name: "Cold Porch wants your cook", m: [3, 4, 5, 9, 10, 11], when: LATER, has: "patio", text: "They offered her more money and a hat with her name on it. She's told you because she's polite.", picks: [
+    { say: "Beat the offer", note: "Money and a taller hat", do: { cash: -32000, joy: [3, 20], then: "She stays. She makes a lobster roll so good that a grown man sits down on the floor." } },
+    { say: "Promote the dishwasher", note: "He says he's been watching", do: { cash: -2000, joy: [-4, 8], then: "He was watching the dishes. Lunch is brown for two months." }, or: [.45, { cash: -2000, rep: 4, then: "He was watching very closely. His chowder wins a ribbon at the fair." }] },
+    { say: "Short menu, no cook", note: "Hot dogs are a menu", do: { cash: 14000, rep: -4, then: "You save a salary. People eat at Cold Porch, where the food got better." } }] },
+  { id: "bigraise", name: "Everybody would like a raise", m: [1, 2, 3, 4], when: LATER, text: "There are a lot of people working here now, and they've made a chart. You hate to say it, but it's a good chart.", picks: [
+    { say: "Raises all around", note: "It's a lot. They earned it.", do: { cash: -68000, joy: [4, 36], rep: 1, then: "Somebody cries. Somebody else re-paints the cart barn without being asked. Best season of service you've ever had." } },
+    { say: "A bonus and a cookout", note: "Half measures, full plates", do: { cash: -29000, joy: [1, 12], then: "Good ribs. They're happy until about July, and then the chart comes back out." } },
+    { say: "Maybe next year", note: "Keep the money", do: { rep: -3, joy: [-4, 16], then: "They say they understand. The coffee gets weaker. The smiles do too." } }] },
+  { id: "chopper", name: "A guest wants to land a helicopter", m: [6, 7, 8, 9, 10], at: [-7, 207], when: LATER, has: "lodge", text: "He'd like to skip the traffic. There is no traffic. He'd still like to skip it.", picks: [
+    { say: "Land on the 1st fairway", note: "He'll pay for the grass", do: { cash: 21000, turf: -5, joy: [-3, 2], then: "It takes off three hats and a toupee. You return two of the hats." } },
+    { say: "Use the hayfield", note: "Plenty of room. And hay.", do: { cash: 9000, rep: 1, then: "Smooth as anything. The cows next door stand up, look, and lie back down." }, or: [.4, { cash: -7000, rep: 1, then: "It had just been cut. There's hay in the trees, in the soup and in the next town." }] },
+    { say: "Send the old pickup for him", note: "It has one working window", do: { rep: 2, then: "He loves it. He asks the driver about wood stoves for forty minutes and tips him a hundred." } }] },
+  { id: "roof", name: "The clubhouse roof", m: [3, 4, 5, 10, 11], at: [168, -325], when: LATER, text: "The roofer came down the ladder very slowly and took his hat off. That's never good.", picks: [
+    { say: "A new metal roof", note: "Done for fifty years", do: { cash: -82000, rep: 2, then: "It's green and it's perfect. When it rains, people stop talking and just listen." } },
+    { say: "Patch the bad parts", note: "Which parts are good?", do: { cash: -24000, then: "He finds the three worst spots. It holds, and he looks as surprised as you." }, or: [.45, { cash: -98000, rep: -1, then: "It holds until the members' dinner. Then it's the members' pool party." }] },
+    { say: "Buy more buckets", note: "Cheap, and a bit musical", do: { cash: -200, joy: [-5, 20], then: "Eleven buckets. The pro can play a song on them. It's not enough." } }] },
+  { id: "maples", name: "Four hundred maple trees", m: [2, 3], at: [-60, -60], when: LATER, text: "It turns out you own them. A man with a tractor and a sticky beard would like to talk about it.", picks: [
+    { say: "Build a sugar house", note: "Syrup with your name on it", do: { cash: -34000, rep: 3, draw: [.05, 14], then: "Every scorecard comes with a tiny jug. People drive up just for the jug, then stay and lose balls." } },
+    { say: "Rent him the trees", note: "He does all the work", do: { cash: 9500, then: "He pays in cash and syrup. The cash is also a little sticky." } },
+    { say: "Free pancakes for the town", note: "Costs batter, makes friends", do: { cash: -6000, rep: 2, members: 5, then: "Six hundred people, nine hundred pancakes. You shake so many hands that you can't let go of the last one." } }] },
+  { id: "movie", name: "A movie needs a fancy golf course", m: [5, 6, 9, 10], when: LATER, text: "It's about a golfer who is also a vet. They need your front nine for two weeks. They keep asking if the hills can move.", picks: [
+    { say: "Give them two weeks", note: "Great money, no front nine", do: { cash: 92000, draw: [-.4, 2], turf: -4, then: "The star can't hit it past the forward tees. The dog in it is a scratch golfer." } },
+    { say: "Evenings only", note: "Less money, everybody plays", do: { cash: 34000, joy: [-3, 4], then: "They light up the 9th like a ball game. Two groups finish at ten o'clock and ask to do it again." } },
+    { say: "No, we're a golf course", note: "The members cheer", do: { members: 6, joy: [2, 6], then: "They film it on a golf course in another country and call it New Hampshire. There's a palm tree." } }] },
+  { id: "townmeeting", name: "You're on the town meeting list", m: [3], when: LATER, text: "Article 14, right after the new plow: should the golf resort pay more for the road it's wearing out?", picks: [
+    { say: "Pay for the road", note: "Everybody drives on it", do: { cash: -56000, rep: 5, members: 4, then: "You get a round of applause and a folding chair with your name on it. Nobody gets the chair." } },
+    { say: "Stand up and speak", note: "You have five minutes", do: { rep: 1, then: "You're brief and you're funny and it's voted down. Then they argue about the plow until midnight." }, or: [.5, { cash: -62000, then: "You speak for eleven minutes. The man after you says four words and wins." }] },
+    { say: "Send a lawyer", note: "He owns a tie", do: { cash: -19000, rep: -4, then: "He wins. In a room full of boots, he was the only shoes." } }] },
+  { id: "magazine", name: "A magazine is coming to rate you", m: [6, 7, 8, 9], when: (c) => LATER(c) && c.rep > 70, text: "She rates the best courses in New England. She won't say which day. She will say that she hates slow greens and dry muffins.", picks: [
+    { say: "Polish everything", note: "Extra crew, fresh muffins", do: { cash: -44000, turf: 4, rep: 2, then: "Every blade combed, every muffin moist. She writes two pages and one of them is about a muffin." } },
+    { say: "Just be ourselves", note: "Brave", do: { rep: 5, then: "A greenkeeper helps her find her ball and tells her about his knees. She calls it the most honest course in America." }, or: [.5, { rep: -5, then: "She came on cart-race day." }] },
+    { say: "Say we're not a contest", note: "Skip it", do: { members: 4, then: "She rates Cold Porch. Your members frame the letter you sent." } }] },
+  { id: "buses", name: "Nine tour buses in one morning", m: [9, 10], at: [66, -228], when: LATER, text: "They're here for the leaves, the lunch and the bathrooms, in no order you can predict.", picks: [
+    { say: "Feed them all", note: "All hands on the grill", do: { cash: 27000, joy: [-5, 3], then: "Four hundred sandwiches. A lady from bus six is now in charge of your kitchen, and it's running better." } },
+    { say: "Half-price nine holes for anyone", note: "Turn leaf people into golfers", do: { cash: -8000, draw: [.06, 6], rep: 1, then: "Sixty of them try it. One hits a maple, looks up and says it's the best view of it all day." } },
+    { say: "Send them to Mud Boot Links", note: "Be a good neighbor, sort of", do: { cash: -300, joy: [2, 3], then: "A quiet morning. You do feel a little bad about it. Mud Boot has one bathroom." } }] },
+  { id: "seats", name: "Everyone wants a seat on 18", m: [6, 7, 8, 9], at: [215, -365], when: LATER, has: "stadium", text: "It's the club championship and the stands are full. Both finalists are over seventy and neither one has looked up yet.", picks: [
+    { say: "Sell tickets", note: "It's a show", do: { cash: 31000, rep: -1, then: "Sold out. The winning putt is four feet long and takes eleven minutes." } },
+    { say: "Free for the whole town", note: "Lemonade too", do: { cash: -9000, rep: 4, then: "Two thousand people stand up for a man named Walt. Walt asks if something's wrong." } },
+    { say: "Send the crowd home", note: "Let them play in peace", do: { members: 5, joy: [1, 4], then: "It's so quiet that you can hear both knees. They thank you with a pie." } }] },
 ];
 export const happening = (id: string) => EVENTS.find((e) => e.id === id);

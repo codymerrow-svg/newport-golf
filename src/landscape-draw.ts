@@ -43,7 +43,7 @@ const trace = (ctx: CanvasRenderingContext2D, pts: Pt[], X: Fn, Y: Fn) => { ctx.
 
 const tiles: Record<string, HTMLCanvasElement> = {};
 /** What the open ground is made of on each away course. Anything not named is parkland and woods. */
-const GROUND: Record<string, string> = Object.fromEntries([..."sundial juniperbench copperbackridge marchwind goldenmesatrace redstonemonolith mojaveoasis coliseumsands slotcanyon".split(" ").map((k) => [k, "desert"]), ..."gullbreak granitewake greyfriar kettlecrown burlcoast lakebluffstraits barrierisland driftlesslido glidercliffs longfescue gravelworks".split(" ").map((k) => [k, "coast"])]);
+const GROUND: Record<string, string> = Object.fromEntries([..."sundial juniperbench copperbackridge marchwind goldenmesatrace redstonemonolith mojaveoasis coliseumsands slotcanyon".split(" ").map((k) => [k, "desert"]), ..."gullbreak granitewake greyfriar kettlecrown burlcoast lakebluffstraits barrierisland driftlesslido glidercliffs longfescue gravelworks saltweir".split(" ").map((k) => [k, "coast"])]);
 const SURF = new Set(["gullbreak", "granitewake", "glidercliffs"]);
 /** Fine ground detail as a repeating grey tile: gravel and pebbles, needles and rock, or wind-combed fescue. */
 function grain(kind: string): HTMLCanvasElement {

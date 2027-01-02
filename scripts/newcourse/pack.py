@@ -97,7 +97,7 @@ LANES=unary_union([lane(h,n) for n,h in holes.items()]); n0=len(T); T=[t for t i
 B64='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'
 def enc(x,y,r,h):
     a=int(np.clip(round(x),0,1023));b=int(np.clip(round(y),0,2047));r=int(np.clip(round((r-1.5)/.6),0,15));h=int(np.clip(round(h-2),0,31)); v=((a<<11|b)<<4|r)<<5|h; return ''.join(B64[(v>>s)&63] for s in(24,18,12,6,0))
-NK=3 if Wd>2048 else 2; NV=-(-Ht//2048); Q={c:[[] for _ in range(NK*NV)] for c in(0,1)}
+NK=-(-Wd//1024) if Wd>2048 else 2; NV=-(-Ht//2048); Q={c:[[] for _ in range(NK*NV)] for c in(0,1)}
 for x,y,r,h,c in T: k=int(round(x-X0))//1024; j=min(NV-1,int(round(y-Y0))//2048); Q[c][j*NK+k].append(enc(x-X0-1024*k,y-Y0-2048*j,r,h))
 trees=[''.join(sorted(Q[c][k])) for c in(1,0) for k in range(NK*NV)]
 # ---------------------------------------------------------------- ground elevation, half feet on a 6-yd grid
