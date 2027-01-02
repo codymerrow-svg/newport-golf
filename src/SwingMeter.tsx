@@ -6,6 +6,7 @@ import { playBeat } from "./audio";
 import { NEEDLES, needleEdge, useNeedle } from "./needle";
 import { meterLook, tempoPref, useMeterLook } from "./knows";
 import MeterCircle, { armAt, clockOf, type Dial } from "./MeterCircle";
+import { tapLag } from "./timing";
 import { myDriver, myPutter } from "./heads";
 import { HEADS, socket, WoodHead } from "./woods";
 
@@ -30,8 +31,8 @@ export default function SwingMeter({ taps, tapAt, diff, target, shot, feet, soun
   const last = useRef(taps);
   useEffect(() => {
     if (taps === last.current) return; last.current = taps;
-    const clock = performance.now(), late = clock - tapAt.current, now = late > 0 && late < 1000 ? tapAt.current : clock; // the moment of the touch, not of this redraw
-    const s = m.current, L = live.current;
+    const clock = performance.now(), late = clock - tapAt.current, raw = late > 0 && late < 1000 ? tapAt.current : clock; // the moment of the touch, not of this redraw
+    const s = m.current, L = live.current, now = raw - (s.phase ? tapLag() : 0); // what this phone shows late comes off the two taps that are aimed
     if (s.phase === 1 && now - s.t0 < 150 || s.phase === 2 && now - s.t1 < 90) return; // a bounced finger, not a swing
     if (s.phase === 0) { m.current = { phase: 1, t0: now, t1: 0, pPos: 0, beat: 0 }; beat(0); }
     else if (s.phase === 1) { s.pPos = backPos((now - s.t0) / 1000, L.back, L.tgt); s.phase = 2; s.t1 = now; if (!s.beat) beat(1); s.beat = 1; }

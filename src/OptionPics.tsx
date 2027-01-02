@@ -11,6 +11,7 @@ const line = { fill: "none", stroke: "currentColor", strokeWidth: 2.2, strokeLin
 const ICONS: Record<string, ReactNode> = {
   big: <><path d="M2.500 26L10.500 6l8 20M5.500 19.500h10" /><path d="M21 26l4-10 4.500 10M22.500 22.500h5.500" /></>,
   tv: <><rect x="3" y="8" width="17" height="15" rx="2.5" /><path d="M20 13l8-4.500v14L20 18" /><circle cx="11.500" cy="15.500" r="3.500" /></>,
+  timing: <><circle cx="16" cy="17.500" r="10.500" /><path d="M16 17.500l4.500-5M12.500 3h7M16 3v4" /></>,
   people: <><circle cx="11" cy="11" r="4.500" /><circle cx="22" cy="12.500" r="3.500" /><path d="M3.500 27c0-6 3-9.500 7.500-9.500s7.500 3.500 7.500 9.500M20 18.500c5-1 8.500 2.500 8.500 8.500" /></>,
   film: <><rect x="4" y="12" width="24" height="15" rx="2" /><path d="M4 12L26 5l1.500 4.500L9 12M10 8l3 3M17 6l3 3M14 17v5.500l5-2.700z" /></>,
   slope: <><path d="M2.500 26L29 17.500V26z" /><circle cx="7" cy="20" r="2.200" /><path d="M24 18.500V5l6 3-6 3" /></>,
@@ -30,6 +31,11 @@ export const OptIcon = ({ k }: { k: string }) => <svg className="opt-ico" viewBo
 /** An on/off tile: a picture, what it does, and a switch. The whole tile is the button. */
 export function Tile({ icon, name, say, on, set, off }: { icon: string; name: string; say: string; on: boolean; set: (on: boolean) => void; off?: boolean }) {
   return <label className={"toggle opt-tile" + (on ? " is-on" : "") + (off ? " is-off" : "")}><input type="checkbox" role="switch" checked={on} disabled={off} onChange={(e) => set(e.target.checked)} /><OptIcon k={icon} /><span><b>{name}</b><small>{say}</small></span><i aria-hidden="true" /></label>;
+}
+
+/** The same tile, when it opens a page instead of switching something. */
+export function TileLink({ icon, name, say, open }: { icon: string; name: string; say: string; open: () => void }) {
+  return <button type="button" className="opt-tile opt-link" onClick={open}><OptIcon k={icon} /><span><b>{name}</b><small>{say}</small></span><em aria-hidden="true">›</em></button>;
 }
 
 /** A tiny picture of the game in each set of colors. */

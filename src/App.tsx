@@ -37,7 +37,7 @@ import { PlayerCard } from "./PlayerCard";
 import StylePage from "./StylePage";
 import { bigOn, keepBig, styleOf, STYLES, type Kit } from "./styles";
 import SlopeView, { keepSlopeView, slopeViewOn } from "./SlopeView";
-import { LevelTable, LookPick, NeedlePick, SkyPick, Tile } from "./OptionPics";
+import { TileLink, LevelTable, LookPick, NeedlePick, SkyPick, Tile } from "./OptionPics";
 import { useCallOff, useHit } from "./swingGuard";
 import { menuMusic, musicPref, setMusicPref } from "./music";
 import { keepSound, playTest, soundRunning, playLine, unlockSound, playStrike, playLand, playCup, playReaction, vibrate } from "./audio";
@@ -68,7 +68,10 @@ import { clearPendingScore, flushPendingScores, pendingScores, postScore, queueP
 import { Celebrate, cheerFor, type Cheer } from "./Cheer";
 import { SHOW_MS } from "./Show";
 import { ShareButton, scoreText } from "./Share";
-import { whyShot } from "./why";
+import { whyCard, whyShot } from "./why";
+import TimingPage from "./TimingPage";
+import { tapLag } from "./timing";
+import ShotWhy, { canExplain, type LastShot } from "./ShotWhy";
 import { callHole, callShot, warmBooth } from "./announcer";
 import { HudSay, lineRoom, widthOf } from "./HudSay";
 import { adjust, groupOf, GROUPS, habit, habitText, noteMiss, readBook } from "./misses";
@@ -123,10 +126,10 @@ const brief = (t: string): string => (t.match(/[^.!?]+[.!?]+/g) ?? [t]).map((x) 
 const ballLook = (color: string): CSSProperties => { const [a, p, b] = color.split("/"); return { background: p === "split" ? `linear-gradient(${a} 50%, ${b} 50%)` : p === "stripe" ? `linear-gradient(${a} 36%, ${b} 36% 64%, ${a} 64%)` : p === "dots" ? `radial-gradient(circle at 50% 50%, ${b} 14%, transparent 15%), radial-gradient(circle at 18% 24%, ${b} 13%, transparent 14%), radial-gradient(circle at 82% 24%, ${b} 13%, transparent 14%), radial-gradient(circle at 18% 78%, ${b} 13%, transparent 14%), radial-gradient(circle at 82% 78%, ${b} 13%, transparent 14%), ${a}` : p === "ring" ? `radial-gradient(circle, ${a} 30%, ${b} 31% 52%, ${a} 53%)` : a }; };
 const CREDITS = "Map data © OpenStreetMap contributors (ODbL) · Elevation: USGS 3DEP lidar · Weather: National Weather Service";
 /** The update number, for reports and the survey. */
-const UP = 125;
+const UP = 126;
 /** Opened from the Home Screen icon. */
 const isApp = () => typeof window !== "undefined" && (window.matchMedia?.("(display-mode: standalone)").matches || (navigator as unknown as { standalone?: boolean }).standalone === true);
-type Sheet = null | "offline" | "report" | "heads" | "survey" | "club" | "shot" | "menu" | "caddie" | "bag" | "career" | "scorecard" | "info" | "install" | "boards" | "invite" | "leaders" | "awards" | "ranks" | "away" | "map" | "major" | "friends" | "pass" | "h2h" | "duel" | "join" | "talk" | "band" | "week" | "coin" | "tracer" | "cup" | "cupnew" | "leaguenew" | "suggest" | "style";
+type Sheet = null | "offline" | "report" | "heads" | "survey" | "club" | "shot" | "menu" | "caddie" | "bag" | "career" | "scorecard" | "info" | "install" | "boards" | "invite" | "leaders" | "awards" | "ranks" | "away" | "map" | "major" | "friends" | "pass" | "h2h" | "duel" | "join" | "talk" | "band" | "week" | "coin" | "tracer" | "cup" | "cupnew" | "leaguenew" | "suggest" | "style" | "why" | "timing";
 const Info = lazy(() => import("./Info"));
 const FriendsPage = lazy(() => import("./FriendsPage"));
 const RoadPage = lazy(() => import("./road/Career"));
@@ -235,7 +238,7 @@ export default function App() {
   const [redo, setRedo] = useState(0), callOff = () => { if (firing.current) return; setMeterActive(false); setRedo((n) => n + 1); }; // the swing goes back to the start, and no shot is played
   useCallOff(meterActive, callOff);
   const [aimStyle, setAimStyle] = useState<AimStyle>("normal");
-  const [meterMiss, setMeterMiss] = useState<boolean | null>(null), [meterRead, setMeterRead] = useState<Read | null>(null);
+  const [meterMiss, setMeterMiss] = useState<boolean | null>(null), [meterRead, setMeterRead] = useState<Read | null>(null), [lastShot, setLastShot] = useState<(LastShot & { h: number }) | null>(null);
   const [sfx, setSfx] = useState(save.prefs.sfx ?? true);
   const [haptics, setHaptics] = useState(save.prefs.haptics ?? true);
   // ---- career (cloud profile by name + PIN) ----
@@ -736,7 +739,7 @@ export default function App() {
       if (out.holeRec && !scr) { const lay = roundLayout(); countHole(recordHole(holes, holeIdx, out.holeRec), lay.map((l) => l.par), holeIdx, { n: holesInRound, nos: lay.map((l) => l.n), mph: wind.mph, night, frozen: roundId.current.startsWith("frozen-"), away: away?.course.id ?? "", world: worldName(h.g) }); }
     }
     if (out.holeRec) pickedUp.current = out.holed && !out.r.holed && !out.gimmed;
-    const after = out.holeRec ? recordHole(holes, holeIdx, out.holeRec) : holes, why = mine ? whyShot(out.r, h.cup, aimed) : "";
+    const after = out.holeRec ? recordHole(holes, holeIdx, out.holeRec) : holes, why = mine ? whyShot(out.r, h.cup, aimed) : ""; setLastShot(mine && !out.holed ? { r: out.r, cup: h.cup, aim: aimed, off: swingMode === "Meter" ? meterRead?.off ?? 0 : 0, club: usedClub.short, h: holeIdx } : null);
     const callOf = () => callShot({ tee: ball.strokes === 0 && h.par > 3, putt: !!out.r.putt, holed: out.holed, gimme: out.gimmed, picked: out.holed && !out.r.holed && !out.gimmed, score: out.ball.strokes, par: h.par, lie: out.r.lie, penalty: out.r.penalty, ob: /out of bounds|\bOB\b/i.test(out.r.note),
       toCupFt: dist(out.r.final, h.cup) * 3, total: out.r.total, clipped: !!out.r.fx?.clipped, last: after.slice(0, holesInRound).every((x) => x.score !== null), roundToPar: toRoundPar(after), at: away?.course.name });
     let call = calls ? callOf() : ""; const room = lineRoom(firstHole) - 14; // one line in the top card: take the first call that fits, or the shortest of eight
@@ -1177,6 +1180,7 @@ export default function App() {
   // Messages about a shot or a new hole play inside the top card (HudSay clears them). The rest float for a moment. None block play.
   const inCard = !!chip && chip.shotHole === h && !setupOpen && !home;
   const sayEl = inCard && chip ? <HudSay key={chip.key} msg={{ text: chip.text, why: chip.why ? brief(chip.why) : "", call: chip.call }} hide={firstHole} onFrame={setSayKind} done={() => setChip((c) => c === chip ? null : c)} /> : null, footCls = inCard && sayKind ? "hud-foot saying" : "hud-foot";
+  const whyOpen = lastShot && lastShot.h === holeIdx && !flight && !meterActive && canExplain(lastShot) ? () => { setChip(null); setSheet("why"); } : undefined;
   useLayoutEffect(() => { if (sayKind === "call") { const f = topStack.current?.querySelector<HTMLElement>(".hud-foot"), a = topStack.current?.getBoundingClientRect(), b = f?.getBoundingClientRect(); if (a && b) setFootTop(b.top - a.top + b.height / 2); } }, [sayKind, chip]);
   useEffect(() => { if (!chip || inCard) return; const t = setTimeout(() => setChip(null), chip.why || chip.call ? 6500 : 4500); return () => clearTimeout(t); }, [chip, inCard]);
   if (islandOpen) return <Suspense fallback={<div className="app" role="status" />}><IslandGreen clubs={bagToClubs(prof.bag)} tee={teeIdx} diff={diff} swingMode={swingMode} sfx={sfx} haptics={haptics} golfer={golfer} name={myName} ballColor={ballColor} steps={!knows} close={() => setIslandOpen(false)} /></Suspense>;
@@ -1208,7 +1212,7 @@ export default function App() {
         </div>
         {slopeView && putt && onGreen && diff !== "Tour" && toPin < 45 && !ball.holed && <SlopeView g={h.g} ball={ball.pos} cup={h.cup} words={diff !== "Pro"} />}
         <div className="hud-bar" aria-hidden="true"><i style={{ width: `${Math.max(2, Math.min(100, 100 * (1 - dist(ball.pos, h.cup) / Math.max(1, dist(h.tee, h.cup)))))}%` }} /></div>
-        {!event && <div className={footCls}>{sayEl}<span>{inv && crowd.level ? <CrowdLine m={crowd} /> : night ? (frozen ? FROZEN_NAMES[h.g.hole.n - 1] : NIGHT_ROUTE[h.g.hole.n - 1]?.name) ?? "" : `${h.g.hole.yd[teeIdx]} yd · ${pro >= 0 ? "Black" : teeLabel(teeIdx, ladies)} tees`}</span><span>{ball.strokes ? `Shot ${ball.strokes + 1}` : "On the tee"}</span></div>}
+        {!event && <div className={footCls + (whyOpen ? " asks" : "")} onClick={whyOpen}>{sayEl}<span>{inv && crowd.level ? <CrowdLine m={crowd} /> : night ? (frozen ? FROZEN_NAMES[h.g.hole.n - 1] : NIGHT_ROUTE[h.g.hole.n - 1]?.name) ?? "" : `${h.g.hole.yd[teeIdx]} yd · ${pro >= 0 ? "Black" : teeLabel(teeIdx, ladies)} tees`}</span><span>{ball.strokes ? `Shot ${ball.strokes + 1}` : "On the tee"}{whyOpen && <button type="button" className="hud-why" onClick={(e) => { e.stopPropagation(); whyOpen(); }}>Why?</button>}</span></div>}
         {challenge && <div className="arc-goal">{challenge.name} · {goal}</div>}
         {vs && vsState && <div className="arc-goal">{vs.kind === "match" || vs.kind === "rival" ? `${vs.foe.name} · ` : vs.kind === "skins" ? "Skins · " : vs.kind === "points" ? "Stableford · " : ""}{vsState.line}</div>}
         {pro >= 0 && <div className="arc-goal" style={{ background: PROS[pro].color, color: PROS[pro].accent }}>{crowd.level ? <CrowdLine m={crowd} /> : <>{PROS[pro].name} · {PROS[pro].nick}</>}</div>}
@@ -1408,6 +1412,8 @@ export default function App() {
           </div>
         </div>
       )}
+      {sheet === "timing" && <div className="sheet"><SheetHeader title="Tap timing check" onClose={() => setSheet("menu")} /><TimingPage done={() => setSheet("menu")} /></div>}
+      {sheet === "why" && lastShot && <div className="sheet"><SheetHeader title={whyCard(lastShot.r, lastShot.cup, lastShot.aim, lastShot.off)?.title ?? ""} onClose={() => setSheet(null)} /><ShotWhy x={lastShot} /></div>}
       {sheet === "shot" && <ShotPick shapes={SHAPES} shape={shape} boost={boost} need={(k) => roadEv ? shotNeed(road, k as Parameters<typeof shotNeed>[1]) : 0} overall={roadEv && road ? overall(road) : undefined} pick={(k) => { setShape(k as typeof shape); setSheet(null); }} power={setBoost} />}
       {sheet === "caddie" && (
         <div className="sheet">
@@ -1513,7 +1519,7 @@ export default function App() {
           <Sec title="Difficulty" color="#ff9d2e"><Ramp value={DIFFS.indexOf(diff)} disabled={!!event || !!maj || !!roadEv || !!duel} set={(i) => setDiff(DIFFS[i])} /><LevelTable value={DIFFS.indexOf(diff)} off={!!event || !!maj || !!roadEv || !!duel} set={(i) => setDiff(DIFFS[i])} />
             <label className="toggle"><input type="checkbox" checked={gimme} disabled={!!event || !!roadEv || !!duel || diff === "Tour"} onChange={(e) => setGimme(e.target.checked)} /> Gimmes inside 3 ft{diff === "Tour" ? " (not on Tour)" : ""}</label></Sec>
           <Sec title="Call sign, coin and tracer" color="#ffc531"><SignRow open={() => setSheet("band")} /><CoinRow open={() => setSheet("coin")} /><TracerRow open={() => setSheet("tracer")} /><HeadsRow open={() => setSheet("heads")} /></Sec>
-          <Sec title="Swing" color="#b98bff">{roadEv && <p className="small">Road to the Tour always uses the swing meter.</p>}<SwingPick value={swingMode} set={setSwingMode} only={!!roadEv} /><label className="toggle"><input type="checkbox" checked={!!face} disabled={!roadEv && swingMode !== "Meter"} onChange={(e) => pickFace(e.target.checked)} /> Show the clubface after each swing</label>{(roadEv || swingMode === "Meter") && <>{circle && <EndPick />}<NeedlePick /><TempoPick /></>}</Sec>
+          <Sec title="Swing" color="#b98bff">{roadEv && <p className="small">Road to the Tour always uses the swing meter.</p>}<SwingPick value={swingMode} set={setSwingMode} only={!!roadEv} /><label className="toggle"><input type="checkbox" checked={!!face} disabled={!roadEv && swingMode !== "Meter"} onChange={(e) => pickFace(e.target.checked)} /> Show the clubface after each swing</label>{(roadEv || swingMode === "Meter") && <>{circle && <EndPick />}<NeedlePick /><TempoPick /><TileLink icon="timing" name="Tap timing check" say={tapLag() ? "On. The meter is allowing for this phone" : "If good taps keep counting as late, run this once"} open={() => setSheet("timing")} /></>}</Sec>
           <Sec title="Screen colors" color="#ffc531">{roadEv && <p className="small">Road to the Tour always uses the TV look.</p>}<LookPick value={screenLook} now={swingMode === "Meter" && circle ? "TV" : "Green"} set={(k) => { setScreenLook(k); setLookPref(k); }} /><div className="tile-gap"><Tile icon="big" name="Bigger words and buttons" say="On the playing screen and the main menu" on={big} set={pickBig} /></div></Sec>
           <Sec title="Camera" color="#5ad1c0"><Tile icon="tv" name="TV camera" say="On longer shots, the picture moves in where the ball comes down" on={tv} set={pickTv} /></Sec>
           <Sec title="Weather" color="#6fd3ff"><SkyPick value={weatherMode} set={setWeatherMode} off={!!event || !!duel} /></Sec>
