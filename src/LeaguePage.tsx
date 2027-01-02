@@ -1,5 +1,7 @@
 // Friends league on screen: setting one up, joining, this week's round, the season table, and the championship.
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { myBelts } from "./belt";
+import type { Seen } from "./duelnet";
 import { awayCourse } from "./away";
 import { bandHex, myBand } from "./bands";
 import { MAX_CUP, myCups, playerId, type CupBoard, type CupRow, type Entry } from "./cup";
@@ -44,7 +46,8 @@ function LeagueTable({ s, me, cut }: { s: Season; me: string; /** Mark who is in
 type Me = { name: string; tee: number; diff: number };
 export interface GroupProps { code: string; me: Me; login?: string; rows: CupRow[] | null; /** The week's round that is open on this phone, by its code. */ playing: string; busy: boolean; msg: string; play: (e: Entry, b: CupBoard) => void; saveCard?: React.ReactNode; seen?: (b: Peek | null) => void; }
 /** What the invite screens need to know, for a tournament or a league. */
-export type Peek = CupBoard & { league?: true; full?: boolean };
+export type Peek = CupBoard & { league?: true; /** Who has it. */ belt?: string; full?: boolean };
+const BeltPage = lazy(() => import("./BeltPage").then((m) => ({ default: m.BeltPage })));
 
 export function LeaguePage({ code, me, login, rows, playing, busy, msg, play, saveCard, seen }: GroupProps) {
   const { s, gone, off, look } = useSeason(code), [note, setNote] = useState(""), [going, setGoing] = useState(false), [name, setName] = useState(me.name.slice(0, 14)), mine = myLeagues().find((m) => m.code === code);
@@ -86,15 +89,16 @@ export function LeaguePage({ code, me, login, rows, playing, busy, msg, play, sa
 }
 
 /** A tournament or a league, whichever the code belongs to. */
-export function GroupPage(p: GroupProps) {
-  const known = leagueOf(p.code), [kind, setKind] = useState<"cup" | "league" | "gone" | "off" | "">(known ? "league" : myCups().some((e) => e.code === p.code) ? "cup" : "");
+export function GroupPage(p: GroupProps & { match: (m: Seen | string) => void }) {
+  const known = leagueOf(p.code), [kind, setKind] = useState<"cup" | "league" | "belt" | "gone" | "off" | "">(known ? "league" : myBelts().some((m) => m.code === p.code) ? "belt" : myCups().some((e) => e.code === p.code) ? "cup" : "");
   useEffect(() => { if (kind && kind !== "off") return; let live = true; const look = () => { groupAt(p.code).then((k) => { if (live) { setKind(k ?? "gone"); if (!k) p.seen?.(null); } }).catch(() => { if (live) setKind("off"); }); }; look(); const again = () => { if (!document.hidden) look(); }, t = window.setInterval(again, 10_000); document.addEventListener("visibilitychange", again); window.addEventListener("online", again); return () => { live = false; window.clearInterval(t); document.removeEventListener("visibilitychange", again); window.removeEventListener("online", again); }; }, [kind]); // eslint-disable-line react-hooks/exhaustive-deps
   if (kind === "league") return <LeaguePage {...p} code={known || p.code} />;
+  if (kind === "belt") return <Suspense fallback={<div className="week"><p>Loading…</p></div>}><BeltPage {...p} /></Suspense>;
   if (kind === "cup") return <CupPage {...p} playing={p.playing === p.code} />;
   return <div className="week"><p>{kind === "gone" ? "That tournament isn't there anymore. Ask for a new link." : kind === "off" ? "No signal. It loads when you're back." : "Loading…"}</p></div>;
 }
-export const groupTitle = (code: string, peek?: Peek | null): string => leagueOf(code) || peek?.league ? "Friends league" : "Group tournament";
-export const inviteLine = (b: Peek): string => { const n = b.rows.length, p = `${n} ${n === 1 ? "player" : "players"} in so far.`; return b.league ? `${b.cup.by} invited you to a league: one round a week, whenever you like. ${p}` : `${b.cup.by} invited you to play ${cupPlace(b.cup)}. ${p}`; };
+export const groupTitle = (code: string, peek?: Peek | null): string => leagueOf(code) || peek?.league ? "Friends league" : peek?.belt || myBelts().some((m) => m.code === code) ? "The belt" : "Group tournament";
+export const inviteLine = (b: Peek): string => { const n = b.rows.length, p = `${n} ${n === 1 ? "player" : "players"} in so far.`; return b.belt ? `${b.belt} has the belt. Win one match and it's yours. ${p}` : b.league ? `${b.cup.by} invited you to a league: one round a week, whenever you like. ${p}` : `${b.cup.by} invited you to play ${cupPlace(b.cup)}. ${p}`; };
 
 /** The host's side. */
 export function LeagueSetup({ me, login, made }: { login?: string; me: Me; made: (code: string) => void }) {

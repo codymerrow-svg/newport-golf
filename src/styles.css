@@ -938,6 +938,7 @@ html.ios-app :is(.setup, .home) { bottom: calc(-1 * var(--cut)); }
 
 /* The player card on the main menu, with its alert when a friend is waiting. */
 .home-card { display: block; flex: none; width: 100%; max-width: 420px; padding: 0; gap: 0; overflow: hidden; background: rgba(5, 12, 8, .82); cursor: default; }
+.hc-belt { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 3px 14px 3px 8px; color: #fff; text-align: left; background: linear-gradient(90deg, #17573b, #0f3325); } .hc-belt img { width: 88px; height: auto; } .home-card .hc-belt b { font-size: 19px; line-height: 1.15; } @media (max-height: 700px) { .hc-belt { min-height: 44px; } .hc-belt img { width: 70px; } .home-card .hc-belt b { font-size: 17px; } } @media (max-height: 880px) { .alerting .hc-belt { display: none; } } @media (max-height: 600px) { .hc-belt ~ .hc-main .hc-stats { display: none; } }
 .hc-main { display: block; width: 100%; min-height: 44px; text-align: left; color: #fff; }
 .home-card .hc-top { display: flex; align-items: center; gap: 10px; min-height: 58px; padding: 7px 8px 7px 12px; text-shadow: 0 1px 3px #000, 0 0 6px rgba(0, 0, 0, .7); } .hc-top > :first-child { flex: none; } .hc-top > span:nth-of-type(1) { flex: 1; min-width: 0; }
 .hc-top b { display: flex; align-items: center; gap: 6px; font: 900 italic 21px/1.15 Inter, system-ui, sans-serif; } .hc-top b svg { flex: none; width: 16px; height: 16px; fill: none; stroke: #a8ffc9; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }

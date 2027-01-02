@@ -4,6 +4,7 @@
 // code, set up by whoever tees off first. The table is worked out from those weeks, so there is nothing to keep in step.
 import { ROTATION } from "./away";
 import { okBand, type Band } from "./bands";
+import { myBelts, readBelt } from "./belt";
 import { enterCup, isCup, keyOf, loadCup, makeCupAt, MAX_CUP, myCups, over, readCup, type Cup, type CupBoard, type CupRow, type Entry } from "./cup";
 import { newCode, readDoc, serverNow, writeDoc } from "./duelnet";
 import { thisWeek } from "./weeklyOpen";
@@ -74,7 +75,7 @@ export function champions(t: Line[], final: Pick<CupBoard, "rows"> | null): stri
 const where = (code: string): string => "group-cup|" + code, text = (b: Omit<LeagueBook, "ver">) => JSON.stringify({ v: 1, league: b.league, members: b.members });
 export async function loadLeague(code: string): Promise<LeagueBook | null> { const x = await readDoc(where(code)), b = readLeague(x?.data); return x && b ? { ...b, ver: x.ver } : null; }
 /** What an invite or a number leads to. */
-export async function groupAt(code: string): Promise<"cup" | "league" | null> { const x = await readDoc(where(code)); return !x ? null : readLeague(x.data) ? "league" : readCup(x.data) ? "cup" : null; }
+export async function groupAt(code: string): Promise<"cup" | "league" | "belt" | null> { const x = await readDoc(where(code)); return !x ? null : readLeague(x.data) ? "league" : readCup(x.data) ? "cup" : readBelt(x.data) ? "belt" : null; }
 async function edit(code: string, change: (b: LeagueBook) => Omit<LeagueBook, "ver"> | null): Promise<LeagueBook> {
   for (let i = 0; i < 10; i++) { const b = await loadLeague(code); if (!b) throw new Error("league gone"); const n = change(b); if (!n) return b; const r = await writeDoc(where(code), text(n), b.ver); if (r !== "moved") return { ...n, ver: r.ver }; await new Promise((f) => setTimeout(f, 80 + Math.random() * 260 * (i + 1))); }
   throw new Error("league busy");
@@ -116,4 +117,4 @@ export function mergeLeagues(x: unknown): void { if (!Array.isArray(x)) return; 
 /** The league a code belongs to on this phone: its own, or the one a weekly round came from. */
 export const leagueOf = (code: string): string => myCups().find((e) => e.code === code)?.league ?? (myLeagues().some((m) => m.code === code) ? code : "");
 /** Already in it, tournament or league. */
-export const inGroup = (code: string): boolean => myCups().some((e) => e.code === code) || myLeagues().some((m) => m.code === code);
+export const inGroup = (code: string): boolean => myCups().some((e) => e.code === code) || myLeagues().some((m) => m.code === code) || myBelts().some((m) => m.code === code);

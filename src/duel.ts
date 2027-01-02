@@ -19,7 +19,7 @@ export interface Duel {
   /** Goes up with every shot. */ n: number; shots: DuelShot[]; done: boolean;
   /** Head to head only: the code both phones share, and which player this phone is. The seat never leaves the phone. */
   code?: string; /** The three digits a friend types to join. Only good until they do. */ pin?: string; /** Newport Weekly: the Monday this round belongs to. Nobody joins it. */ week?: string; /** The rematch, once either player asks for one. */ next?: string; seat?: number;
-  /** When the invite went out. After a day nobody new can use it. */ made?: number; /** A rematch: everyone was put in their seats without being asked, so it only counts once they play. */ re?: 1;
+  /** When the invite went out. After a day nobody new can use it. */ made?: number; /** A rematch: everyone was put in their seats without being asked, so it only counts once they play. */ re?: 1; /** A title match, and the belt it is for. The challenger is the first player. */ belt?: string;
 }
 export const DUEL_COLORS = ["#ffffff", "#ffd23f", "#ff8ac2", "#7fd4ff"];
 export const DUEL_GAMES: { id: DuelGame; name: string; line: string }[] = [
@@ -189,7 +189,7 @@ export function readDuel(x: unknown): Duel | null {
       if (typeof p.name !== "string" || p.name.length > 14 || !int(p.tee, 0, TEES.length - 1) || !int(p.diff, 0, DIFFS.length - 1) || !int(p.carry, 0, 340) || !Array.isArray(p.holes) || p.holes.length !== n) return null;
       if (!p.holes.every((h) => h && (h.score === null || int(h.score, 1, 20)) && (h.putts === null || int(h.putts, 0, 20)) && flag(h.fir) && flag(h.gir)) || (p.ball !== null && !okBall(p.ball)) || (p.say !== undefined && !(p.say && int(p.say.i, 0, 39) && int(p.say.t, 1, 1e6))) || (p.band !== undefined && !okBand(p.band)) || (p.tr !== undefined && !int(p.tr, 0, 99)) || (p.who !== undefined && (typeof p.who !== "string" || p.who.length > 20)) || (p.at !== undefined && !int(p.at, 0, 1e14)) || (p.out !== undefined && p.out !== "quit" && p.out !== "late")) return null;
     }
-    if (d.made !== undefined && !int(d.made, 1, 1e14)) delete d.made; if (d.re !== undefined && d.re !== 1) delete d.re;
+    if (d.made !== undefined && !int(d.made, 1, 1e14)) delete d.made; if (d.re !== undefined && d.re !== 1) delete d.re; if (d.belt !== undefined && (typeof d.belt !== "string" || !/^[A-HJKMNP-Z2-9]{6}$/.test(d.belt))) delete d.belt;
     const k = d.players.length;
     if (!int(d.hole, 0, n - 1) || !int(d.turn, 0, k - 1) || !Array.isArray(d.order) || d.order.length !== k || new Set(d.order).size !== k || !d.order.every((i) => int(i, 0, k - 1)) || !int(d.pass, 0, 1e6) || !int(d.n, 0, 1e6)) return null;
     if (!d.done && d.by !== "own" && d.players[d.turn].holes[d.hole].score !== null) return null;

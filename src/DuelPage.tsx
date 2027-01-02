@@ -1,4 +1,5 @@
-import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { lazy, Suspense, Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+const BeltEnd = lazy(() => import("./BeltPage").then((m) => ({ default: m.BeltEnd })));
 import { wordFor } from "./road/Boards";
 import { ModeMark } from "./Emblems";
 import { awayGeos, dayGeos, TEES } from "./engine/engine";
@@ -139,7 +140,7 @@ function noteCards(d: Duel): void {
 }
 /** One line of a match's scoreboard. */
 export interface MatchRow { n: string; c: string; me: boolean; info: string; s: string; }
-export interface MatchState { /** Days left, if it's getting close. */ note: string; about: string; rows: MatchRow[]; code: string; vs: string; line: string; own: boolean; at: number; done: boolean; joined: boolean; /** Leaving costs nobody anything: a rematch that hasn't started. */ free?: boolean; /** It ran out before anyone played. */ gone?: boolean; /** What it wants from this player, if anything. */ wants: "" | "turn" | "play" | "result"; }
+export interface MatchState { /** Days left, if it's getting close. */ note: string; about: string; rows: MatchRow[]; code: string; vs: string; line: string; own: boolean; at: number; done: boolean; joined: boolean; /** Leaving costs nobody anything: a rematch that hasn't started. */ free?: boolean; /** It ran out before anyone played. */ gone?: boolean; /** Somebody is playing this player for the belt. */ belt?: boolean; /** What it wants from this player, if anything. */ wants: "" | "turn" | "play" | "result"; }
 function rowsOf(d: Duel): MatchRow[] {
   const own = d.by === "own", pars = pars0(d), v = visible(d), t = tally(v, pars), me = d.seat ?? 0, secret = !!d.hide && !d.done, col = stripsOf(d);
   return (secret ? d.players.map((_, i) => i) : ranked(v, t, pars)).filter((i) => d.players[i].name).map((i) => { const p = d.players[i], h = holeNow(d, i); return { n: p.name, c: col[i], me: i === me, info: d.done || p.out ? "" : own ? h ? `on ${h}` : "Done" : i === d.turn ? "up next" : "", s: secret && i !== me ? "–" : secret ? fmtToPar(toParOf(p, pars)) : standingOf(v, t, i, pars) }; });
@@ -155,7 +156,7 @@ export async function matchStates(skip = ""): Promise<MatchState[]> {
     const since = Date.parse(s0.ver), s = await settleLate(inv.s), d = seated(s.d, m.seat), gone = d.done || !!d.players[m.seat].out; if (d.course) await loadAway(d.course); const vs = othersOf(d) || m.vs;
     if (d.done) { noteResult(m.code, resultsFor(d, pars0(d))); noteCards(d); patchMatch(m.code, { vs, done: true, next: d.next, line: matchLine(d) }); if (d.next && !matches().some((x) => x.code === d.next) && await fresh(d.next)) noteMatch({ code: d.next, seat: m.seat, vs, at: Date.now(), done: false }); }
     else if (vs !== m.vs) patchMatch(m.code, { vs });
-    out.push({ code: m.code, vs, own: d.by === "own", at: m.at, done: gone, free: neverBegan(d), joined: !!othersOf(d), line: matchLine(d) + (gone ? "" : daysLeft(d, since)), note: gone ? "" : daysLeft(d, since).slice(2), about: aboutOf(d), rows: rowsOf(d), wants: d.done ? (m.seen ? "" : "result") : !othersOf(d) ? "" : d.by === "own" ? (imIn(d) ? "" : "play") : d.turn === m.seat ? "turn" : "" });
+    out.push({ code: m.code, vs, own: d.by === "own", at: m.at, done: gone, free: neverBegan(d), joined: !!othersOf(d), line: matchLine(d) + (gone ? "" : daysLeft(d, since)), note: gone ? "" : daysLeft(d, since).slice(2), ...(d.belt && m.seat === 1 && !d.done ? { belt: true } : {}), about: d.belt ? "For the belt" : aboutOf(d), rows: rowsOf(d), wants: d.done ? (m.seen ? "" : "result") : !othersOf(d) ? "" : d.by === "own" ? (imIn(d) ? "" : "play") : d.turn === m.seat ? "turn" : "" });
     if (d.next && !out.some((x) => x.code === d.next)) { const r = await pull(d.next); if (r && !r.d.done && !(await inviteNow(r)).gone) { const x = seated(r.d, m.seat); out.push({ code: d.next, vs, own: x.by === "own", at: Date.now(), done: false, joined: true, line: matchLine(x), note: "", about: aboutOf(x), rows: rowsOf(x), wants: x.by === "own" ? (isIn(x.players[m.seat]) ? "" : "play") : x.turn === m.seat ? "turn" : "" }); } }
   } catch { break; }
   const seen = new Set<string>(); return out.filter((x) => !seen.has(x.code) && seen.add(x.code));
@@ -311,5 +312,5 @@ export function AddFriends({ d, account, friends, ask }: { d: Duel; account?: st
 export function DuelResult({ d, layout, asked }: { d: Duel; layout: { n: number; par: number }[]; /** A friend has already set up the rematch. */ asked: boolean }) {
   const t = tally(d, layout.map((l) => l.par)), one = t.winners.length === 1 ? t.winners[0] : -1;
   const [tabs, setTabs] = useState<Tab[]>([]); useEffect(() => { if (!d.code) return; patchMatch(d.code, { line: t.line }); noteResult(d.code, resultsFor(d, layout.map((l) => l.par))); noteCards(d); const names = d.players.filter((_, i) => i !== d.seat).map((p) => p.name.toLowerCase()); setTabs(records().filter((r) => names.includes(r.name.toLowerCase()))); }, [d.code]); // eslint-disable-line react-hooks/exhaustive-deps
-  return <>{one >= 0 && !!d.code && <WinnerCard d={d} i={one} />}<section className="podium plain duel-win"><small>{DUEL_GAMES.find((g) => g.id === d.game)!.name} · {duelPlace(d)}</small><strong style={{ color: one >= 0 ? DUEL_COLORS[one] : undefined }}>{t.line}</strong>{tabs.map((r) => <small key={r.name}>{recordLine(r)}</small>)}</section>{asked && <p className="duel-asked" role="status">{othersOf(d)} wants a rematch</p>}<MatchStory d={d} layout={layout} /><DuelCard d={d} layout={layout} bare /></>;
+  return <>{d.belt ? <Suspense fallback={null}><BeltEnd d={d} /></Suspense> : one >= 0 && !!d.code && <WinnerCard d={d} i={one} />}<section className="podium plain duel-win"><small>{DUEL_GAMES.find((g) => g.id === d.game)!.name} · {duelPlace(d)}</small><strong style={{ color: one >= 0 ? DUEL_COLORS[one] : undefined }}>{t.line}</strong>{tabs.map((r) => <small key={r.name}>{recordLine(r)}</small>)}</section>{asked && <p className="duel-asked" role="status">{othersOf(d)} wants a rematch</p>}<MatchStory d={d} layout={layout} /><DuelCard d={d} layout={layout} bare /></>;
 }
